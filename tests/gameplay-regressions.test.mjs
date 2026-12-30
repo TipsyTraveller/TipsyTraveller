@@ -91,6 +91,27 @@ for (const result of ['COMPLETED', 'FAILED']) {
   });
 }
 
+test('a second required card on the same landing follows the first one', async () => {
+  const h = createMultiplayerHarness();
+  const card = DEFAULT_COUNTRY_STOPS.flatMap(s => s.challenges).find(c => !c.type && c.targeting?.role && c.drinkRules?.failure === 'target');
+  const [first, second] = h.room.routeStops.slice(1, 3).map((stop) => {
+    Object.assign(h.room.betaScenario.stops[stop.id], { challenge: structuredClone(card), contentByTeam: {}, mustPlay: true });
+    return stop.id;
+  });
+  h.room.gameplay.teamProgress.team1.currentLeg = 1;
+  assert.equal(await h.client().submitRoll(1), true);
+  h.setTime(h.room.gameplay.currentAction.movementEndsAt + 1000);
+  assert.equal(await h.client().completeMovement(h.room.gameplay.currentAction.id), true);
+  const played = () => [...h.room.gameplay.playedBetaStopIdsByTeam.team1];
+  assert.deepEqual(played(), [first]);
+
+  assert.equal(await h.client().updateChallenge('COMPLETED'), true);
+  assert.equal(await h.client().completeChallenge(), true);
+  assert.equal(h.room.gameplay.activeTeamId, 'team1');
+  assert.deepEqual(played(), [first, second]);
+  assert.equal(h.room.gameplay.challengeRound.stage, 'playing');
+});
+
 test('forced teammate challenge respects minimum players and produces a handoff with two teammates', () => {
   const stop = DEFAULT_COUNTRY_STOPS[1];
   const id = getChallengeIdForStop(stop, 'forced', { forceType: 'personalMatch', teamPlayerCount: 1 });

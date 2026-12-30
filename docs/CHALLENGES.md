@@ -69,14 +69,20 @@ Stages:
 
 1. `photo` (18 seconds): teams inspect the real photo, clue, and attribution. A failed
    download is shown as unavailable; never substitute an illustration as the clue.
-2. `pinning` (20 seconds): leaders zoom/pan the Europe SVG map, place a guess, and
-   lock it. Bot teams receive generated proximity guesses; local games pass the
-   device between teams.
+2. `pinning` (20 seconds at normal pace): each multiplayer participant can open
+   the Europe map during the photo stage and gets the full pin window from that
+   moment. The map opens automatically at the photo deadline for anyone still
+   viewing the photo. Players lock one guess each. The closest pin per team counts
+   toward the result. Teams with no submission receive a fallback guess. Local
+   games pass the device between teams.
 3. `result`: reveal the target, connect guesses, display distances, award the closest
    team 15 points, and assign the difficulty-scaled two-sip base penalty to losing teams.
 
 `challengeRound` stores the selected player/word or duel stage, server-adjusted start
-time, results, awarded points, the resolved penalty, and the drink award ID. Stage,
+time, results, awarded points, the resolved penalty, and the drink award ID. New
+multiplayer GeoGuessr rounds snapshot participants by player ID and store each
+map start and locked guess. The result appears when all participants have locked
+a guess or their remaining pin windows have expired. Stage,
 score, and drink transitions are transactional and idempotent. Local development
 games follow the same sequence without Firebase.
 

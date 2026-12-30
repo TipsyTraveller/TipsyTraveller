@@ -39,10 +39,11 @@ It pauses the frame loop after the first map frame and resumes it on dismissal.
 
 ## Runtime route
 
-`createRouteModel(countryStops)` builds a centripetal Catmull-Rom curve with a
-1,400-sample arc-length table. It exposes ordered names, marker positions, final stop,
-and monotonic stop distances. Use those distances for rendering and synchronized
-timing; nearest-point lookup is unsafe when a route crosses itself.
+`createRouteModel(countryStops)` builds a centripetal Catmull-Rom curve with an
+arc-length table that samples every stop exactly. It exposes ordered names, marker
+positions, final stop, and monotonic stop distances. Use those distances for
+rendering and synchronized timing; nearest-point lookup is unsafe when a route
+crosses itself.
 
 `TouringRoad` builds narrow ribbons with a navy edge and cream dashes. The main
 route uses a translucent teal surface, and detours use gold. The light teal

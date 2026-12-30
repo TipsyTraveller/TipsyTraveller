@@ -2,11 +2,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { buildChristmasRoute, buildChristmasScenario } from '../app/GameScreen/constants/christmasEvent.js';
-import { normalizeCountryStops, validateGeneratedRoute } from '../app/GameScreen/constants/countryStops.js';
+import {
+  DICE_RESULT_DURATION,
+  DICE_THROW_DURATION,
+  getSyncedDicePhase,
+  HOST_THROW_BUFFER,
+} from '../app/GameScreen/constants/diceBounds.js';
+import { resolveGameRouteStops, validateGeneratedRoute } from '../app/GameScreen/constants/countryStops.js';
+import { createRouteModel } from '../app/GameScreen/constants/route.js';
+import { FAST_DICE_TIMING_MULTIPLIER } from '../app/GameScreen/constants/roomRules.js';
+import { getRollTiming } from '../app/GameScreen/gameplayState.js';
 import { resolveLandingChallenge } from '../app/GameScreen/landingChallenge.js';
 import { canBet, closeGift, describeBet, getResultDrinks, placeBet, stepParty } from '../app/GameScreen/party.js';
 
-const routeStops = normalizeCountryStops(buildChristmasRoute());
+const routeStops = resolveGameRouteStops({ routeStops: buildChristmasRoute() });
 const teamIds = ['team1', 'team2', 'team3'];
 const members = Object.fromEntries(teamIds.map((teamId) => [teamId, Object.fromEntries(
   [1, 2, 3, 4].map((n) => [`${teamId}-p${n}`, { name: `${teamId} speler ${n}` }])
@@ -15,8 +24,29 @@ const progress = () => Object.fromEntries(teamIds.map((id) => [id, { playerDrink
 
 test('the christmas route is valid, long and ends in Greece', () => {
   assert.equal(routeStops.length, 25);
+  assert.equal(routeStops[0].id, 'iceland');
   assert.equal(routeStops.at(-1).id, 'greece');
   assert.ok(validateGeneratedRoute(routeStops));
+});
+
+test('the Christmas road passes through every badge without crossing itself', () => {
+  const { curve, markers, stopProgress } = createRouteModel(routeStops);
+  markers.forEach((marker, index) => {
+    assert.ok(curve.getPointAt(stopProgress[index]).distanceTo(marker) < 1e-6, routeStops[index].id);
+  });
+
+  const points = curve.getSpacedPoints(600);
+  const side = (a, b, point) => (b.x - a.x) * (point.y - a.y) - (b.y - a.y) * (point.x - a.x);
+  for (let first = 0; first < points.length - 1; first += 1) {
+    const [a, b] = [points[first], points[first + 1]];
+    for (let second = first + 2; second < points.length - 1; second += 1) {
+      const [c, d] = [points[second], points[second + 1]];
+      assert.ok(
+        side(a, b, c) * side(a, b, d) >= 0 || side(c, d, a) * side(c, d, b) >= 0,
+        `road segments ${first} and ${second} cross`
+      );
+    }
+  }
 });
 
 test('every party card has an outcome to bet on', () => {
@@ -91,4 +121,57 @@ test('gifts left at the finish open one after another', () => {
     opened += 1;
   }
   assert.equal(opened, 12);
+});
+
+test('synced dice phase stays in lockstep with startedAt and skips stale throws', () => {
+  assert.deepEqual(getSyncedDicePhase({ elapsedSeconds: -0.2 }), { mode: 'throwing', elapsed: 0 });
+  assert.deepEqual(getSyncedDicePhase({ elapsedSeconds: 0.35 }), { mode: 'throwing', elapsed: 0.35 });
+
+  const inResult = getSyncedDicePhase({ elapsedSeconds: DICE_THROW_DURATION + 0.25 });
+  assert.equal(inResult.mode, 'result');
+  assert.ok(Math.abs(inResult.elapsed - 0.25) < 1e-9);
+
+  assert.deepEqual(
+    getSyncedDicePhase({ elapsedSeconds: DICE_THROW_DURATION + DICE_RESULT_DURATION + 0.01 }),
+    { mode: 'hidden', elapsed: 0 }
+  );
+
+  const fastResultDuration = DICE_RESULT_DURATION * FAST_DICE_TIMING_MULTIPLIER;
+  assert.deepEqual(
+    getSyncedDicePhase({
+      elapsedSeconds: DICE_THROW_DURATION + fastResultDuration + 0.01,
+      resultDuration: fastResultDuration,
+    }),
+    { mode: 'hidden', elapsed: 0 }
+  );
+});
+
+test('host-screen roll timing matches throw + result duration for normal and fast dice', () => {
+  const routeModel = createRouteModel(routeStops);
+  const normal = getRollTiming({
+    fromLeg: 0,
+    targetLeg: 2,
+    hostScreen: true,
+    roomRules: { fastDiceAnimations: false },
+    routeModel,
+    now: 10000,
+  });
+  const expectedNormalMs = (DICE_THROW_DURATION + DICE_RESULT_DURATION + HOST_THROW_BUFFER) * 1000;
+  assert.equal(normal.startedAt, 10000);
+  assert.equal(normal.movementStartsAt, 10000 + expectedNormalMs);
+  assert.ok(normal.movementEndsAt > normal.movementStartsAt);
+
+  const fast = getRollTiming({
+    fromLeg: 0,
+    targetLeg: 2,
+    hostScreen: true,
+    roomRules: { fastDiceAnimations: true },
+    routeModel,
+    now: 10000,
+  });
+  const expectedFastMs = (
+    DICE_THROW_DURATION + DICE_RESULT_DURATION * FAST_DICE_TIMING_MULTIPLIER + HOST_THROW_BUFFER
+  ) * 1000;
+  assert.equal(fast.movementStartsAt, 10000 + expectedFastMs);
+  assert.ok(fast.movementStartsAt < normal.movementStartsAt);
 });

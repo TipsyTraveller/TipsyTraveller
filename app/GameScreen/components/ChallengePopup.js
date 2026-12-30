@@ -12,10 +12,16 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as THREE from 'three';
+import BetResults from './BetResults';
 import CityLandmark from './CityLandmark';
 import GeoGuessrDuelView from './GeoGuessrDuelView';
 import SizeItUpView from './SizeItUpView';
 import PersonalMatchView from './PersonalMatchView';
+import {
+  getGeoPhotoDeadline,
+  getGeoPlayerPinDeadline,
+  getGeoRoundDeadline,
+} from '../geoGuessrRound';
 import { setOverviewCameraPose } from '../constants/camera';
 import {
   COUNTRY_WORD_EXPLANATION_SECONDS,
@@ -166,6 +172,7 @@ const ChallengePopup = ({
   gamePieces = [],
   getNow = Date.now,
   isTeamLeader = true,
+  localPlayerId,
   localTeamId = 'team1',
   multiplayerEnabled = false,
   onChallengeAction,
@@ -188,6 +195,7 @@ const ChallengePopup = ({
   const [tearing, setTearing] = useState(false);
   const [ready, setReady] = useState(false);
   const [remainingSeconds, setRemainingSeconds] = useState(30);
+  const [geoClock, setGeoClock] = useState(getNow);
   const [explanationSeconds, setExplanationSeconds] = useState(COUNTRY_WORD_EXPLANATION_SECONDS);
   const [autoAdvanceSeconds, setAutoAdvanceSeconds] = useState(null);
   const timeoutReportedRef = useRef(false);
@@ -260,12 +268,53 @@ const ChallengePopup = ({
   const isGeoGuessrChallenge = challenge?.type === GEO_GUESSR_CHALLENGE_TYPE;
   const isSizeItUpChallenge = challenge?.type === SIZE_IT_UP_CHALLENGE_TYPE;
   const isPersonalMatchChallenge = challenge?.type === PERSONAL_MATCH_CHALLENGE_TYPE;
-  const challengeStage = challenge?.stage || (
+  const sharedStage = challenge?.stage || (
     isGeoGuessrChallenge ? 'photo' : isCountryWordChallenge ? 'intro' : isPersonalMatchChallenge ? 'handoff' : 'playing'
   );
   const challengeDuration = Number(challenge?.durationSeconds) || 30;
   const photoDuration = Number(challenge?.photoDurationSeconds) || GEO_GUESSR_PHOTO_SECONDS;
   const pinDuration = Number(challenge?.pinDurationSeconds) || GEO_GUESSR_PIN_SECONDS;
+  const geoRoundId = isGeoGuessrChallenge ? challenge?.geoRoundId : null;
+  const hasPersonalGeoTimer = Boolean(geoRoundId && sharedStage === 'photo');
+  const geoPlayer = hasPersonalGeoTimer ? challenge.geoPlayers?.[localPlayerId] : null;
+  const geoPinStartedAt = geoPlayer?.pinStartedAt;
+  const photoDeadline = hasPersonalGeoTimer ? getGeoPhotoDeadline(challenge) : 0;
+  const pinDeadline = geoPlayer ? getGeoPlayerPinDeadline(challenge, geoPlayer) : 0;
+  const geoDeadline = hasPersonalGeoTimer ? getGeoRoundDeadline(challenge) : 0;
+  let challengeStage = sharedStage;
+  if (hasPersonalGeoTimer) {
+    if (!geoPlayer || geoPlayer.guess || geoClock >= pinDeadline) challengeStage = 'waiting';
+    else if (geoPlayer.pinStartedAt || geoClock >= photoDeadline) challengeStage = 'pinning';
+  }
+  const geoRemainingSeconds = Math.max(0, Math.ceil(
+    ((challengeStage === 'photo' ? photoDeadline : pinDeadline) - geoClock) / 1000
+  ));
+
+  useEffect(() => {
+    if (!visible || !hasPersonalGeoTimer) return undefined;
+    let pending = false;
+    const update = () => {
+      const now = getNow();
+      const deadline = pinDeadline && !geoPinStartedAt && now < photoDeadline
+        ? photoDeadline : pinDeadline;
+      const secondsLeft = (time) => Math.max(0, Math.ceil((deadline - time) / 1000));
+      setGeoClock((previous) => {
+        if (previous < photoDeadline && now >= photoDeadline) return now;
+        return secondsLeft(previous) === secondsLeft(now) ? previous : now;
+      });
+      if (now >= geoDeadline && canFinalizeTimeout && !pending) {
+        pending = true;
+        Promise.resolve(challengeActionRef.current?.({ type: 'timeoutPinning', roundId: geoRoundId }))
+          .finally(() => { pending = false; });
+      }
+    };
+    update();
+    const interval = setInterval(update, 250);
+    return () => clearInterval(interval);
+  }, [
+    canFinalizeTimeout, geoDeadline, geoPinStartedAt, geoRoundId, getNow,
+    hasPersonalGeoTimer, photoDeadline, pinDeadline, visible,
+  ]);
 
   useEffect(() => {
     timeoutReportedRef.current = false;
@@ -274,6 +323,8 @@ const ChallengePopup = ({
       setRemainingSeconds(challengeDuration);
       return undefined;
     }
+
+    if (hasPersonalGeoTimer) return undefined;
 
     if (isGeoGuessrChallenge && (challengeStage === 'photo' || challengeStage === 'pinning')) {
       const activeDuration = challengeStage === 'photo' ? photoDuration : pinDuration;
@@ -358,6 +409,7 @@ const ChallengePopup = ({
     challengeDuration,
     challengeStage,
     getNow,
+    hasPersonalGeoTimer,
     isCountryWordChallenge,
     isGeoGuessrChallenge,
     isPersonalMatchChallenge,
@@ -536,15 +588,21 @@ const ChallengePopup = ({
       },
     ],
   };
-  const timer = (isCountryWordChallenge && challengeStage === 'playing')
+  let timer = getChallengeTimer(challenge);
+  if (hasPersonalGeoTimer) {
+    timer = challengeStage === 'waiting' ? null : `${String(geoRemainingSeconds).padStart(2, '0')} SEC`;
+  } else if (
+    (isCountryWordChallenge && challengeStage === 'playing')
     || (isGeoGuessrChallenge && (challengeStage === 'photo' || challengeStage === 'pinning'))
     || (isSizeItUpChallenge && challengeStage === 'playing')
     || (isPersonalMatchChallenge && challengeStage === 'guessing')
-    ? `${String(remainingSeconds).padStart(2, '0')} SEC`
-    : (isGeoGuessrChallenge || isSizeItUpChallenge) && challengeStage === 'result'
-      ? 'REVEALED'
-      : getChallengeTimer(challenge);
+  ) {
+    timer = `${String(remainingSeconds).padStart(2, '0')} SEC`;
+  } else if ((isGeoGuessrChallenge || isSizeItUpChallenge) && challengeStage === 'result') {
+    timer = 'REVEALED';
+  }
   const partySeconds = party ? parseInt(timer, 10) || 0 : 0;
+  const hasBetResults = Boolean(party?.betResultLines?.length);
   // A timed party card gets its verdict buttons once the team has started the clock.
   const waitsForStart = partySeconds > 0 && !party.timerStarted;
   const resolvedPenaltySips = getResolvedPenaltySips(challenge, difficulty);
@@ -726,33 +784,36 @@ const ChallengePopup = ({
               <FlagStrip country={challenge.country} />
               <Perforation />
               <SnowCap />
-              <Text numberOfLines={1} style={styles.stubLabel}>
-                {isGeoGuessrChallenge && challenge.roadsideDuel
-                  ? 'Roadside Duel'
-                  : isGeoGuessrChallenge
-                    ? 'Place Duel'
-                    : isSizeItUpChallenge
-                      ? 'Size Challenge'
-                      : isPersonalMatchChallenge
-                        ? 'Team Match'
-                    : 'Country Challenge'}
-              </Text>
-              {challenge.landmark ? (
-                <View style={styles.landmark}>
-                  <CityLandmark name={challenge.landmark} width={landmarkWidth} />
+              <ScrollView style={styles.stubScroll} contentContainerStyle={styles.stubContent}>
+                <Text numberOfLines={1} style={styles.stubLabel}>
+                  {isGeoGuessrChallenge && challenge.roadsideDuel
+                    ? 'Roadside Duel'
+                    : isGeoGuessrChallenge
+                      ? 'Place Duel'
+                      : isSizeItUpChallenge
+                        ? 'Size Challenge'
+                        : isPersonalMatchChallenge
+                          ? 'Team Match'
+                          : 'Country Challenge'}
+                </Text>
+                {challenge.landmark ? (
+                  <View style={styles.landmark}>
+                    <CityLandmark name={challenge.landmark} width={landmarkWidth} />
+                  </View>
+                ) : null}
+                <Text
+                  numberOfLines={1}
+                  style={[styles.country, compact && styles.countryCompact]}
+                >
+                  {challenge.country}
+                </Text>
+                {challenge.city ? <Text style={styles.city}>{challenge.city}</Text> : null}
+                {challenge.landmark ? null : <View style={styles.stubSpacer} />}
+                <View style={styles.teamBadge}>
+                  <Text style={styles.teamBadgeText}>{teamLabel}</Text>
                 </View>
-              ) : null}
-              <Text
-                numberOfLines={1}
-                style={[styles.country, compact && styles.countryCompact]}
-              >
-                {challenge.country}
-              </Text>
-              {challenge.city ? <Text style={styles.city}>{challenge.city}</Text> : null}
-              {challenge.landmark ? null : <View style={styles.stubSpacer} />}
-              <View style={styles.teamBadge}>
-                <Text style={styles.teamBadgeText}>{teamLabel}</Text>
-              </View>
+                {hasBetResults && !party.large ? <BetResults lines={party.betResultLines} /> : null}
+              </ScrollView>
               <View style={styles.buttonWrap}>
                 {autoAdvanceSeconds !== null ? (
                   <View style={styles.autoAdvanceRow}>
@@ -825,6 +886,7 @@ const ChallengePopup = ({
               </View>
               {isGeoGuessrChallenge ? (
                 <GeoGuessrDuelView
+                  key={geoRoundId || challengeKey}
                   canComplete={canComplete}
                   challenge={challenge}
                   compact={compact}
@@ -834,7 +896,11 @@ const ChallengePopup = ({
                   multiplayerEnabled={multiplayerEnabled}
                   onChallengeAction={onChallengeAction}
                   penaltySips={resolvedPenaltySips}
-                  remainingSeconds={remainingSeconds}
+                  personalTimer={hasPersonalGeoTimer}
+                  personalPinLocked={Boolean(geoPlayer?.guess)}
+                  personalSpectator={hasPersonalGeoTimer && !geoPlayer}
+                  remainingSeconds={hasPersonalGeoTimer ? geoRemainingSeconds : remainingSeconds}
+                  stage={challengeStage}
                 />
               ) : isSizeItUpChallenge ? (
                 <SizeItUpView
@@ -865,7 +931,7 @@ const ChallengePopup = ({
                   <Text style={[styles.prompt, compact && styles.promptCompact, roomy && styles.promptRoomy]}>
                     {challenge.result === 'completed'
                       // Bet drinks are shown separately, so do not claim that nobody drinks.
-                      ? `Challenge complete. ${party?.hasBetResults && !['target', 'teamExceptTarget', 'opponents', 'wholeTeam'].includes(challenge.drinkRules?.success) ? '' : getDrinkRuleCopy(challenge.drinkRules?.success)}`
+                      ? `Challenge complete. ${hasBetResults && !['target', 'teamExceptTarget', 'opponents', 'wholeTeam'].includes(challenge.drinkRules?.success) ? '' : getDrinkRuleCopy(challenge.drinkRules?.success)}`
                       : getDrinkRuleCopy(challenge.drinkRules?.failure || 'wholeTeam')}
                   </Text>
                 </View>
@@ -1233,6 +1299,15 @@ const styles = StyleSheet.create({
     paddingLeft: 22,
     paddingRight: 10,
   },
+  stubScroll: {
+    flex: 1,
+    minHeight: 0,
+    alignSelf: 'stretch',
+  },
+  stubContent: {
+    flexGrow: 1,
+    alignItems: 'center',
+  },
   flagStrip: {
     position: 'absolute',
     left: 0,
@@ -1291,6 +1366,7 @@ const styles = StyleSheet.create({
   },
   buttonWrap: {
     alignSelf: 'stretch',
+    flexShrink: 0,
     marginTop: 10,
   },
   autoAdvanceRow: {
@@ -1321,6 +1397,7 @@ const styles = StyleSheet.create({
   completeButton: {
     alignItems: 'center',
     justifyContent: 'center',
+    minHeight: 44,
     paddingTop: 11,
     paddingBottom: 8,
     backgroundColor: '#1BA39C',
@@ -1340,6 +1417,7 @@ const styles = StyleSheet.create({
     color: '#111111',
     fontFamily: 'dogicapixelbold',
     fontSize: 12,
+    textAlign: 'center',
     textTransform: 'uppercase',
   },
   completeButtonSubText: {

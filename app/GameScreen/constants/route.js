@@ -16,20 +16,19 @@ export const createRouteModel = (countryStops) => {
   const stops = normalizeCountryStops(countryStops);
   const route = stops.map((stop) => new THREE.Vector3(stop.position.x, stop.position.y, -0.92));
   const curve = new THREE.CatmullRomCurve3(route, false, 'centripetal', 0.35);
-  curve.arcLengthDivisions = 1400;
+  const lastControlIndex = route.length - 1;
+  // Sample each stop exactly so a distance-based arrival lands on its badge.
+  const samplesPerLeg = Math.ceil(1400 / lastControlIndex);
+  curve.arcLengthDivisions = samplesPerLeg * lastControlIndex;
   curve.updateArcLengths();
   const length = curve.getLength();
   const arcLengths = curve.getLengths(curve.arcLengthDivisions);
-  const lastControlIndex = route.length - 1;
   const stopProgress = route.map((_stop, index) => {
     if (index === 0) return 0;
     if (index === lastControlIndex) return 1;
     if (length <= Number.EPSILON) return index / lastControlIndex;
 
-    const controlPointSample = Math.round(
-      (index / lastControlIndex) * curve.arcLengthDivisions
-    );
-    return THREE.MathUtils.clamp(arcLengths[controlPointSample] / length, 0, 1);
+    return arcLengths[index * samplesPerLeg] / length;
   });
 
   return {
