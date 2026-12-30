@@ -36,9 +36,10 @@ new route for the same duration. Christmas rematches start on the fixed 25-stop
 Iceland-to-Greece itinerary and keep the room's challenge plan. New Christmas
 rooms snapshot the fixed challenge and round content for each team at each
 playable stop. A team plays its own assignment when it lands. Stops passed
-during a roll are skipped as usual. Each team gets one Christmas charades
-challenge. If it skipped the scheduled country, it plays charades when it
-reaches the finish. The bundled catalogue provides at least
+during a roll are skipped as usual, charades included: the plan holds one
+Christmas charades challenge per team, and a team that passes that country
+does not play it at the finish, where it gets its Greece assignment instead.
+The bundled catalogue provides at least
 six valid route variants for every duration, and route generation avoids the five
 most recently selected variants for that duration while alternatives remain.
 
@@ -53,7 +54,10 @@ most recently selected variants for that duration while alternatives remain.
 - Christmas standings use total points, with finish order breaking ties once teams
   have finished. The finish bonus is included in the total.
 - Rolls never overshoot the finish. Landing at the finish marks the team done without
-  opening an ordinary challenge.
+  opening an ordinary challenge. A Christmas room is the exception: the plan also
+  holds an assignment per team for Greece, so every arriving team plays one last
+  challenge before the turn moves on. Rooms created before that plan had a Greece
+  row finish without one.
 - Multiple teams may share a stop. Passing a parked vehicle triggers a visual
   kickflip without changing state; landing on or passing a team guarantees a
   GeoGuessr Roadside Duel in regular rooms. Christmas uses each team's fixed landing card.

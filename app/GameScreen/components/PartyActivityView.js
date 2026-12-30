@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { CHARADES, HIVE_MIND, SYNCHRONIZED_SIP, WEATHER_SIPS } from '../constants/partyActivities';
-import { getActivityDeadline } from '../partyActivity';
+import { getActivityDeadline, UNKNOWN_PERFORMER_NAME } from '../partyActivity';
 import { getCurrentTemperature } from '../services/weather';
+import { useTranslation } from '../../shared/i18n/useTranslation';
 
 function Action({ label, onPress, disabled }) {
   return (
@@ -14,6 +15,7 @@ function Action({ label, onPress, disabled }) {
 }
 
 function ActivityClock({ deadline, getNow, onTimeUp }) {
+  const { t } = useTranslation();
   const readClock = () => Math.max(0, Math.ceil((deadline - getNow()) / 1000));
   const [seconds, setSeconds] = useState(readClock);
   const onTimeUpRef = useRef(onTimeUp);
@@ -33,14 +35,14 @@ function ActivityClock({ deadline, getNow, onTimeUp }) {
     return () => clearInterval(interval);
   }, [deadline, getNow]);
 
-  return <Text accessibilityLabel={`${seconds} seconden`} style={styles.clock}>{String(seconds).padStart(2, '0')}</Text>;
+  return <Text accessibilityLabel={t('challenge.party.secondsLabel', { count: seconds })} style={styles.clock}>{String(seconds).padStart(2, '0')}</Text>;
 }
 
-function WeatherActivity({ challenge, canComplete, send, players }) {
-  const { stage, weatherLocation, celsius, weatherSips, weatherDistribution, weatherUnavailable } = challenge;
+function WeatherActivity({ challenge, canComplete, compact, missionCode, send }) {
+  const { t, tc } = useTranslation();
+  const { stage, weatherLocation, celsius, weatherSips, weatherUnavailable } = challenge;
   const [requestNumber, retry] = useState(0);
   const [requestFailed, setRequestFailed] = useState(false);
-  const [amounts, setAmounts] = useState({});
   const sendRef = useRef(send);
   sendRef.current = send;
 
@@ -64,52 +66,53 @@ function WeatherActivity({ challenge, canComplete, send, players }) {
     };
   }, [canComplete, requestNumber, stage, weatherLocation?.latitude, weatherLocation?.longitude]);
 
-  if (weatherUnavailable) return <Text style={styles.copy}>Actuele temperatuur onbeschikbaar. Geen slokken toegewezen.</Text>;
-  if (stage === 'weather') {
-    return requestFailed && canComplete ? (
-      <>
-        <Text style={styles.copy}>De actuele temperatuur kon niet worden opgehaald.</Text>
-        <View style={styles.row}>
-          <Action label="Probeer opnieuw" onPress={() => retry((previous) => previous + 1)} />
-          <Action label="Ga verder" onPress={() => send({ type: 'skipUnavailableWeather' })} />
-        </View>
-      </>
-    ) : <Text style={styles.copy}>Actuele temperatuur in {weatherLocation.city} ophalen…</Text>;
-  }
+  const waiting = stage === 'weather' && !weatherUnavailable;
+  const city = tc(weatherLocation?.city);
+  const [tag, note] = weatherUnavailable ? [t('challenge.party.noWeatherTag'), t('challenge.party.noWeatherNote')]
+    : waiting ? [t('challenge.party.loadingTag'), t('challenge.party.loadingNote', { city })]
+      : weatherSips === 1 ? [t('challenge.units.sipsCaps', { count: 1 }), t('challenge.party.oneSipNote')]
+        : weatherSips ? [t('challenge.units.sipsCaps', { count: weatherSips }), t('challenge.party.shareNote')]
+          : [t('challenge.party.freeTag'), t('challenge.party.freeNote')];
 
-  const remaining = weatherSips - players.reduce((sum, { playerId }) => sum + (amounts[playerId] || 0), 0);
   return (
     <>
-      <Text style={styles.copy}>{`You are currently in ${weatherLocation.city}\nThe current temperature here is ${celsius} °C.\nSo this means you have to divide ${weatherSips} sips between your teammates.`}</Text>
-      <Text style={styles.credit}>Weather data by Open-Meteo</Text>
-      {stage === 'distribute' && canComplete && (
-        <>
-          <Text style={styles.copy}>Nog te verdelen: {remaining}</Text>
-          {players.map(({ playerId, name }) => (
-            <View key={playerId} style={styles.row}>
-              <Text style={styles.copy}>{name} · {amounts[playerId] || 0}</Text>
-              <Action label={`− ${name}`} disabled={!amounts[playerId]}
-                onPress={() => setAmounts((previous) => ({ ...previous, [playerId]: Math.max(0, (previous[playerId] || 0) - 1) }))} />
-              <Action label={`+ ${name}`} disabled={remaining <= 0}
-                onPress={() => setAmounts((previous) => ({ ...previous, [playerId]: (previous[playerId] || 0) + 1 }))} />
-            </View>
-          ))}
-          <Action label="Bevestig verdeling" disabled={remaining !== 0}
-            onPress={() => send({ type: 'distributeWeatherSips', amounts: Object.fromEntries(
-              players.map(({ playerId }) => [playerId, amounts[playerId] || 0])
-            ) })} />
-        </>
+      {/* The card hides its own header on a result, and this round ends on the temperature. */}
+      {stage === 'result' && (
+        <View style={styles.header}>
+          <Text style={styles.mission}>{missionCode}</Text>
+          <View style={styles.chip}><Text style={styles.chipText}>{t('challenge.party.liveWeather')}</Text></View>
+        </View>
       )}
-      {stage === 'result' && (weatherDistribution || []).map(({ playerId, name, sips }) => (
-        <Text key={playerId} style={styles.copy}>{name} · {sips} {sips === 1 ? 'slok' : 'slokken'}</Text>
-      ))}
+      <Text style={[styles.title, compact && styles.titleCompact]}>{tc(challenge.title)}</Text>
+      <View style={[styles.reading, compact && styles.readingCompact]}>
+        <Text style={styles.label}>{t('challenge.party.nowIn', { city })}</Text>
+        <Text style={[styles.temperature, compact && styles.temperatureCompact]} accessibilityLiveRegion="polite">
+          {weatherUnavailable ? '?' : waiting ? '...' : `${celsius}°C`}
+        </Text>
+      </View>
+      {waiting && requestFailed && canComplete ? (
+        <View style={styles.row}>
+          <Text style={[styles.copy, styles.failure]}>{t('challenge.party.weatherFailed')}</Text>
+          <Action label={t('challenge.party.tryAgain')} onPress={() => retry((previous) => previous + 1)} />
+          <Action label={t('challenge.party.continue')} onPress={() => send({ type: 'skipUnavailableWeather' })} />
+        </View>
+      ) : (
+        <View style={styles.note}>
+          <View style={styles.tag}><Text style={styles.tagText}>{tag}</Text></View>
+          <Text style={styles.noteText}>{note}</Text>
+        </View>
+      )}
+      <Text style={styles.credit}>{t('challenge.party.weatherCredit')}</Text>
     </>
   );
 }
 
-export default function PartyActivityView({ challenge, canComplete, canFinalizeTimeout, isHostScreen, getNow, onAction, players }) {
+export default function PartyActivityView({ challenge, canComplete, canFinalizeTimeout, isHostScreen, getNow, missionCode, onAction }) {
   const { stage, activityKind: kind, activityRoundId, selectedPlayerName } = challenge;
+  const { t, tc } = useTranslation();
   const [syncReady, setSyncReady] = useState(false);
+  // The same cut-off as the card around it: a phone in landscape.
+  const compact = useWindowDimensions().height < 430;
   const charades = kind === CHARADES;
   const syncSip = kind === SYNCHRONIZED_SIP;
   const hiveMind = kind === HIVE_MIND;
@@ -120,53 +123,55 @@ export default function PartyActivityView({ challenge, canComplete, canFinalizeT
 
   return (
     <ScrollView style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-      <Text style={styles.title}>{challenge.title}</Text>
       {kind === WEATHER_SIPS ? (
-        <WeatherActivity challenge={challenge} canComplete={canComplete} players={players} send={send} />
+        <WeatherActivity challenge={challenge} canComplete={canComplete} compact={compact} missionCode={missionCode} send={send} />
       ) : stage === 'result' ? (
         <>
-          <Text style={styles.copy}>{challenge.result === 'completed' ? 'Gelukt!' : 'Niet gelukt.'}</Text>
+          <Text style={styles.title}>{tc(challenge.title)}</Text>
+          <Text style={styles.copy}>{challenge.result === 'completed' ? t('challenge.party.success') : t('challenge.party.failure')}</Text>
           {Number.isFinite(challenge.pointsAwarded) && (
-            <Text style={styles.copy}>{challenge.pointsAwarded > 0 ? '+' : ''}{challenge.pointsAwarded} punten</Text>
+            <Text style={styles.copy}>
+              {t('challenge.party.points', {
+                count: Math.abs(challenge.pointsAwarded),
+                points: `${challenge.pointsAwarded > 0 ? '+' : ''}${challenge.pointsAwarded}`,
+              })}
+            </Text>
           )}
-          {syncSip && <Text style={styles.copy}>
-            {challenge.result === 'failed' ? 'Iedereen van het spelende team neemt nog één slok.' : 'Dat was tegelijk.'}
-          </Text>}
-          {hiveMind && Boolean(challenge.hiveMisses) && <Text style={styles.copy}>{challenge.hiveMisses} {challenge.hiveMisses === 1 ? 'slok' : 'slokken'} per speler voor de missers.</Text>}
         </>
       ) : (
         <>
+          <Text style={styles.title}>{tc(challenge.title)}</Text>
           {hiveMind && stage === 'playing' && (
             <Text style={styles.categoryPicker} accessibilityLiveRegion="polite">
               {challenge.hiveCategoryPicker
-                ? `${challenge.hiveCategoryPicker.name} kiest de categorie.`
-                : 'Iemand van een ander team kiest de categorie.'}
+                ? t('challenge.party.pickerChooses', { name: challenge.hiveCategoryPicker.name })
+                : t('challenge.party.someoneChooses')}
             </Text>
           )}
-          <Text style={styles.copy}>{challenge.prompt}</Text>
-          {charades && stage === 'handoff' && <Text style={styles.copy}>Geef de telefoon aan {selectedPlayerName}.</Text>}
-          {secretlyShowingWord && <Text style={styles.secret}>{challenge.activityWord}</Text>}
+          <Text style={styles.copy}>{tc(challenge.prompt)}</Text>
+          {charades && stage === 'handoff' && <Text style={styles.copy}>{t('challenge.party.givePhoneTo', { name: selectedPlayerName === UNKNOWN_PERFORMER_NAME ? tc(selectedPlayerName) : selectedPlayerName })}</Text>}
+          {secretlyShowingWord && <Text style={styles.secret}>{tc(challenge.activityWord)}</Text>}
           {timed && <ActivityClock key={challenge.startedAt}
             deadline={getActivityDeadline(challenge)} getNow={getNow}
             onTimeUp={charades && canFinalizeTimeout ? () => send({ type: 'timeoutCharades' })
               : syncSip ? () => setSyncReady(true) : null} />}
-          {canComplete && charades && stage === 'handoff' && <Action label="Toon het woord" onPress={() => send({ type: 'revealCharades' })} />}
+          {canComplete && charades && stage === 'handoff' && <Action label={t('challenge.party.showWord')} onPress={() => send({ type: 'revealCharades' })} />}
           {canComplete && (stage === 'secret' || stage === 'ready') && (
-            <Action label={syncSip ? 'Start 15 seconden' : 'Start 30 seconden'} onPress={() => send({ type: 'startActivity' })} />
+            <Action label={t('challenge.party.startSeconds', { seconds: syncSip ? 15 : 30 })} onPress={() => send({ type: 'startActivity' })} />
           )}
           {hiveMind && stage === 'retry' && (
             <>
-              <Text style={styles.copy}>Geen match. Iedereen van het spelende team neemt één slok.</Text>
+              <Text style={styles.copy}>{t('challenge.party.hiveNoMatch')}</Text>
               {canComplete && <View style={styles.row}>
-                <Action label="Probeer opnieuw" onPress={() => send({ type: 'retryHive' })} />
-                <Action label="Stoppen" onPress={() => send({ type: 'finishHive' })} />
+                <Action label={t('challenge.party.tryAgain')} onPress={() => send({ type: 'retryHive' })} />
+                <Action label={t('challenge.party.stop')} onPress={() => send({ type: 'finishHive' })} />
               </View>}
             </>
           )}
           {canComplete && stage === 'playing' && (!syncSip || syncReady) && (
             <View style={styles.row}>
-              <Action label={syncSip ? 'Tegelijk' : charades ? 'Geraden' : 'Match'} onPress={() => judge(true)} />
-              <Action label={syncSip ? 'Meer dan 1 seconde verschil' : charades ? 'Niet geraden' : 'Geen match'} onPress={() => judge(false)} />
+              <Action label={syncSip ? t('challenge.party.inSync') : charades ? t('challenge.party.guessed') : t('challenge.party.match')} onPress={() => judge(true)} />
+              <Action label={syncSip ? t('challenge.party.outOfSync') : charades ? t('challenge.party.notGuessed') : t('challenge.party.noMatch')} onPress={() => judge(false)} />
             </View>
           )}
         </>
@@ -175,17 +180,46 @@ export default function PartyActivityView({ challenge, canComplete, canFinalizeT
   );
 }
 
+const INK = '#111111';
+const NAVY = '#2C3E50';
+
+// Same lettering, colours and chunky borders as an ordinary challenge card.
 const styles = StyleSheet.create({
   scroll: { flex: 1 },
-  content: { gap: 8, paddingVertical: 2 },
-  title: { color: '#20272b', fontSize: 19, fontWeight: '700' },
-  copy: { color: '#20272b', fontSize: 15 },
-  categoryPicker: { color: '#22372f', fontSize: 19, fontWeight: '800' },
-  credit: { color: '#58504c', fontSize: 11 },
-  secret: { color: '#20272b', fontSize: 23, fontWeight: '800' },
-  clock: { color: '#20272b', fontSize: 38, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' },
-  button: { alignSelf: 'flex-start', borderRadius: 6, backgroundColor: '#22372f', paddingHorizontal: 10, paddingVertical: 9 },
-  buttonText: { color: '#fff8e6', fontSize: 14, fontWeight: '600' },
-  disabled: { opacity: 0.5 },
+  content: { flexGrow: 1, gap: 10, paddingVertical: 4 },
+  title: { color: NAVY, fontFamily: 'dogicapixelbold', fontSize: 20, lineHeight: 27, textTransform: 'uppercase' },
+  copy: { color: INK, fontFamily: 'dogicapixel', fontSize: 13, lineHeight: 21 },
+  categoryPicker: { color: '#147A74', fontFamily: 'dogicapixelbold', fontSize: 14, lineHeight: 21 },
+  credit: { color: '#4A5A6B', fontFamily: 'dogicapixel', fontSize: 8, textAlign: 'right' },
+  secret: { color: NAVY, fontFamily: 'dogicapixelbold', fontSize: 24, lineHeight: 32 },
+  clock: { color: NAVY, fontFamily: 'dogicapixelbold', fontSize: 38, fontVariant: ['tabular-nums'] },
+  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' },
+  button: {
+    alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, paddingTop: 9, paddingBottom: 6,
+    backgroundColor: '#1BA39C', borderColor: INK, borderWidth: 3, borderBottomWidth: 6, borderRadius: 10,
+  },
+  buttonText: { color: INK, fontFamily: 'dogicapixelbold', fontSize: 11, textTransform: 'uppercase' },
+  disabled: { opacity: 0.4 },
+  titleCompact: { fontSize: 15, lineHeight: 20 },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  mission: { color: '#4A5A6B', fontFamily: 'dogicapixelbold', fontSize: 8, textTransform: 'uppercase' },
+  chip: { paddingVertical: 4, paddingHorizontal: 8, backgroundColor: '#FFD166', borderColor: INK, borderWidth: 2, borderRadius: 6 },
+  chipText: { color: INK, fontFamily: 'dogicapixelbold', fontSize: 8 },
+  // The temperature takes whatever height the card has left.
+  reading: {
+    flex: 1, minHeight: 120, alignItems: 'center', justifyContent: 'center', gap: 14,
+    backgroundColor: '#FAF3E0', borderColor: INK, borderWidth: 3, borderRadius: 10,
+  },
+  readingCompact: { minHeight: 84, gap: 8 },
+  label: { color: NAVY, fontFamily: 'dogicapixelbold', fontSize: 11, textTransform: 'uppercase' },
+  temperature: { color: '#147A74', fontFamily: 'dogicapixelbold', fontSize: 60, lineHeight: 64 },
+  temperatureCompact: { fontSize: 40, lineHeight: 44 },
+  note: {
+    flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, paddingHorizontal: 12,
+    backgroundColor: '#FAF3E0', borderColor: INK, borderWidth: 3, borderRadius: 10,
+  },
+  tag: { paddingVertical: 6, paddingHorizontal: 10, backgroundColor: '#B3261E', borderColor: INK, borderWidth: 3, borderRadius: 6 },
+  tagText: { color: '#FFFFFF', fontFamily: 'dogicapixelbold', fontSize: 11 },
+  noteText: { flex: 1, color: INK, fontFamily: 'dogicapixel', fontSize: 12, lineHeight: 19 },
+  failure: { flexBasis: '100%' },
 });

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createChristmasPlan, validateChristmasPlan } from '../app/GameScreen/constants/christmasPlan.js';
 import { getTeamDrinkTotal } from '../app/GameScreen/drinkLedger.js';
 import { canBet, getResultDrinks } from '../app/GameScreen/party.js';
+import { setLanguage } from '../app/shared/i18n/core.js';
 import { createMultiplayerHarness } from '../scripts/test-support/multiplayerHarness.mjs';
 
 const quiz = {
@@ -26,7 +27,9 @@ test('a saved quiz has four unique choices and an explicitly marked answer', () 
 });
 
 for (const isCorrect of [true, false]) {
-  test(`quiz ${isCorrect ? 'success assigns one opponent' : 'failure assigns the active team'} exactly once`, async () => {
+  test(`quiz ${isCorrect ? 'success assigns one opponent' : 'failure assigns the active team'} exactly once`, async (context) => {
+    setLanguage('nl');
+    context.after(() => setLanguage('en'));
     const plan = createChristmasPlan();
     plan.stops.ireland.team1 = quiz;
     const h = createMultiplayerHarness({ christmasPlan: plan });
@@ -66,7 +69,10 @@ for (const isCorrect of [true, false]) {
       const expected = teamId === recipient ? 9 : 0;
       assert.equal(getTeamDrinkTotal(progress.playerDrinks) - getTeamDrinkTotal(before[teamId].playerDrinks), expected);
     }
-    assert.equal(getResultDrinks({ challenge: result, getLabel: (id) => id, teamId: 'team1' })[0].teamId, recipient);
+    assert.match(
+      getResultDrinks({ challenge: result, getLabel: (id) => id, teamId: 'team1' })[0].reason,
+      isCorrect ? /^Gelukt: team2 drinkt$/ : /^Mislukt: team1 drinkt$/
+    );
     assert.equal(await act(assignTo('team3')), false);
     assert.equal(await act(answer), false);
     assert.equal(await h.client().completeChallenge(), true);

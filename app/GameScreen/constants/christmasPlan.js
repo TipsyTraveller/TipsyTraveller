@@ -9,7 +9,8 @@ export const CHRISTMAS_TEAM_IDS = ['team1', 'team2', 'team3'];
 export const CHRISTMAS_DIFFICULTY = 'medium';
 
 const routeStops = buildChristmasRoute();
-export const CHRISTMAS_PLAYABLE_STOPS = routeStops.slice(1, -1);
+// Every stop after the start has assignments: the finish in Greece too.
+export const CHRISTMAS_PLAYABLE_STOPS = routeStops.slice(1);
 
 export const getChristmasChallenges = (stop) => [
   ...new Map([...stop.challenges, ...CHRISTMAS_CARDS].map((challenge) => [challenge.id, challenge])).values(),
@@ -25,13 +26,13 @@ const copyAssignment = (assignment) => assignment.type === QUIZ_CHALLENGE_TYPE
   ? { ...assignment, options: [...assignment.options] }
   : { ...assignment };
 
+const createPresetRow = (stopId) => Object.fromEntries(CHRISTMAS_TEAM_IDS.map((teamId, index) => (
+  [teamId, copyAssignment(CHRISTMAS_PRESET[stopId][index])]
+)));
+
 export const createChristmasPlan = () => ({
   schemaVersion: 1,
-  stops: Object.fromEntries(CHRISTMAS_PLAYABLE_STOPS.map(({ id }) => [
-    id, Object.fromEntries(CHRISTMAS_TEAM_IDS.map((teamId, index) => (
-      [teamId, copyAssignment(CHRISTMAS_PRESET[id][index])]
-    ))),
-  ])),
+  stops: Object.fromEntries(CHRISTMAS_PLAYABLE_STOPS.map(({ id }) => [id, createPresetRow(id)])),
 });
 
 const normalizeCopy = (value) => value.trim().replace(/\s+/g, ' ').toLowerCase();
@@ -121,9 +122,11 @@ const compileChristmasPlan = (plan) => {
   if (plan?.schemaVersion !== 1) throw new Error('Onbekend formaat voor het kerstplan.');
   return CHRISTMAS_PLAYABLE_STOPS.map((stop) => {
     const used = new Set();
+    // A plan saved before a stop became playable has no row for it yet.
+    const row = plan.stops?.[stop.id] ?? createPresetRow(stop.id);
     const entries = CHRISTMAS_TEAM_IDS.map((teamId, index) => {
       try {
-        const entry = compileAssignment(stop, teamId, plan.stops?.[stop.id]?.[teamId]);
+        const entry = compileAssignment(stop, teamId, row[teamId]);
         const key = getChristmasAssignmentKey(entry.assignment);
         if (used.has(key)) throw new Error('Deze opdracht is al gekozen voor een ander team op deze stop.');
         used.add(key);
@@ -156,7 +159,7 @@ export const createChristmasRoomSnapshot = (plan = createChristmasPlan()) => {
     };
   });
   return {
-    routeStops: [routeStops[0], ...playable, routeStops.at(-1)],
+    routeStops: [routeStops[0], ...playable],
     eventScenario: { ...buildChristmasScenario(), stops },
   };
 };

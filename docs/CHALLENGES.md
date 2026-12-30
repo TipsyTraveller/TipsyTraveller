@@ -31,6 +31,28 @@ landed 3D marker, flips from branded back to front, and tears away before callin
 not let a parent render restart animations. During the overlay, the 3D canvas is
 paused to reduce mobile contention.
 
+## Drink Butler
+
+- `drinkButler.js` holds the rules; `landingChallenge.js` applies them at a landing.
+- The first ordinary text card (no `type`) that a team lands on from the halfway
+  stop of the route on becomes the Drink Butler card.
+  Typed challenges, detours, Roadside Duels, required beta landings and the last stop
+  never do. The card comes up once per game (`butlerPlayed`). The replaced card is not marked as used.
+- A party route has no ordinary text cards. There each game draws a turn from 4 to 21
+  out of its `sessionId` (`isPartyButlerTurn`). From that turn on, the first team that
+  lands on Guess the Country Word, Match Your Teammate or Size It Up gets the Drink
+  Butler card instead; that team does not play the replaced minigame.
+- The butler is a random player of another team; people on a device win over bots.
+- The card has no outcome buttons. Next Turn ends the turn and the task stays open in
+  `butlerTasks[teamId]`. Party bets are closed for this card.
+- When that team is active again, rolling is blocked and every screen shows the
+  question. Only the butler answers; the host can answer after 20 seconds. A local
+  game asks to hand the device to the butler.
+- Yes awards `BUTLER_POINTS` (the Christmas challenge points at a Christmas party).
+  No makes the whole watching team drink the card penalty. `butlerResult` holds the
+  last verdict for the banner.
+- `ButlerOverlay.js` shows the reminder chip, the question and the banner.
+
 ## Guess the Country Word
 
 Every bundled country includes this typed challenge with twelve country-themed entries
@@ -154,8 +176,8 @@ close once the leader answers and settle when the result is committed.
 The active leader hands the phone to the named performer for charades. The word
 appears on that phone after reveal. A separate start action begins a 30-second
 countdown on the phone and TV. A successful guess awards 10 points. A miss or
-timeout awards zero. If a team misses the scheduled stop, its charades card is
-played at the finish, including when a detour ends there.
+timeout awards zero. A team that passes the scheduled stop does not play its
+charades card: nothing is carried over to the finish.
 
 For Blinde Synchroon-Slok the TV shows 15 seconds. The other teams judge whether
 everyone sipped and set down their glasses within one second of each other. The
@@ -166,10 +188,10 @@ adds one sip per player, and the leader can stop or attempt another answer.
 Both award 10 points for success and zero points for failure.
 
 Slokken op temperatuur loads the current temperature for the planned city from
-Open-Meteo and freezes it for the round. The leader distributes the nonnegative
-rounded Celsius value as a total across teammates. A failed request can be
-retried or skipped. The round commits confirmed per-player sips transactionally
-and awards no points.
+Open-Meteo, rounds it to a whole degree, and freezes it for the round. The
+nonnegative rounded value is the number of sips the team shares out among
+themselves; the app records no per-player sips for it. A failed request can be
+retried or skipped. The round ends on the temperature and awards no points.
 
 ## Content and UI extension points
 

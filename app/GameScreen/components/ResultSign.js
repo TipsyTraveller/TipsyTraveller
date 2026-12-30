@@ -3,6 +3,7 @@ import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-nativ
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { G, Path } from 'react-native-svg';
 import SantaHat from '../../shared/christmas/SantaHat';
+import { useTranslation } from '../../shared/i18n/useTranslation';
 import { fitText, LINE_HEIGHT } from '../fitText';
 import RoadScene, { Lamp } from './RoadScene';
 
@@ -10,8 +11,15 @@ const ARROW_WIDTH = 540;
 const ARROW_DELAY = 960;
 const FIRST_ARROW = 1440;
 // Two arrows fit at full size; a third one needs smaller boards above the road.
-const FULL = { top: 272, step: 138, height: 120, name: 32, nameBox: 42, reason: 15, reasonBox: 30, gap: 5, pint: 50 };
-const SMALL = { top: 264, step: 97, height: 92, name: 22, nameBox: 27, reason: 13, reasonBox: 20, gap: 4, pint: 36 };
+const FULL = { top: 272, step: 138, height: 120, name: 30, nameBox: 36, reason: 16, reasonBox: 39, gap: 3, pint: 50 };
+const SMALL = { top: 264, step: 97, height: 92, name: 20, nameBox: 24, reason: 12, reasonBox: 29, gap: 1, pint: 36 };
+// Dividing sips by temperature can give every player an arrow.
+const getArrowSize = (count) => {
+  if (count <= 2) return FULL;
+  if (count === 3) return SMALL;
+  const scaled = Object.entries(SMALL).map(([key, value]) => [key, (value * 3) / count]);
+  return { ...Object.fromEntries(scaled), top: SMALL.top };
+};
 const TEAM_COLORS = { team1: '#B3261E', team2: '#117A74', team3: '#1F63C2' };
 const EASE_IN = Easing.bezier(0.42, 0, 1, 1);
 const EASE_OUT = Easing.bezier(0, 0, 0.58, 1);
@@ -79,25 +87,27 @@ const Arrow = ({ drink, pointsRight, size }) => {
  * End of a challenge: the verdict on a road sign, with one arrow per penalty or bet.
  * The device that controls the turn passes `onNext` and gets the Next Turn button.
  */
-export default function ResultSign({ drinks, eyebrow, onNext, success, vehicleImage }) {
+export default function ResultSign({ detail, drinks, eyebrow, onNext, success, vehicleImage, verdict }) {
   const insets = useSafeAreaInsets();
+  const { t } = useTranslation();
   // One clock in milliseconds; every movement below reads its own part of it.
   const clock = useRef(new Animated.Value(0)).current;
+  const arrowCount = Math.max(3, drinks.length);
 
   useEffect(() => {
-    const end = FIRST_ARROW + ARROW_DELAY * 3;
+    const end = FIRST_ARROW + ARROW_DELAY * arrowCount;
     const entrance = Animated.timing(clock, {
       toValue: end, duration: end, easing: Easing.linear, useNativeDriver: false,
     });
     entrance.start();
     return () => entrance.stop();
-  }, [clock]);
+  }, [arrowCount, clock]);
 
   const during = (inputRange, outputRange, easing) => (
     clock.interpolate({ inputRange, outputRange, easing, extrapolate: 'clamp' })
   );
-  const arrows = drinks.length ? drinks : [{ key: 'none', name: 'Niemand', reason: 'hoeft te drinken', sips: 0 }];
-  const size = arrows.length > 2 ? SMALL : FULL;
+  const arrows = drinks.length ? drinks : [{ key: 'none', name: t('hud.result.nobody'), reason: t('hud.result.nobodyReason'), sips: 0 }];
+  const size = getArrowSize(arrows.length);
 
   return (
     <>
@@ -112,7 +122,8 @@ export default function ResultSign({ drinks, eyebrow, onNext, success, vehicleIm
         <View style={[styles.board, !success && styles.boardFailed]}>
           <View style={styles.inner}>
             <FittedText max={18} width={560} style={styles.eyebrow}>{eyebrow.toUpperCase()}</FittedText>
-            <Text style={styles.verdict}>{success ? 'GELUKT!' : 'MISLUKT!'}</Text>
+            <FittedText max={detail ? 62 : 70} width={560} style={styles.verdict}>{verdict.toUpperCase()}</FittedText>
+            {detail ? <FittedText max={17} width={560} height={24} style={styles.eyebrow}>{detail}</FittedText> : null}
           </View>
         </View>
         <SantaHat width={116} rotate={-18} style={styles.hat} />
@@ -143,7 +154,7 @@ export default function ResultSign({ drinks, eyebrow, onNext, success, vehicleIm
           styles.next, { right: insets.right + 20, bottom: insets.bottom + 16 }, pressed && styles.nextPressed,
         ]}
       >
-        <Text allowFontScaling={false} style={styles.nextText}>NEXT TURN</Text>
+        <Text allowFontScaling={false} style={styles.nextText}>{t('hud.result.nextTurn')}</Text>
       </Pressable>
     ) : null}
     </>
@@ -155,9 +166,9 @@ const styles = StyleSheet.create({
   pole: { position: 'absolute', top: 200, width: 26, height: 362, backgroundColor: '#8A8F96', borderColor: '#111111', borderWidth: 4 },
   board: { position: 'absolute', left: 620, top: 50, width: 620, height: 200, padding: 12, backgroundColor: '#117A74', borderColor: '#111111', borderWidth: 5, borderRadius: 28 },
   boardFailed: { backgroundColor: '#B3261E' },
-  inner: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 20, borderColor: '#FFFFFF', borderWidth: 5, borderRadius: 16 },
+  inner: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, borderColor: '#FFFFFF', borderWidth: 5, borderRadius: 16 },
   eyebrow: { fontFamily: 'dogicapixelbold', textAlign: 'center', color: '#FFFFFF' },
-  verdict: { fontFamily: 'dogicapixelbold', fontSize: 70, lineHeight: 70, color: '#FFFFFF' },
+  verdict: { fontFamily: 'dogicapixelbold', textAlign: 'center', color: '#FFFFFF' },
   hat: { left: 566, top: 2 },
   arrow: { position: 'absolute', width: ARROW_WIDTH },
   arrowShape: { position: 'absolute', left: 0, top: 0 },

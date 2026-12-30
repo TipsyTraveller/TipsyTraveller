@@ -1,11 +1,13 @@
 import { StyleSheet, Text, View } from 'react-native';
+import { useTranslation } from '../../shared/i18n/useTranslation';
 
 /** Spectator screen: room code and who has bet. */
 export default function TvPanel({ betTeams = [], roomCode }) {
+  const { t } = useTranslation();
   return (
     <View pointerEvents="none" style={styles.panel}>
-      <Text style={styles.label}>{`KAMER ${roomCode}`}</Text>
-      {betTeams.map((team) => <Text key={team} style={styles.line}>{`${team} heeft gegokt`}</Text>)}
+      <Text style={styles.label}>{t('hud.tv.room', { code: roomCode })}</Text>
+      {betTeams.map((team) => <Text key={team} style={styles.line}>{t('hud.tv.hasBet', { team })}</Text>)}
     </View>
   );
 }

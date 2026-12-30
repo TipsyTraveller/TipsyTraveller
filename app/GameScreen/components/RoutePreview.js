@@ -10,6 +10,7 @@ import { geoToEuropeSvgCoords } from '../constants/europeMapPaths';
 import { boardToSvgCoords } from '../constants/monumentPool';
 import { TOURING_CREAM, TOURING_GOLD, TOURING_NAVY, TOURING_TEAL } from '../constants/touringPalette';
 import { FINISH_BONUSES, POINTS_PER_STOP } from '../gameplayState';
+import { useTranslation } from '../../shared/i18n/useTranslation';
 
 const buildOverview = (routeModel, isChristmas) => {
   const projectedStops = routeModel.markers.map(boardToSvgCoords);
@@ -165,22 +166,25 @@ const OverviewMap = ({ routeModel, isChristmas, stacked }) => {
   );
 };
 
-const Itinerary = ({ stops }) => (
+const Itinerary = ({ stops }) => {
+  const { t, tc } = useTranslation();
+  return (
   <>
-    <Text accessibilityRole="header" aria-level={2} style={styles.itineraryHeading}>ITINERARY</Text>
+    <Text accessibilityRole="header" aria-level={2} style={styles.itineraryHeading}>{t('hud.route.itinerary')}</Text>
     {stops.map((stop, index) => (
       <View key={stop.id || index} style={styles.stopRow}>
         <View style={[styles.stopBadge, index === stops.length - 1 && styles.finishBadge]}>
           <Text style={styles.stopNumber}>{index + 1}</Text>
         </View>
         <View style={styles.stopCopy}>
-          <Text style={styles.stopName}>{stop.name}</Text>
-          {stop.city ? <Text style={styles.stopCity}>{stop.city}</Text> : null}
+          <Text style={styles.stopName}>{tc(stop.name)}</Text>
+          {stop.city ? <Text style={styles.stopCity}>{tc(stop.city)}</Text> : null}
         </View>
       </View>
     ))}
   </>
-);
+  );
+};
 
 const RoutePreview = ({
   boardMapReady = true, duration = 'long', isChristmas = false, onClose, routeModel,
@@ -188,6 +192,7 @@ const RoutePreview = ({
 }) => {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
+  const { t } = useTranslation();
   const [mapWaitExpired, setMapWaitExpired] = useState(false);
   const mapLoading = visible && !boardMapReady;
   const waitingForMap = mapLoading && !mapWaitExpired;
@@ -231,10 +236,14 @@ const RoutePreview = ({
       >
         <View accessibilityViewIsModal style={styles.card}>
           <View style={styles.header}>
-            <Text style={styles.eyebrow}>TIPSYTRAVELLER TOURING CLUB</Text>
-            <Text accessibilityRole="header" style={styles.title}>THE ROAD TO GREECE</Text>
+            <Text style={styles.eyebrow}>{t('hud.route.eyebrow')}</Text>
+            <Text accessibilityRole="header" style={styles.title}>{t('hud.route.title')}</Text>
             <Text style={styles.summary}>
-              {routeDuration} route · {stops.length} stops · about {DURATION_TARGET_MINUTES[routeDuration]} min
+              {t('hud.route.summary', {
+                duration: t(`hud.route.duration.${routeDuration}`),
+                count: stops.length,
+                minutes: DURATION_TARGET_MINUTES[routeDuration],
+              })}
             </Text>
           </View>
 
@@ -254,11 +263,11 @@ const RoutePreview = ({
 
           <View style={[styles.footer, stacked && styles.footerStacked]}>
             <View style={styles.scoring}>
-              <Text style={styles.rules}>Roll 1–3 · Stop +{POINTS_PER_STOP} · Word guess +10</Text>
-              <Text style={styles.rules}>Finish · 1st +{FINISH_BONUSES[0]} · 2nd +{FINISH_BONUSES[1]} · 3rd +{FINISH_BONUSES[2]}</Text>
+              <Text style={styles.rules}>{t('hud.route.rules', { points: POINTS_PER_STOP })}</Text>
+              <Text style={styles.rules}>{t('hud.route.finishRules', { first: FINISH_BONUSES[0], second: FINISH_BONUSES[1], third: FINISH_BONUSES[2] })}</Text>
             </View>
             <Pressable
-              accessibilityLabel={waitingForMap ? 'Loading board map' : "Let's drive"}
+              accessibilityLabel={waitingForMap ? t('hud.route.loadingA11y') : t('hud.route.driveA11y')}
               accessibilityRole="button"
               accessibilityState={{ busy: waitingForMap, disabled: waitingForMap }}
               disabled={waitingForMap}
@@ -267,7 +276,7 @@ const RoutePreview = ({
             >
               {waitingForMap && <ActivityIndicator size="small" color={TOURING_NAVY} />}
               <Text style={styles.buttonText} accessibilityLiveRegion="polite">
-                {waitingForMap ? 'LOADING MAP…' : 'LET’S DRIVE'}
+                {waitingForMap ? t('hud.route.loading') : t('hud.route.drive')}
               </Text>
             </Pressable>
           </View>

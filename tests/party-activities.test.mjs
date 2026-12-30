@@ -5,8 +5,8 @@ import { getTeamDrinkTotal } from '../app/GameScreen/drinkLedger.js';
 import { getActivityDeadline } from '../app/GameScreen/partyActivity.js';
 import { createMultiplayerHarness } from '../scripts/test-support/multiplayerHarness.mjs';
 
-const setup = () => {
-  const h = createMultiplayerHarness({ christmasPlan: createChristmasPlan() });
+const setup = (plan = createChristmasPlan()) => {
+  const h = createMultiplayerHarness({ christmasPlan: plan });
   h.room.gameplay.roadblockHistory = [{ teamId: 'team1' }];
   return h;
 };
@@ -17,22 +17,21 @@ const act = (h, type, extra = {}, teamId) => h.client(teamId).updateChallenge({
   type, roundId: round(h).activityRoundId, ...extra,
 });
 
-test('each team gets exactly one charades assignment, with a different word', () => {
+test('each team gets charades assignments, every one with a different word', () => {
   const plan = createChristmasPlan();
-  const words = ['team1', 'team2', 'team3'].map((teamId) => {
+  const words = ['team1', 'team2', 'team3'].flatMap((teamId) => {
     const cards = Object.values(plan.stops).map((stop) => stop[teamId]).filter(({ kind }) => kind === 'charades');
-    assert.equal(cards.length, 1);
-    return cards[0].word;
+    assert.ok(cards.length >= 2, teamId);
+    return cards.map(({ word }) => word);
   });
-  assert.equal(new Set(words).size, 3);
+  assert.equal(new Set(words).size, words.length);
 });
 
-test('the charades assignment catches up at the finish and awards 10 points once', async () => {
+test('charades awards 10 points once on its own stop', async () => {
   const h = setup();
-  await h.landAt(h.routeModel.finalStopIndex, 'team1');
+  await land(h, 'united-kingdom', 'team1');
   assert.equal(round(h).activityWord, 'sneeuwengel');
   assert.equal(round(h).stage, 'handoff');
-  assert.equal(progress(h, 'team1').isDone, true);
   const score = progress(h, 'team1').score;
   assert.equal(await act(h, 'revealCharades', {}, 'team2'), false);
   assert.equal(await act(h, 'revealCharades'), true);
@@ -41,12 +40,29 @@ test('the charades assignment catches up at the finish and awards 10 points once
   assert.equal(await act(h, 'judgeActivity', { success: true }), true);
   assert.equal(await act(h, 'judgeActivity', { success: true }), false);
   assert.equal(progress(h, 'team1').score, score + 10);
-  assert.equal(progress(h, 'team1').charadesPlayed, true);
+});
 
-  const alreadyPlayed = setup();
-  progress(alreadyPlayed, 'team1').charadesPlayed = true;
-  await alreadyPlayed.landAt(alreadyPlayed.routeModel.finalStopIndex, 'team1');
-  assert.equal(round(alreadyPlayed), null);
+test('every team that arrives in Greece plays its own final assignment, never a skipped charades card', async () => {
+  for (const teamId of ['team1', 'team2', 'team3']) {
+    const h = setup();
+    const finish = h.routeModel.finalStopIndex;
+    await h.landAt(finish, teamId);
+    assert.equal(progress(h, teamId).isDone, true);
+    assert.equal(h.room.gameplay.phase, 'challenge');
+    assert.equal(h.room.gameplay.challengeStop, finish);
+    assert.equal(h.room.gameplay.challengeId, h.room.eventScenario.stops.greece[teamId].challengeId);
+    assert.ok(round(h));
+    assert.notEqual(round(h).activityKind, 'charades');
+  }
+});
+
+test('a Christmas room created before Greece had assignments finishes without a challenge', async () => {
+  const h = setup();
+  delete h.room.eventScenario.stops.greece;
+  await h.landAt(h.routeModel.finalStopIndex, 'team2');
+  assert.equal(progress(h, 'team2').isDone, true);
+  assert.equal(round(h), null);
+  assert.equal(h.room.gameplay.challengeId ?? null, null);
 });
 
 test('charades times out after 30 seconds and sync sip verdict requires 15 seconds', async () => {
@@ -86,7 +102,10 @@ test('a successful Blinde Synchroon-Slok awards Team 3 ten points once', async (
 
 for (const result of ['COMPLETED', 'FAILED']) {
   test(`an ordinary Christmas challenge scores once on ${result}`, async () => {
-    const h = setup();
+    // The bundled route has no plain text cards, but a plan made in the planner can.
+    const plan = createChristmasPlan();
+    plan.stops.slovenia.team1 = { title: 'Kerstkaart', prompt: 'Zing samen een kerstlied.' };
+    const h = setup(plan);
     await land(h, 'slovenia', 'team1');
     const before = progress(h, 'team1');
     const points = result === 'COMPLETED' ? 10 : 0;
@@ -119,19 +138,21 @@ test('Hive Mind assigns one sip per player per miss, with optional retries', asy
   assert.equal(round(h).pointsAwarded, 10);
 });
 
-test('Tirana weather is fixed for the round and only a valid distribution can finish it', async () => {
+test('Tirana weather ends the round on the rounded temperature, with the sips left to the team', async () => {
   const h = setup();
   await land(h, 'albania', 'team3');
   assert.equal(round(h).weatherLocation.city, 'Tirana');
-  assert.equal(await act(h, 'publishTemperature', { celsius: 14.2 }), true);
-  assert.equal(round(h).weatherSips, 14);
+  const { score, playerDrinks } = progress(h, 'team3');
+  assert.equal(await act(h, 'publishTemperature', { celsius: 5.8 }), true);
+  assert.deepEqual([round(h).stage, round(h).celsius, round(h).weatherSips], ['result', 6, 6]);
   assert.equal(await act(h, 'publishTemperature', { celsius: -2 }), false);
-  assert.equal(await act(h, 'distributeWeatherSips', { amounts: { 'team3-p0': 15 } }), false);
-  assert.equal(await act(h, 'distributeWeatherSips', { amounts: { 'team2-p0': 14 } }), false);
-  const score = progress(h, 'team3').score;
-  const amounts = { 'team3-p0': 4, 'team3-p1': 5, 'team3-p2': 5 };
-  assert.equal(await act(h, 'distributeWeatherSips', { amounts }), true);
-  assert.equal(await act(h, 'distributeWeatherSips', { amounts }), false);
   assert.equal(progress(h, 'team3').score, score);
-  for (const [id, sips] of Object.entries(amounts)) assert.equal(progress(h, 'team3').playerDrinks[id].drinks, sips);
+  assert.deepEqual(progress(h, 'team3').playerDrinks, playerDrinks);
+});
+
+test('Freezing weather rounds to a whole temperature and costs no sips', async () => {
+  const h = setup();
+  await land(h, 'albania', 'team3');
+  assert.equal(await act(h, 'publishTemperature', { celsius: -0.4 }), true);
+  assert.deepEqual([Object.is(round(h).celsius, 0), round(h).weatherSips], [true, 0]);
 });

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { buildChristmasRoute, buildChristmasScenario } from '../app/GameScreen/constants/christmasEvent.js';
+import { buildChristmasRoute, buildChristmasScenario, withPartyRules } from '../app/GameScreen/constants/christmasEvent.js';
 import {
   createChristmasPlan, createChristmasRoomSnapshot, getChristmasAssignmentKey, getChristmasContentOptions,
   validateChristmasPlan,
@@ -18,10 +18,11 @@ import { FAST_DICE_TIMING_MULTIPLIER } from '../app/GameScreen/constants/roomRul
 import { compareTeamStandings, getRollTiming, getTeamScore } from '../app/GameScreen/gameplayState.js';
 import { createRoadblockEvent, createRoadblockMovementPath, createRoadblockRouteModel } from '../app/GameScreen/constants/roadblocks.js';
 import { getTeamDrinkTotal } from '../app/GameScreen/drinkLedger.js';
+import { setLanguage } from '../app/shared/i18n/core.js';
 import { resolveLandingChallenge } from '../app/GameScreen/landingChallenge.js';
 import { addDrinksByRule, getDrinkRecipientNames } from '../app/GameScreen/drinkLedger.js';
 import { fitText } from '../app/GameScreen/fitText.js';
-import { canBet, closeGift, describeBet, getResultDrinks, placeBet, stepParty } from '../app/GameScreen/party.js';
+import { canBet, closeGift, getResultDrinks, getResultVerdict, placeBet, stepParty } from '../app/GameScreen/party.js';
 import { createMultiplayerHarness } from '../scripts/test-support/multiplayerHarness.mjs';
 
 const routeStops = resolveGameRouteStops({ routeStops: buildChristmasRoute() });
@@ -71,20 +72,25 @@ test('every party card has an outcome to bet on', () => {
   }
 });
 
-test('every playable Christmas stop has three different fixed assignments and playable rounds', () => {
+test('every Christmas stop after the start, the finish included, has three different fixed assignments and playable rounds', () => {
   const plan = createChristmasPlan();
   const snapshot = createChristmasRoomSnapshot(plan);
   const stops = resolveGameRouteStops(snapshot);
   assert.deepEqual(createChristmasPlan(), plan);
-  assert.equal(Object.keys(snapshot.eventScenario.stops).length, stops.length - 2);
+  assert.equal(stops.at(-1).id, 'greece');
+  assert.equal(Object.keys(snapshot.eventScenario.stops).length, stops.length - 1);
   const assignments = Object.values(plan.stops).flatMap(Object.values);
-  assert.equal(assignments.length, 69);
-  assert.equal(new Set(assignments.map(getChristmasAssignmentKey)).size, assignments.length);
-  assert.equal(assignments.filter(({ title, type }) => title && !type).length, 9);
+  assert.equal(assignments.length, 72);
+  // Hive Mind is the only card that repeats: every team can land on it once.
+  for (const teamId of teamIds) {
+    assert.equal(Object.values(plan.stops).filter((stop) => stop[teamId].kind === 'hiveMind').length, 1, teamId);
+  }
+  assert.equal(new Set(assignments.map(getChristmasAssignmentKey)).size, assignments.length - 2);
+  assert.equal(assignments.filter(({ title, type }) => title && !type).length, 0, 'the bundled route has no plain text cards');
 
   const typesByTeam = Object.fromEntries(teamIds.map((teamId) => [teamId, new Set()]));
   const quizCountByTeam = Object.fromEntries(teamIds.map((teamId) => [teamId, 0]));
-  for (const stop of stops.slice(1, -1)) {
+  for (const stop of stops.slice(1)) {
     const stopAssignments = Object.values(plan.stops[stop.id]);
     assert.equal(new Set(stopAssignments.map(getChristmasAssignmentKey)).size, 3);
     assert.ok(stopAssignments.filter(({ type }) => type === 'quiz').length <= 1);
@@ -115,8 +121,15 @@ test('every playable Christmas stop has three different fixed assignments and pl
   }
   for (const teamId of teamIds) {
     assert.equal(quizCountByTeam[teamId], 2);
-    assert.deepEqual(typesByTeam[teamId], new Set(['geoGuessr', 'sizeItUp', 'personalMatch', 'countryWordGuess', 'text', 'quiz', 'partyActivity']));
+    assert.deepEqual(typesByTeam[teamId], new Set(['geoGuessr', 'sizeItUp', 'personalMatch', 'countryWordGuess', 'quiz', 'partyActivity']));
   }
+});
+
+test('a plan saved before Greece had assignments gets the bundled ones', () => {
+  const plan = createChristmasPlan();
+  const { greece } = plan.stops;
+  delete plan.stops.greece;
+  assert.deepEqual(validateChristmasPlan(JSON.parse(JSON.stringify(plan))).stops.greece, greece);
 });
 
 test('different teams can play the same Christmas minigame with fixed, different content', () => {
@@ -192,16 +205,14 @@ for (const solo of [false, true]) {
       assert.equal(await h.client().updateChallenge({ type: 'submitPersonalGuess', guessIndex: 1 }), true);
       assert.equal(round().result, 'matched');
       assert.equal(round().pointsAwarded, 10);
-      for (const [id, player] of Object.entries(h.room.gameplay.teamProgress.team2.playerDrinks)) {
-        assert.equal(player.drinks, id === round().selectedPlayerId ? round().resolvedPenaltySips : 0);
-      }
+      assert.equal(getTeamDrinkTotal(h.room.gameplay.teamProgress.team2.playerDrinks), 0);
     }
     assert.equal(await h.client().completeChallenge(), true);
     assert.equal(h.room.gameplay.activeTeamId, 'team3');
   });
 }
 
-test('bets are locked, settle once and make someone drink', () => {
+test('bets are locked, settle once and make a whole team drink', () => {
   let game = {
     phase: 'challenge', activeTeamId: 'team1', turnNumber: 1, sessionId: 's', teamProgress: progress(),
     challengeId: 'x', challengeRound: { stage: 'playing', selectedPlayerId: 'team1-p2' },
@@ -212,15 +223,17 @@ test('bets are locked, settle once and make someone drink', () => {
   game = placeBet(game, { teamId: 'team3', success: false, sips: 3 });
   assert.equal(placeBet(game, { teamId: 'team2', success: false, sips: 1 }), undefined);
   game = stepParty({ ...game, challengeRound: { ...game.challengeRound, stage: 'result', result: 'completed' } }, members);
-  assert.equal(game.teamProgress.team1.playerDrinks['team1-p2'].drinks, 2);
-  assert.equal(Object.values(game.teamProgress.team3.playerDrinks).reduce((total, player) => total + player.drinks, 0), 3);
+  const sips = (teamId) => Object.values(game.teamProgress[teamId].playerDrinks || {}).map(({ drinks }) => drinks);
+  assert.deepEqual(sips('team1'), Object.keys(members.team1).map(() => 2));
+  assert.deepEqual(sips('team2').filter(Boolean), []);
+  assert.deepEqual(sips('team3'), Object.keys(members.team3).map(() => 3));
   assert.deepEqual(game.party.betResult.bets.map(({ teamId, won, sips }) => ({ teamId, won, sips })), [
     { teamId: 'team2', won: true, sips: 2 }, { teamId: 'team3', won: false, sips: 3 },
   ]);
   assert.equal(stepParty(game, members), undefined);
 });
 
-test('Christmas word scores and personal sips settle with the bets before the turn can advance', async () => {
+test('Christmas word scores and team sips settle with the bets before the turn can advance', async () => {
   const h = createMultiplayerHarness({ christmasPlan: createChristmasPlan() });
   await h.land('countryWordGuess');
   const initial = h.room.gameplay;
@@ -233,17 +246,14 @@ test('Christmas word scores and personal sips settle with the bets before the tu
   assert.equal(await h.client().updateChallenge('start'), true);
   assert.equal(await h.client().updateChallenge('guessed'), true);
   const resolved = h.room.gameplay;
-  const { selectedPlayerId, resolvedPenaltySips } = resolved.challengeRound;
+  const { resolvedPenaltySips } = resolved.challengeRound;
   assert.equal(resolved.teamProgress.team1.score, initial.teamProgress.team1.score + 10);
   assert.equal(resolved.teamProgress.team1.challengePoints, 10);
-  for (const [id, player] of Object.entries(resolved.teamProgress.team1.playerDrinks)) {
-    assert.equal(player.drinks, id === selectedPlayerId ? 2 : 0);
-  }
+  assert.deepEqual(Object.values(resolved.teamProgress.team1.playerDrinks).map(({ drinks }) => drinks), [2, 2, 2]);
   const winningRivalSips = Object.values(resolved.teamProgress.team2.playerDrinks).map(({ drinks }) => drinks);
   assert.deepEqual(winningRivalSips, [resolvedPenaltySips, resolvedPenaltySips, resolvedPenaltySips]);
-  const losingRivalSips = Object.values(resolved.teamProgress.team3.playerDrinks)
-    .map(({ drinks }) => drinks).sort((a, b) => a - b);
-  assert.deepEqual(losingRivalSips, [resolvedPenaltySips, resolvedPenaltySips, resolvedPenaltySips + 3]);
+  const losingRivalSips = Object.values(resolved.teamProgress.team3.playerDrinks).map(({ drinks }) => drinks);
+  assert.deepEqual(losingRivalSips, Array(3).fill(resolvedPenaltySips + 3));
   assert.equal(resolved.party.settledTurn, turnNumber);
   assert.equal(await h.client().updateChallenge('guessed'), false);
   assert.equal(stepParty(h.room.gameplay, h.members), undefined);
@@ -366,26 +376,84 @@ test('Christmas ranks by team points and uses arrival order to break ties', () =
   assert.ok(compareTeamStandings(first, second) < 0);
 });
 
-test('the result sign lists the penalty and the bets', () => {
+test('the result sign lists the penalty and the bets', (context) => {
+  // The sign text is asserted in Dutch, the language the party edition is written in.
+  setLanguage('nl');
+  context.after(() => setLanguage('en'));
   const getLabel = (teamId) => `Team ${teamId.slice(-1)}`;
-  const bets = [{ teamId: 'team2', won: true, name: 'Anna', sips: 1 }];
+  const bets = [{ teamId: 'team2', won: true, sips: 1 }];
   const challenge = {
     stage: 'result', selectedPlayerName: 'Anna', resolvedPenaltySips: 2, drinkRules: { success: 'none', failure: 'wholeTeam' },
   };
   const drinks = (result, extra) => getResultDrinks({
     bets, challenge: { ...challenge, result, ...extra }, getLabel, teamId: 'team1',
   }).map(({ name, reason, sips }) => [name, reason, sips]);
-  assert.equal(describeBet(bets[0], getLabel), 'Team 2 gokte juist: Anna drinkt 1');
-  assert.deepEqual(drinks('completed'), [['Team 2', 'Gokte juist', 1]]);
-  assert.deepEqual(drinks('failed'), [['Heel Team 1', 'Opdracht mislukt', 2], ['Team 2', 'Gokte juist', 1]]);
+  assert.deepEqual(drinks('completed'), [['Team 2', 'Gokte juist: Team 1 drinkt', 1]]);
+  assert.deepEqual(drinks('failed'), [
+    ['Team 1', 'Mislukt: Team 1 drinkt', 2], ['Team 2', 'Gokte juist: Team 1 drinkt', 1],
+  ]);
   assert.deepEqual(
-    drinks('completed', { drinkRules: { success: 'target' } })[0], ['Team 1', 'Opdracht gelukt', 2]
+    drinks('guessed', { drinkRules: { success: 'opponents' } })[0], ['Team 1', 'Gelukt: andere teams drinken', 2]
+  );
+  assert.deepEqual(
+    drinks('completed', { type: 'partyActivity', activityKind: 'hiveMind', hiveMisses: 3 })[0],
+    ['Team 1', '3 keer gemist: Team 1 drinkt', 3]
+  );
+  assert.deepEqual(
+    drinks('completed', { drinkRules: { success: 'target' } })[0], ['Team 1', 'Gelukt: Team 1 drinkt', 2]
   );
   const [wrongGuess] = getResultDrinks({
-    bets: [{ teamId: 'team3', won: false, name: 'Bram', sips: 3 }], challenge: { ...challenge, result: 'completed' }, getLabel, teamId: 'team1',
+    bets: [{ teamId: 'team3', won: false, sips: 3 }], challenge: { ...challenge, result: 'completed' }, getLabel, teamId: 'team1',
   });
-  assert.deepEqual(wrongGuess, { key: 'team3', teamId: 'team3', name: 'Team 3', sips: 3, reason: 'Gokte fout' });
-  assert.deepEqual(drinks('missed', { type: 'personalMatch', drinkRules: undefined })[0], ['Team 1', 'Iedereen behalve Anna', 2]);
+  assert.deepEqual(wrongGuess, { key: 'team3', teamId: 'team3', name: 'Team 3', sips: 3, reason: 'Gokte fout: Team 3 drinkt' });
+  assert.deepEqual(drinks('missed', { type: 'personalMatch', drinkRules: undefined })[0], ['Team 1', 'Mislukt: Team 1 drinkt', 2]);
+  assert.deepEqual(drinks('matched', { type: 'personalMatch', drinkRules: { success: 'none', failure: 'wholeTeam' } }), drinks('completed'));
+});
+
+test('the result sign covers every kind of challenge, with its answer', (context) => {
+  // The sign text is asserted in Dutch, the language the party edition is written in.
+  setLanguage('nl');
+  context.after(() => setLanguage('en'));
+  const getLabel = (teamId) => `Team ${teamId.slice(-1)}`;
+  const verdict = (challenge) => {
+    const sign = getResultVerdict({ stage: 'result', ...challenge }, getLabel);
+    return sign && [sign.success, sign.verdict, sign.detail];
+  };
+  assert.equal(getResultVerdict({ stage: 'playing', type: 'geoGuessr', guesses: {} }, getLabel), null);
+  assert.equal(verdict({}), null);
+  assert.deepEqual(verdict({ result: 'completed' }), [true, 'Gelukt!', null]);
+  assert.deepEqual(verdict({ type: 'countryWordGuess', result: 'timeout', secretWord: 'ski lift' }), [false, 'Mislukt!', 'Het woord: skilift']);
+  assert.deepEqual(
+    verdict({ type: 'personalMatch', result: 'missed', personalQuestionOptions: ['A', 'B'], selectedAnswerIndex: 0, teamGuessIndex: 1 }),
+    [false, 'Mislukt!', 'Antwoord: A. Team koos: B']
+  );
+  const weather = {
+    type: 'partyActivity', activityKind: 'weatherSips', result: 'completed', celsius: 3, weatherLocation: { city: 'Praag' },
+    weatherSips: 3,
+  };
+  assert.deepEqual(verdict(weather), [true, '3 °C', 'Praag']);
+  assert.deepEqual(
+    getResultDrinks({ challenge: { stage: 'result', ...weather, resolvedPenaltySips: 0 }, getLabel, teamId: 'team1' })
+      .map(({ name, reason, sips }) => [name, reason, sips]),
+    [[getLabel('team1'), '3 °C: onderling te verdelen', 3]]
+  );
+
+  const duel = {
+    type: 'geoGuessr', stage: 'result', winnerTeamIds: ['team2'], monumentName: 'Atomium', monumentCity: 'Brussel', resolvedPenaltySips: 2,
+    guesses: { team1: { distanceKm: 900 }, team2: { distanceKm: 40 }, team3: { distanceKm: 120 } },
+  };
+  assert.deepEqual(verdict(duel), [true, 'Team 2 wint!', 'Atomium, Brussel']);
+  assert.deepEqual(getResultDrinks({ challenge: duel, getLabel, teamId: 'team1' }).map(({ name, reason, sips }) => [name, reason, sips]), [
+    ['Team 1', '900 km ernaast: Team 1 drinkt', 2], ['Team 3', '120 km ernaast: Team 3 drinkt', 2],
+  ]);
+});
+
+test('party sips are for whole teams and a guessed team match costs nothing', () => {
+  const rules = (type, drinkRules) => withPartyRules({ type, drinkRules }).drinkRules;
+  const match = { success: 'target', failure: 'teamExceptTarget' };
+  assert.deepEqual(rules('personalMatch', match), { success: 'none', failure: 'wholeTeam' });
+  assert.deepEqual(rules(undefined, match), { success: 'wholeTeam', failure: 'wholeTeam' });
+  assert.deepEqual(rules(undefined, { success: 'none', failure: 'opponents' }), { success: 'none', failure: 'opponents' });
 });
 
 test('in a Christmas room a guessed word is for the other teams, a missed one for the whole team', () => {
@@ -515,4 +583,15 @@ test('host-screen roll timing matches throw + result duration for normal and fas
   ) * 1000;
   assert.equal(fast.movementStartsAt, 10000 + expectedFastMs);
   assert.ok(fast.movementStartsAt < normal.movementStartsAt);
+});
+
+test('the Christmas route holds no undefined value, which Firebase rejects', () => {
+  const findUndefined = (value, path) => (
+    value === undefined
+      ? [path]
+      : value && typeof value === 'object'
+        ? Object.keys(value).flatMap((key) => findUndefined(value[key], `${path}.${key}`))
+        : []
+  );
+  assert.deepEqual(findUndefined(buildChristmasRoute(), 'routeStops'), []);
 });

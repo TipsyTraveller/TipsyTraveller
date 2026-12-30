@@ -2,6 +2,7 @@
  * Party rules on top of the normal game: betting on the active team and one gift
  * per round. All functions are pure, so the host can run them in a transaction.
  */
+import { DRINK_BUTLER_KIND } from './constants/drinkButler';
 import {
   COUNTRY_WORD_CHALLENGE_TYPE,
   GEO_GUESSR_CHALLENGE_ID,
@@ -13,12 +14,14 @@ import {
 import { HIVE_MIND, PARTY_ACTIVITY_TYPE, WEATHER_SIPS } from './constants/partyActivities';
 import { QUIZ_CHALLENGE_TYPE } from './constants/quiz';
 import { addDrinksByRule } from './drinkLedger';
+import { t, tc } from '../shared/i18n/core';
 
 export const BET_SIPS = [1, 2, 3];
 
 // TODO(human): which titles decide who unwraps, and in which order? Each gift takes
 // the next title. Kinds: 'thirsty' (most sips), 'unlucky' (last player who failed),
 // 'hero' (last player who succeeded), 'gambler' (lost the last bet), 'lottery'.
+// These Dutch texts are stored in the room; each device translates them with tc() when it shows them.
 export const GIFT_TITLES = [
   { kind: 'thirsty', title: 'Grootste dorst', copy: 'De meeste slokken tot nu toe' },
   { kind: 'unlucky', title: 'Pechvogel', copy: 'Als laatste een opdracht verknald' },
@@ -40,6 +43,8 @@ export const canBet = (gameplay, teamId) => Boolean(
   && gameplay.challengeRound
   && gameplay.challengeRound.stage !== 'result'
   && gameplay.challengeRound.activityKind !== WEATHER_SIPS
+  // The Drink Butler outcome comes a round later, so there is nothing to bet on yet.
+  && gameplay.challengeRound.kind !== DRINK_BUTLER_KIND
   && (gameplay.challengeRound.type !== QUIZ_CHALLENGE_TYPE || gameplay.challengeRound.stage === 'answering')
   && gameplay.challengeId !== GEO_GUESSR_CHALLENGE_ID
   && !String(gameplay.challengeId || '').startsWith('guess-the-place')
@@ -84,16 +89,13 @@ export const settlePartyBets = (gameplay, teamMembers) => {
     if (bet.turnNumber !== gameplay.turnNumber) return;
     const won = bet.success === success;
     const seed = `${gameplay.turnNumber}:${teamId}`;
-    const active = teamPlayers(teamMembers, activeTeamId);
-    const drinker = won
-      ? active.find((player) => player.playerId === round.selectedPlayerId) || pickFrom(active, seed)
-      : pickFrom(teamPlayers(teamMembers, teamId), seed);
-    if (!drinker) return;
     teamProgress = addDrinksByRule({
-      amount: bet.sips, rule: 'target', teamId: drinker.teamId, playerId: drinker.playerId, teamMembers, teamProgress,
+      amount: bet.sips, rule: 'wholeTeam', teamId: won ? activeTeamId : teamId, teamMembers, teamProgress,
     });
-    if (!won) stats.gambler = drinker.playerId;
-    bets.push({ teamId, won, name: drinker.name, sips: bet.sips });
+    // The whole team drinks; one player is drawn only for the gift title.
+    const gambler = won ? null : pickFrom(teamPlayers(teamMembers, teamId), seed);
+    if (gambler) stats.gambler = gambler.playerId;
+    bets.push({ teamId, won, sips: bet.sips });
   });
 
   return {
@@ -102,10 +104,6 @@ export const settlePartyBets = (gameplay, teamMembers) => {
   };
 };
 
-const describeGuess = ({ teamId, won }, getLabel) => `${getLabel(teamId)} gokte ${won ? 'juist' : 'fout'}`;
-
-export const describeBet = (bet, getLabel) => `${describeGuess(bet, getLabel)}: ${bet.name} drinkt ${bet.sips}`;
-
 // Same fallbacks as the challenge actions that hand out these drinks.
 const DEFAULT_DRINK_RULES = {
   [COUNTRY_WORD_CHALLENGE_TYPE]: { success: 'teamExceptTarget', failure: 'target' },
@@ -113,35 +111,107 @@ const DEFAULT_DRINK_RULES = {
   [SIZE_IT_UP_CHALLENGE_TYPE]: { success: 'none', failure: 'wholeTeam' },
 };
 
-/** Arrows after a challenge: the penalty of the active team first, then every team that bet. */
+const isFinishedDuel = (challenge) => Boolean(
+  challenge?.type === GEO_GUESSR_CHALLENGE_TYPE && challenge.stage === 'result' && challenge.guesses
+);
+
+/** The card first shows the map, the scale drawing or the quiz score, then the sign follows. */
+export const revealsOnCard = (challenge) => (
+  [GEO_GUESSR_CHALLENGE_TYPE, QUIZ_CHALLENGE_TYPE, SIZE_IT_UP_CHALLENGE_TYPE].includes(challenge?.type)
+);
+
+const getAnswer = (challenge) => {
+  if (challenge.type === COUNTRY_WORD_CHALLENGE_TYPE) {
+    return challenge.secretWord && t('party.result.word', { word: tc(challenge.secretWord) });
+  }
+  if (challenge.type === PARTY_ACTIVITY_TYPE) {
+    return challenge.activityWord && t('party.result.word', { word: tc(challenge.activityWord) });
+  }
+  if (challenge.type === QUIZ_CHALLENGE_TYPE) {
+    const answer = challenge.quizOptions?.[challenge.quizCorrectIndex];
+    return answer && t('party.result.answer', { answer: tc(answer) });
+  }
+  if (challenge.type === PERSONAL_MATCH_CHALLENGE_TYPE) {
+    const options = challenge.personalQuestionOptions || [];
+    const answer = options[challenge.selectedAnswerIndex];
+    if (!answer) return null;
+    const guess = options[challenge.teamGuessIndex];
+    return getChallengeOutcome(challenge)
+      ? t('party.result.answer', { answer: tc(answer) })
+      : t('party.result.answerTeamChose', { answer: tc(answer), guess: guess ? tc(guess) : t('party.result.nothing') });
+  }
+  return null;
+};
+
+/** Text on the big result sign, or null while the challenge has no result. */
+export const getResultVerdict = (challenge, getLabel) => {
+  if (isFinishedDuel(challenge)) {
+    const winners = challenge.winnerTeamIds || [];
+    return {
+      success: winners.length > 0,
+      verdict: winners.length
+        ? t('party.result.teamsWin', { count: winners.length, teams: winners.map(getLabel).join(' & ') })
+        : t('party.result.nobodyWins'),
+      detail: [challenge.monumentName, challenge.monumentCity].filter(Boolean).map(tc).join(', ') || null,
+      winnerTeamId: winners[0] || null,
+    };
+  }
+  const success = getChallengeOutcome(challenge);
+  if (success === null) return null;
+  if (challenge.activityKind === WEATHER_SIPS) {
+    return {
+      success,
+      verdict: challenge.weatherUnavailable ? t('party.result.noWeather') : `${challenge.celsius} °C`,
+      detail: tc(challenge.weatherLocation?.city) || null,
+    };
+  }
+  return { success, verdict: t(success ? 'party.result.success' : 'party.result.failure'), detail: getAnswer(challenge) || null };
+};
+
+/** Arrows after a challenge: who did it large, below it one short line with what happened and who drinks. */
 export const getResultDrinks = ({ bets = [], challenge, difficulty, getLabel, teamId }) => {
+  if (isFinishedDuel(challenge)) {
+    const sips = getResolvedPenaltySips(challenge, difficulty);
+    return Object.entries(challenge.guesses)
+      .filter(([id]) => sips > 0 && !(challenge.winnerTeamIds || []).includes(id))
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([id, guess]) => ({
+        key: id, teamId: id, name: getLabel(id), sips,
+        reason: t('party.drinks.duelMiss', { distance: guess.distanceKm, team: getLabel(id) }),
+      }));
+  }
+  // Sips are for a whole team, so the name of the team says enough.
+  const describeTeam = (id) => t('party.drinks.teamDrinks', { team: getLabel(id) });
   const outcome = getChallengeOutcome(challenge) ? 'success' : 'failure';
   const rule = challenge.type === PARTY_ACTIVITY_TYPE ? 'wholeTeam' : challenge.drinkRules?.[outcome] || DEFAULT_DRINK_RULES[challenge.type]?.[outcome] || 'none';
-  const sips = challenge.activityKind === HIVE_MIND ? (challenge.hiveMisses || 0) : getResolvedPenaltySips(challenge, difficulty);
-  const reason = outcome === 'success' ? 'Opdracht gelukt' : 'Opdracht mislukt';
-  const player = challenge.selectedPlayerName || 'Speler';
-  const quizRecipientId = challenge.quizDrinkTeamId;
-  const penalty = challenge.type === QUIZ_CHALLENGE_TYPE
-    ? quizRecipientId && {
-      teamId: quizRecipientId,
-      name: `Heel ${getLabel(quizRecipientId)}`,
-      reason: outcome === 'success' ? 'Slokken van de quiz' : 'Quizantwoord fout',
-    }
+  const isHiveMind = challenge.activityKind === HIVE_MIND;
+  const sips = isHiveMind ? (challenge.hiveMisses || 0) : getResolvedPenaltySips(challenge, difficulty);
+  const drinker = challenge.type === QUIZ_CHALLENGE_TYPE
+    ? challenge.quizDrinkTeamId && describeTeam(challenge.quizDrinkTeamId)
     : {
-    target: { name: getLabel(teamId), reason },
-    teamExceptTarget: { name: getLabel(teamId), reason: `Iedereen behalve ${player}` },
-    wholeTeam: { name: `Heel ${getLabel(teamId)}`, reason },
-    // No team colour: this arrow is not for the active team.
-    opponents: { teamId: null, name: 'Andere teams', reason },
-  }[rule];
+      // Party sips are never for one player, so every rule about teammates names the team.
+      target: describeTeam(teamId),
+      teamExceptTarget: describeTeam(teamId),
+      wholeTeam: describeTeam(teamId),
+      opponents: t('party.drinks.opponentsDrink'),
+    }[rule];
+  // Hive Mind can succeed after misses that still cost sips.
+  const event = isHiveMind
+    ? t('party.drinks.missed', { count: sips })
+    : t(outcome === 'success' ? 'party.drinks.success' : 'party.drinks.failure');
 
   return [
-    ...(penalty && sips > 0 ? [{ key: 'penalty', teamId, sips, ...penalty }] : []),
-    ...(challenge.weatherDistribution || []).map(({ playerId, name, sips: amount }) => ({
-      key: playerId, teamId, name, sips: amount, reason: 'Slokken op temperatuur',
-    })),
+    ...(drinker && sips > 0 ? [{ key: 'penalty', teamId, name: getLabel(teamId), sips, reason: t('party.drinks.reason', { event, drinker }) }] : []),
+    ...(challenge.weatherSips > 0 ? [{
+      key: 'weather', teamId, name: getLabel(teamId), sips: challenge.weatherSips,
+      reason: t('party.drinks.weatherShare', { celsius: challenge.celsius }),
+    }] : []),
     ...bets.map((bet) => ({
-      key: bet.teamId, teamId: bet.teamId, name: getLabel(bet.teamId), sips: bet.sips, reason: `Gokte ${bet.won ? 'juist' : 'fout'}`,
+      key: bet.teamId,
+      teamId: bet.teamId,
+      name: getLabel(bet.teamId),
+      sips: bet.sips,
+      reason: t(bet.won ? 'party.drinks.betRight' : 'party.drinks.betWrong', { team: getLabel(bet.won ? teamId : bet.teamId) }),
     })),
   ];
 };

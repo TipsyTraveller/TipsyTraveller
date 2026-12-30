@@ -32,6 +32,13 @@ export const getCurrentRouteInfo = () => {
   };
 };
 
+/** The room this device is in, also while a screen without a room (such as Settings) is on top. */
+export const getOpenGameID = () => {
+  if (!navigationRef.isReady()) return null;
+  const routes = navigationRef.getRootState()?.routes || [];
+  return [...routes].reverse().find((route) => route.params?.gameID)?.params.gameID || null;
+};
+
 /**
  * Starts GameScreen directly with mock data, bypassing lobby and character selection entirely.
  */

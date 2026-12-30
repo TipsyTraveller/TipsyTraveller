@@ -1,4 +1,5 @@
 import Svg, { G, Polygon, Rect } from 'react-native-svg';
+import { useTranslation } from '../../shared/i18n/useTranslation';
 
 const CREAM = '#FFF1CD';
 const NAVY = '#2C3E50';
@@ -676,6 +677,7 @@ const TALL = new Set(['paris', 'london', 'reykjavik', 'dublin', 'copenhagen', 't
 const TALL_ZOOM = 1.5;
 
 const CityLandmark = ({ name, width = 150 }) => {
+  const { t } = useTranslation();
   const artwork = LANDMARKS[name];
   if (!artwork) return null;
   const zoom = TALL.has(name) ? TALL_ZOOM : 1;
@@ -686,7 +688,7 @@ const CityLandmark = ({ name, width = 150 }) => {
       width={width}
       height={((width * 2) / 3) * zoom}
       viewBox={`${(60 - columns) / 2} 0 ${columns} 40`}
-      accessibilityLabel={`${name} landmark`}
+      accessibilityLabel={t('hud.landmark.a11y', { name })}
     >
       {artwork}
     </Svg>

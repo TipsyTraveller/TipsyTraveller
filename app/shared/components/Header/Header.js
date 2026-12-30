@@ -3,6 +3,7 @@ import { StyleSheet, View, Text, TouchableOpacity, Platform } from 'react-native
 import { useNavigation } from '@react-navigation/native';
 import BackButton from '../BackButton/BackButton';
 import { AccountIcon, SettingsIcon } from './HeaderIcons';
+import { useTranslation } from '../../i18n/useTranslation';
 
 export default function Header({
   showBackButton = false,
@@ -15,6 +16,7 @@ export default function Header({
 }) {
   const hookNav = useNavigation();
   const nav = navigation || hookNav;
+  const { t } = useTranslation();
 
   const [accountPressed, setAccountPressed] = useState(false);
   const [settingsPressed, setSettingsPressed] = useState(false);
@@ -52,7 +54,7 @@ export default function Header({
       {/* Center Slot: Optional Title */}
       {title ? (
         <View style={styles.titleContainer}>
-          <Text style={styles.headerTitle} numberOfLines={1}>
+          <Text style={styles.headerTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
             {title}
           </Text>
         </View>
@@ -63,7 +65,7 @@ export default function Header({
         {showAccountButton && (
           <TouchableOpacity
             accessibilityRole="button"
-            accessibilityLabel="Player Account and Profile"
+            accessibilityLabel={t('common.accountButton')}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             style={[
               styles.iconButton,
@@ -85,7 +87,7 @@ export default function Header({
         {showSettingsButton && (
           <TouchableOpacity
             accessibilityRole="button"
-            accessibilityLabel="Game Settings"
+            accessibilityLabel={t('common.settingsButton')}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             style={[
               styles.iconButton,
@@ -137,6 +139,7 @@ const styles = StyleSheet.create({
     color: '#2C3E50',
     fontFamily: 'dogicapixelbold',
     fontSize: 12.5,
+    alignSelf: 'stretch',
     textAlign: 'center',
     letterSpacing: 0.5,
   },

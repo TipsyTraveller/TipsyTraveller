@@ -6,6 +6,7 @@ import Svg, { Path } from 'react-native-svg';
 import { castRoomToTv, setRoomTv, watchTvs } from './tvCast';
 import { TV_ADDRESS } from './castChannel';
 import useChromecast from './useChromecast';
+import { useTranslation } from '../shared/i18n/useTranslation';
 
 const START_TIMEOUT_MS = 45000;
 
@@ -15,6 +16,7 @@ const CAST_PATH = 'M1 18v3h3c0-1.66-1.34-3-3-3zm0-4v2c2.76 0 5 2.24 5 5h2c0-3.87
 
 /** Cast icon for the host phone: opens the room on a Chromecast, or on a TV that already runs the app. */
 export default function CastButton({ connected, gameID, size = 24, style }) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [tvs, setTvs] = useState([]);
   const [sentTo, setSentTo] = useState(null);
@@ -75,7 +77,7 @@ export default function CastButton({ connected, gameID, size = 24, style }) {
   return (
     <>
       <Pressable
-        accessibilityLabel={connected ? 'Tv is verbonden' : 'Casten naar tv'}
+        accessibilityLabel={connected ? t('tv.cast.connectedLabel') : t('tv.cast.castLabel')}
         accessibilityRole="button"
         hitSlop={8}
         onPress={() => setOpen(true)}
@@ -95,12 +97,12 @@ export default function CastButton({ connected, gameID, size = 24, style }) {
       >
         <View style={styles.backdrop}>
           <View accessibilityViewIsModal style={styles.card}>
-            <Text style={styles.title}>CASTEN NAAR TV</Text>
-            {connected ? <Text style={styles.copy}>De tv toont deze kamer.</Text> : null}
+            <Text style={styles.title}>{t('tv.cast.title')}</Text>
+            {connected ? <Text style={styles.copy}>{t('tv.cast.showing')}</Text> : null}
             {chromecast.isAvailable && !connected ? (
               <>
                 <Text style={styles.copy}>
-                  {isWaiting ? 'Het spel start op de tv. Dat kan even duren.' : 'Gsm en Chromecast op dezelfde wifi.'}
+                  {isWaiting ? t('tv.cast.starting') : t('tv.cast.sameWifi')}
                 </Text>
                 <Pressable
                   accessibilityRole="button"
@@ -109,13 +111,13 @@ export default function CastButton({ connected, gameID, size = 24, style }) {
                   style={({ pressed }) => [styles.button, styles.tv, pressed && styles.pressed]}
                 >
                   {isWaiting ? <ActivityIndicator color="#FFFFFF" size="small" /> : null}
-                  <Text style={styles.tvText}>{isWaiting ? 'VERBINDEN' : 'KIES CHROMECAST'}</Text>
+                  <Text style={styles.tvText}>{isWaiting ? t('tv.cast.connecting') : t('tv.cast.chooseChromecast')}</Text>
                 </Pressable>
               </>
             ) : null}
             {tvs.length ? (
               <>
-                <Text style={styles.copy}>Kies het nummer dat op de tv staat.</Text>
+                <Text style={styles.copy}>{t('tv.cast.pickNumber')}</Text>
                 {tvs.map((code) => (
                   <Pressable
                     key={code}
@@ -131,19 +133,19 @@ export default function CastButton({ connected, gameID, size = 24, style }) {
               </>
             ) : !connected && !chromecast.isAvailable ? (
               <>
-                <Text style={styles.copy}>Open op de laptop in Chrome:</Text>
+                <Text style={styles.copy}>{t('tv.cast.openOnLaptop')}</Text>
                 <Text selectable style={styles.address}>{`${TV_ADDRESS}${gameID}`}</Text>
-                <Text style={styles.copy}>Kies daar in het menu Casten en dan de tv.</Text>
+                <Text style={styles.copy}>{t('tv.cast.castFromMenu')}</Text>
               </>
             ) : null}
-            {failed ? <Text style={styles.error}>Dat lukte niet. Controleer de wifi en probeer opnieuw.</Text> : null}
+            {failed ? <Text style={styles.error}>{t('tv.cast.failed')}</Text> : null}
             {connected ? (
               <Pressable accessibilityRole="button" onPress={disconnect} style={({ pressed }) => [styles.button, pressed && styles.pressed]}>
-                <Text style={styles.buttonText}>ZONDER TV VERDER</Text>
+                <Text style={styles.buttonText}>{t('tv.cast.continueWithout')}</Text>
               </Pressable>
             ) : null}
             <Pressable accessibilityRole="button" onPress={() => setOpen(false)} style={({ pressed }) => [styles.button, pressed && styles.pressed]}>
-              <Text style={styles.buttonText}>SLUITEN</Text>
+              <Text style={styles.buttonText}>{t('tv.cast.close')}</Text>
             </Pressable>
           </View>
         </View>

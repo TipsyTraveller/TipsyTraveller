@@ -1,7 +1,7 @@
 import {
   CHARADES, CHRISTMAS_CHALLENGE_POINTS, HIVE_MIND, PARTY_ACTIVITY_TYPE, SYNCHRONIZED_SIP, WEATHER_SIPS,
 } from './constants/partyActivities';
-import { addDrinksByRule, addDrinksToPlayer, createPlayerDrinkLedger, getTeamPlayers } from './drinkLedger';
+import { addDrinksByRule, getTeamPlayers } from './drinkLedger';
 import { CHRISTMAS_EVENT_ID } from './constants/christmasEvent';
 import { awardChallengePoints } from './gameplayState';
 
@@ -11,14 +11,13 @@ export const getOrdinaryChristmasPoints = (scenario, succeeded, isDetour) => (
     : null
 );
 
-export const getPendingCharadesIndex = (scenario, routeStops, teamId, progress) => (
-  progress?.charadesPlayed ? -1 : routeStops.findIndex((stop) =>
-    scenario?.stops?.[stop.id]?.[teamId]?.fixedContent?.kind === CHARADES)
+/** In a Christmas room a team that arrives at the finish still plays the assignment planned there. */
+export const hasFinishAssignment = (scenario, finishStop, teamId) => (
+  scenario?.eventId === CHRISTMAS_EVENT_ID && Boolean(scenario.stops?.[finishStop?.id]?.[teamId])
 );
 
-export const hasPartyActivityLanding = (scenario, routeStops, targetLeg, teamId, progress) => (
+export const hasPartyActivityLanding = (scenario, routeStops, targetLeg, teamId) => (
   scenario?.stops?.[routeStops[targetLeg]?.id]?.[teamId]?.fixedContent?.type === PARTY_ACTIVITY_TYPE
-  || (targetLeg === routeStops.length - 1 && getPendingCharadesIndex(scenario, routeStops, teamId, progress) >= 0)
 );
 
 const getHiveCategoryPicker = ({ teamMembers, teamIds, teamId, previousPlayerId }) => {
@@ -32,6 +31,9 @@ const getHiveCategoryPicker = ({ teamMembers, teamIds, teamId, previousPlayerId 
   return candidates[(previousIndex + 1) % candidates.length].player;
 };
 
+/** Stored in the room when a charades round has no performer. Shown through tc(), unlike real names. */
+export const UNKNOWN_PERFORMER_NAME = 'een teamgenoot';
+
 export const createPartyActivityRound = (challenge, content, actionId, player, roster) => ({
   type: PARTY_ACTIVITY_TYPE,
   activityRoundId: actionId,
@@ -42,7 +44,7 @@ export const createPartyActivityRound = (challenge, content, actionId, player, r
   ...(content.kind === CHARADES ? {
     activityWord: content.word,
     selectedPlayerId: player?.playerId || null,
-    selectedPlayerName: player?.name || 'een teamgenoot',
+    selectedPlayerName: player?.name || UNKNOWN_PERFORMER_NAME,
     durationSeconds: challenge.durationSeconds,
   } : {}),
   ...(content.kind === HIVE_MIND ? { hiveCategoryPicker: getHiveCategoryPicker(roster) } : {}),
@@ -62,11 +64,9 @@ export const applyPartyActivityAction = ({ round, action, teamId, teamProgress, 
   const progress = teamProgress?.[teamId];
   if (!progress || action?.roundId !== round.activityRoundId || round.stage === 'result') return undefined;
   const { activityKind: kind, stage } = round;
-  const players = getTeamPlayers(teamMembers, teamId);
   let nextRound = round;
   let sips = 0;
   let completed = true;
-  let distribution = null;
 
   if (kind === CHARADES) {
     if (stage === 'handoff' && action.type === 'revealCharades') {
@@ -110,49 +110,31 @@ export const applyPartyActivityAction = ({ round, action, teamId, teamProgress, 
       return undefined;
     }
   } else if (kind === WEATHER_SIPS) {
-    if (stage === 'weather' && action.type === 'publishTemperature' && isValidTemperature(action.celsius)) {
-      return { teamProgress, challengeRound: {
-        ...round, stage: 'distribute', celsius: action.celsius, weatherSips: getWeatherSipCount(action.celsius),
-      } };
-    }
-    if (stage === 'weather' && action.type === 'skipUnavailableWeather') {
+    if (stage !== 'weather') return undefined;
+    // The team shares the sips out among themselves, so the round ends on the temperature.
+    if (action.type === 'publishTemperature' && isValidTemperature(action.celsius)) {
+      const celsius = Math.round(action.celsius) || 0;
+      nextRound = { ...round, celsius, weatherSips: getWeatherSipCount(celsius) };
+    } else if (action.type === 'skipUnavailableWeather') {
       nextRound = { ...round, weatherUnavailable: true };
     } else {
-      if (stage !== 'distribute' || action.type !== 'distributeWeatherSips') return undefined;
-      const amounts = action.amounts;
-      if (!amounts || Object.keys(amounts).some((id) => !players.some(({ playerId }) => playerId === id))) return undefined;
-      distribution = players.map(({ playerId, name }) => ({ playerId, name, sips: amounts[playerId] ?? 0 }));
-      if (distribution.some((entry) => !Number.isInteger(entry.sips) || entry.sips < 0)
-        || distribution.reduce((sum, entry) => sum + entry.sips, 0) !== round.weatherSips) return undefined;
-      nextRound = { ...round, weatherDistribution: distribution.filter((entry) => entry.sips > 0) };
+      return undefined;
     }
   } else {
     return undefined;
   }
 
   const nextProgress = addDrinksByRule({ amount: sips, rule: 'wholeTeam', teamId, teamProgress, teamMembers });
-  let activeProgress = nextProgress[teamId];
-  if (distribution?.length) {
-    const { drinks, ...withoutLegacyTotal } = activeProgress;
-    const ledger = createPlayerDrinkLedger(teamMembers, teamId, activeProgress.playerDrinks, drinks);
-    const playerDrinks = distribution.reduce((current, entry) => (
-      addDrinksToPlayer(current, entry.playerId, entry.sips)
-    ), ledger);
-    activeProgress = { ...withoutLegacyTotal, playerDrinks };
-  }
   const scores = kind !== WEATHER_SIPS;
   const pointsAwarded = scores && completed ? (round.activitySuccessPoints || CHRISTMAS_CHALLENGE_POINTS) : 0;
   const resultActionId = `${round.activityRoundId}:result`;
   return {
-    teamProgress: awardChallengePoints({
-      ...nextProgress,
-      [teamId]: { ...activeProgress, ...(kind === CHARADES ? { charadesPlayed: true } : {}) },
-    }, teamId, pointsAwarded),
+    teamProgress: awardChallengePoints(nextProgress, teamId, pointsAwarded),
     challengeRound: {
       ...nextRound, stage: 'result', result: completed ? 'completed' : 'failed',
       ...(scores ? { pointsAwarded } : {}),
       resolvedPenaltySips: kind === HIVE_MIND ? (round.hiveMisses || 0) : sips, resultAt: now, resultActionId,
-      drinkAwardId: sips || round.hiveMisses || distribution?.some((entry) => entry.sips > 0) ? resultActionId : null,
+      drinkAwardId: sips || round.hiveMisses ? resultActionId : null,
     },
   };
 };

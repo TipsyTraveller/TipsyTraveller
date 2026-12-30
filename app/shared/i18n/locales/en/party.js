@@ -1,0 +1,27 @@
+export default {
+  result: {
+    success: 'Success!',
+    failure: 'Failed!',
+    word: 'The word: {word}',
+    answer: 'Answer: {answer}',
+    answerTeamChose: 'Answer: {answer}. Team chose: {guess}',
+    nothing: 'nothing',
+    teamsWin_one: '{teams} wins!',
+    teamsWin_other: '{teams} win!',
+    nobodyWins: 'Nobody wins!',
+    noWeather: 'No weather',
+  },
+  drinks: {
+    reason: '{event}: {drinker}',
+    success: 'Success',
+    failure: 'Failed',
+    missed_one: 'Missed {count} time',
+    missed_other: 'Missed {count} times',
+    teamDrinks: '{team} drinks',
+    opponentsDrink: 'other teams drink',
+    duelMiss: '{distance} km off: {team} drinks',
+    weatherShare: '{celsius} °C: share them out',
+    betRight: 'Bet right: {team} drinks',
+    betWrong: 'Bet wrong: {team} drinks',
+  },
+};

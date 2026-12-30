@@ -1,6 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { fitText, LINE_HEIGHT } from '../fitText';
+import { useTranslation } from '../../shared/i18n/useTranslation';
 
 // Drawn for the card body of an 844 x 390 phone; other sizes scale along.
 const DESIGN_HEIGHT = 316;
@@ -38,6 +39,7 @@ const getColumns = (count) => {
  * The verdict of a card in a coloured band. `shrink` keeps it low above a map or a comparison.
  */
 export function ResultBand({ detail, height, points = null, shrink = 1, success, title, width }) {
+  const { t } = useTranslation();
   const scale = Math.max(0.75, Math.min(1.6, height / DESIGN_HEIGHT));
   const size = (value) => value * scale;
   const innerWidth = width - size(PADDING) * 2;
@@ -62,7 +64,7 @@ export function ResultBand({ detail, height, points = null, shrink = 1, success,
       {hasPoints ? (
         <View style={[styles.points, { width: pointsWidth, gap: size(4) * shrink }]}>
           <FittedText max={size(44) * shrink} width={pointsWidth}>{points > 0 ? `+${points}` : '0'}</FittedText>
-          <FittedText max={size(9)} width={pointsWidth}>POINTS</FittedText>
+          <FittedText max={size(9)} width={pointsWidth}>{t('challenge.result.points')}</FittedText>
         </View>
       ) : null}
     </View>
@@ -72,24 +74,42 @@ export function ResultBand({ detail, height, points = null, shrink = 1, success,
 /**
  * End of a judged card: the verdict in a coloured band, then everyone who drinks.
  * `detail` is the line under the verdict; leave `points` out for cards without a score.
+ * Without `drinkers` the card shows only the points, for `scorer`.
  */
-export default function WordResult({ detail, drinkers, height, points = null, sips, success, title, width }) {
+export default function WordResult({ detail, drinkers, height, points = null, scorer, sips, success, title, width }) {
+  const { t } = useTranslation();
   const scale = Math.max(0.75, Math.min(1.6, height / DESIGN_HEIGHT));
   const size = (value) => value * scale;
   const innerWidth = width - size(PADDING) * 2;
+
+  if (!drinkers) {
+    return (
+      <View style={styles.fill}>
+        <ResultBand detail={detail} height={height} success={success} title={title} width={width} />
+        <View style={[styles.drinks, styles.score, { gap: size(10) }]}>
+          <FittedText max={size(56)} width={innerWidth}>{points > 0 ? `+${points}` : '0'}</FittedText>
+          <FittedText max={size(13)} width={innerWidth} style={styles.heading}>
+            {t('challenge.result.pointsFor', { team: String(scorer || t('challenge.result.teamFallback')).toUpperCase() })}
+          </FittedText>
+        </View>
+      </View>
+    );
+  }
+
   const columns = getColumns(drinkers.length);
   const rows = Math.ceil(drinkers.length / columns);
   const chipWidth = Math.floor((innerWidth - size(GAP) * (columns - 1)) / columns);
   const chipHeight = Math.min(size(52), (height - size(BAND_HEIGHT + 60)) / Math.max(1, rows) - size(GAP));
   const nobodyDrinks = !sips || !drinkers.length;
-  const amount = `${sips} ${sips === 1 ? 'SIP' : 'SIPS'}`;
 
   return (
     <View style={styles.fill}>
       <ResultBand detail={detail} height={height} points={points} success={success} title={title} width={width} />
       <View style={[styles.drinks, { paddingHorizontal: size(PADDING), gap: size(14) }]}>
         <FittedText max={size(16)} width={innerWidth} style={styles.heading}>
-          {nobodyDrinks ? 'NOBODY DRINKS' : `${amount} ${drinkers.length > 1 ? 'EACH FOR' : 'FOR'}`}
+          {nobodyDrinks
+            ? t('challenge.result.nobodyDrinks')
+            : t(drinkers.length > 1 ? 'challenge.result.sipsEachFor' : 'challenge.result.sipsFor', { count: sips })}
         </FittedText>
         {nobodyDrinks ? null : (
           <View style={[styles.names, { gap: size(GAP) }]}>
@@ -118,6 +138,7 @@ const styles = StyleSheet.create({
   bandMissed: { backgroundColor: '#E8412F' },
   points: { alignItems: 'center' },
   drinks: { flex: 1, justifyContent: 'center' },
+  score: { alignItems: 'center' },
   heading: { color: '#2C3E50' },
   names: { flexDirection: 'row', flexWrap: 'wrap' },
   chip: {

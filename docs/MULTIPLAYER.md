@@ -49,6 +49,9 @@ games/{gameID}
     cardTimer?: turn number whose card countdown has started
     party?: host-written { turn, played, stats, gift, gifted, betResult } (see party.js)
     targetCursors/{teamId:role}: next roster index
+    butlerTasks/{teamId}: open Drink Butler task (butlerPlayerId, butlerName, butlerTeamId, sips)
+    butlerPlayed?: the Drink Butler card has come up in this game
+    butlerResult: last Drink Butler verdict (teamId, succeeded, points, sips, butlerName, resolvedAt)
 players/{gameID}
   playerCounter
   team1|team2|team3/{pushKey}: name, isLeader, deviceID

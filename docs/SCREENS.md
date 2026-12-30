@@ -44,8 +44,10 @@ Development may start on `GameScreen` when `START_ON_DEV_GAME_SCREEN` in
   the same clock (`useTurnSign`) and only offer the die afterwards. The TV then replays the
   phone's roll with the same dice throw. `movementStartsAt` is later in a `tvHost` room, so
   every device waits for that replay. A judged challenge ends on every screen with a second road
-  sign (`ResultSign`): the verdict plus one arrow with a team name per penalty or bet, from
-  `getResultDrinks` in `party.js`. Special cards first show their own answer for five seconds.
+  sign (`ResultSign`): the verdict plus one arrow per penalty or bet with the team
+  name, what happened and who drinks because of it, from `getResultDrinks` in `party.js`. The answer stands on the
+  sign. Only Place Duel, Size It Up and the quiz first show their map, scale or score for five seconds, without sips.
+  On the TV a quiz card hides its question and options, so other teams cannot give the answer away.
   The sign stays until the active team taps Next Turn on its own sign; party rooms ignore `autoAdvance`.
 - `CreateGameScreen`: three-step difficulty, duration, and player-range selection.
   Edit mode updates the same lobby; reducing capacity is rejected when the roster or

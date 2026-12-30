@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTranslation } from '../../shared/i18n/useTranslation';
 
 const ConnectionOverlay = ({
   activeLeader,
@@ -24,18 +25,19 @@ const ConnectionOverlay = ({
   roomMeta,
 }) => {
   const insets = useSafeAreaInsets();
+  const { t, language } = useTranslation();
   const [pendingHost, setPendingHost] = useState(null);
 
   const status = useMemo(() => {
-    if (isRoomExpired) return { label: 'ROOM EXPIRED', tone: 'danger' };
-    if (!isConnected) return { label: 'OFFLINE', tone: 'danger' };
-    if (isLoading) return { label: 'RECONNECTING…', tone: 'warning' };
-    if (roomMeta?.disconnectedAt) return { label: 'HOST DISCONNECTED', tone: 'warning' };
+    if (isRoomExpired) return { label: t('hud.connection.roomExpired'), tone: 'danger' };
+    if (!isConnected) return { label: t('hud.connection.offline'), tone: 'danger' };
+    if (isLoading) return { label: t('hud.connection.reconnecting'), tone: 'warning' };
+    if (roomMeta?.disconnectedAt) return { label: t('hud.connection.hostDisconnected'), tone: 'warning' };
     if (presenceLoaded && activeLeader && !activeLeader.connected) {
-      return { label: `${activeLeader.name} DISCONNECTED`, tone: 'warning' };
+      return { label: t('hud.connection.leaderDisconnected', { name: activeLeader.name }), tone: 'warning' };
     }
     return null;
-  }, [activeLeader, isConnected, isLoading, isRoomExpired, presenceLoaded, roomMeta?.disconnectedAt]);
+  }, [activeLeader, isConnected, isLoading, isRoomExpired, language, presenceLoaded, roomMeta?.disconnectedAt]);
 
   const transferCandidates = leaders.filter((leader) => (
     leader.connected && leader.deviceID !== localDeviceID
@@ -57,16 +59,16 @@ const ConnectionOverlay = ({
     return (
       <View style={styles.expiredBackdrop}>
         <View style={styles.expiredCard}>
-          <Text style={styles.expiredTitle}>ROOM EXPIRED</Text>
+          <Text style={styles.expiredTitle}>{t('hud.connection.roomExpired')}</Text>
           <Text style={styles.expiredText}>
-            The host has been disconnected for more than ten minutes. This room can no longer continue.
+            {t('hud.connection.expiredText')}
           </Text>
           <Pressable
             accessibilityRole="button"
             onPress={onReturnHome}
             style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
           >
-            <Text style={styles.primaryButtonText}>RETURN HOME</Text>
+            <Text style={styles.primaryButtonText}>{t('hud.connection.returnHome')}</Text>
           </Pressable>
         </View>
       </View>
@@ -86,12 +88,12 @@ const ConnectionOverlay = ({
         )}
         {castButton}
         <Pressable
-          accessibilityLabel="Open game connection menu"
+          accessibilityLabel={t('hud.connection.menuA11y')}
           accessibilityRole="button"
           onPress={onToggle}
           style={({ pressed }) => [styles.menuButton, pressed && styles.pressed]}
         >
-          <Text style={styles.menuButtonText}>{isOpen ? 'CLOSE' : 'GAME'}</Text>
+          <Text style={styles.menuButtonText}>{isOpen ? t('hud.connection.close') : t('hud.connection.game')}</Text>
         </Pressable>
       </View>
 
@@ -99,28 +101,28 @@ const ConnectionOverlay = ({
         <View style={styles.panel}>
           {roomCode && (
             <View style={styles.pinRow}>
-              <Text style={styles.pinLabel}>GAME PIN</Text>
+              <Text style={styles.pinLabel}>{t('hud.connection.gamePin')}</Text>
               <Text selectable style={styles.pinValue}>{roomCode}</Text>
             </View>
           )}
-          <Text style={styles.panelTitle}>CONNECTIONS</Text>
+          <Text style={styles.panelTitle}>{t('hud.connection.connections')}</Text>
           {leaders.map((leader) => (
             <View key={`${leader.teamId}-${leader.deviceID}`} style={styles.leaderRow}>
               <View style={[styles.dot, leader.connected ? styles.dotOnline : styles.dotOffline]} />
               <View style={styles.leaderCopy}>
                 <Text numberOfLines={1} style={styles.leaderName}>{leader.name}</Text>
-                <Text style={styles.leaderMeta}>{leader.teamId.toUpperCase()} LEADER</Text>
+                <Text style={styles.leaderMeta}>{t('hud.connection.leaderMeta', { team: leader.teamId.toUpperCase() })}</Text>
               </View>
               {isHost && leader.deviceID !== localDeviceID && leader.connected && (
                 <Pressable
-                  accessibilityLabel={`Transfer host to ${leader.name}`}
+                  accessibilityLabel={t('hud.connection.transferA11y', { name: leader.name })}
                   accessibilityRole="button"
                   disabled={Boolean(pendingHost)}
                   onPress={() => transfer(leader.deviceID)}
                   style={({ pressed }) => [styles.transferButton, pressed && styles.pressed]}
                 >
                   <Text style={styles.transferText}>
-                    {pendingHost === leader.deviceID ? 'TRANSFERRING…' : 'MAKE HOST'}
+                    {pendingHost === leader.deviceID ? t('hud.connection.transferring') : t('hud.connection.makeHost')}
                   </Text>
                 </Pressable>
               )}
@@ -128,18 +130,18 @@ const ConnectionOverlay = ({
           ))}
 
           {isHost && transferCandidates.length === 0 && (
-            <Text style={styles.helperText}>Another connected team leader is required to transfer host.</Text>
+            <Text style={styles.helperText}>{t('hud.connection.needLeader')}</Text>
           )}
           {canClaimHost && (
             <Pressable
-              accessibilityLabel="Take over as host"
+              accessibilityLabel={t('hud.connection.takeOverA11y')}
               accessibilityRole="button"
               disabled={Boolean(pendingHost)}
               onPress={() => transfer(localDeviceID)}
               style={({ pressed }) => [styles.replacementButton, pressed && styles.pressed]}
             >
               <Text style={styles.replacementButtonText}>
-                {pendingHost === localDeviceID ? 'TAKING OVER…' : 'TAKE OVER HOST'}
+                {pendingHost === localDeviceID ? t('hud.connection.takingOver') : t('hud.connection.takeOver')}
               </Text>
             </Pressable>
           )}
@@ -150,16 +152,16 @@ const ConnectionOverlay = ({
             if (!replacements.length) return null;
             return (
               <View key={`replacements-${leader.teamId}`} style={styles.replacementSection}>
-                <Text style={styles.replacementTitle}>{`REPLACE ${leader.name.toUpperCase()}`}</Text>
+                <Text style={styles.replacementTitle}>{t('hud.connection.replaceTitle', { name: leader.name.toUpperCase() })}</Text>
                 {replacements.map((player) => (
                   <Pressable
                     key={player.playerId}
-                    accessibilityLabel={`Make ${player.name} the ${leader.teamId} leader`}
+                    accessibilityLabel={t('hud.connection.makeLeaderA11y', { name: player.name, team: leader.teamId })}
                     accessibilityRole="button"
                     onPress={() => onReplaceLeader?.({ teamId: leader.teamId, playerId: player.playerId })}
                     style={({ pressed }) => [styles.replacementButton, pressed && styles.pressed]}
                   >
-                    <Text style={styles.replacementButtonText}>{`MAKE ${player.name.toUpperCase()} LEADER`}</Text>
+                    <Text style={styles.replacementButtonText}>{t('hud.connection.makeLeader', { name: player.name.toUpperCase() })}</Text>
                   </Pressable>
                 ))}
               </View>
@@ -167,7 +169,7 @@ const ConnectionOverlay = ({
           })}
           {status && !isRoomExpired && (
             <Text style={styles.helperText}>
-              Automatic movement and timed finalization continue. Leader actions resume when an active leader reconnects.
+              {t('hud.connection.helper')}
             </Text>
           )}
 
@@ -176,7 +178,7 @@ const ConnectionOverlay = ({
             onPress={onLeave}
             style={({ pressed }) => [styles.leaveButton, pressed && styles.pressed]}
           >
-            <Text style={styles.leaveText}>LEAVE GAME</Text>
+            <Text style={styles.leaveText}>{t('hud.connection.leave')}</Text>
           </Pressable>
         </View>
       )}

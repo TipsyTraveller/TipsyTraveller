@@ -1,21 +1,23 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTranslation } from '../../shared/i18n/useTranslation';
 
 export default function TurnHandoff({ activeTeamColor, activeTeamId, activeTeamLabel, isConnected, localTeamId, multiplayerEnabled, visible }) {
   const insets = useSafeAreaInsets();
+  const { t } = useTranslation();
   if (!visible) return null;
 
   const isLocalTurn = !multiplayerEnabled || localTeamId === activeTeamId;
   const title = !isConnected
-    ? 'RECONNECTING…'
+    ? t('hud.handoff.reconnecting')
     : isLocalTurn
-      ? 'YOUR TURN'
-      : `${activeTeamLabel}’S TURN`;
+      ? t('hud.handoff.yourTurn')
+      : t('hud.handoff.teamTurn', { team: activeTeamLabel });
   const detail = !isConnected
-    ? 'Your game is safe. Actions resume when the connection returns.'
+    ? t('hud.handoff.reconnectingDetail')
     : isLocalTurn
-      ? `Roll the die for ${activeTeamLabel}.`
-      : 'Waiting for the team leader to roll.';
+      ? t('hud.handoff.rollFor', { team: activeTeamLabel })
+      : t('hud.handoff.waitingLeader');
 
   return (
     <View pointerEvents="none" style={[styles.positioner, { bottom: Math.max(12, insets.bottom + 8) }]}>

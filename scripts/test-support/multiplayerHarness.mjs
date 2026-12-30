@@ -92,7 +92,13 @@ export function createMultiplayerHarness({ christmasPlan } = {}) {
     room.gameplay.teamProgress[teamId].score = (index - 1) * 10;
     assert.equal(await client().submitRoll(1), true);
     clock = room.gameplay.currentAction.movementEndsAt + 1000;
+    // From halfway the route the first ordinary card turns into a Drink Butler card. A team with an open task
+    // never draws a second one, so holding a task here keeps the landing on its own card.
+    const tasks = room.gameplay.butlerTasks;
+    room.gameplay.butlerTasks = { ...tasks, [teamId]: tasks?.[teamId] || { held: true } };
     assert.equal(await client().completeMovement(room.gameplay.currentAction.id), true);
+    if (tasks) room.gameplay.butlerTasks = tasks;
+    else delete room.gameplay.butlerTasks;
   };
   return { room, members, routeModel, client, landAt, advance: ms => { clock += ms; }, setTime: ms => { clock = ms; },
     land: async type => {

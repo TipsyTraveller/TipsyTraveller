@@ -1,6 +1,7 @@
 import { Component } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Canvas } from '@react-three/fiber/native';
+import { t } from '../i18n/core';
 
 class IOSCanvasRecovery extends Component {
   state = { error: null, retried: false };
@@ -40,10 +41,10 @@ class IOSCanvasRecovery extends Component {
       <View style={[this.props.style, styles.fallback]}>
         {retried ? (
           <Pressable accessibilityRole="button" onPress={this.retry}>
-            <Text style={styles.label}>Couldn’t start 3D rendering. Tap to retry.</Text>
+            <Text style={styles.label}>{t('common.canvasRetry')}</Text>
           </Pressable>
         ) : (
-          <Text accessibilityLiveRegion="polite" style={styles.label}>Restarting 3D rendering…</Text>
+          <Text accessibilityLiveRegion="polite" style={styles.label}>{t('common.canvasRestarting')}</Text>
         )}
       </View>
     );

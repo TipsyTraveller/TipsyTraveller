@@ -1,3 +1,5 @@
+import { t } from '../../shared/i18n/core';
+
 export const SIZE_IT_UP_CHALLENGE_TYPE = 'sizeItUp';
 export const SIZE_IT_UP_CHALLENGE_ID = 'size-it-up';
 export const SIZE_IT_UP_POOL_VERSION = 2;
@@ -6,20 +8,21 @@ export const SIZE_IT_UP_ACCURACY_THRESHOLD_PERCENT = 15;
 export const SIZE_IT_UP_MIN_RATIO = 0.1;
 export const SIZE_IT_UP_MAX_RATIO = 5;
 
+// Display text in the current language: call it while rendering, never store the result.
 export const getDimensionMeta = (axis = 'height') => (
   axis === 'length'
     ? {
       axis: 'length',
-      badge: '↔ LENGTH',
-      directionHint: 'end to end',
-      label: 'LENGTH',
+      badge: t('challenge.size.lengthBadge'),
+      directionHint: t('challenge.size.lengthHint'),
+      label: t('challenge.size.length'),
       symbol: '↔',
     }
     : {
       axis: 'height',
-      badge: '↕ HEIGHT',
-      directionHint: 'bottom to top',
-      label: 'HEIGHT',
+      badge: t('challenge.size.heightBadge'),
+      directionHint: t('challenge.size.heightHint'),
+      label: t('challenge.size.height'),
       symbol: '↕',
     }
 );

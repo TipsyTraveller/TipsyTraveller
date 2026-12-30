@@ -22,12 +22,14 @@ import InputField from "../shared/components/InputField/InputField";
 import NumberInput from "../shared/components/NumberInput/NumberInput";
 import { joinRoomTransaction, restoreHostConnection } from "../Lobby/lobbyService";
 import { getRoomRoute } from "../shared/roomNavigation";
+import { useTranslation } from "../shared/i18n/useTranslation";
 
 export default function JoinGame ({ navigation, route }) {
     const [gamePin, setGamePin] = useState(route?.params?.pin || '');
     const [userName, setUserName] = useState('');
     const [isJoining, setIsJoining] = useState(false);
     const userNameInputRef = useRef(null);
+    const { t } = useTranslation();
 
     useEffect(() => {
         getProfile().then((profile) => {
@@ -39,7 +41,7 @@ export default function JoinGame ({ navigation, route }) {
 
     const handleJoin = async () => {
         if (gamePin.length !== 4 || isJoining){
-            if (!isJoining) Alert.alert("Missing details", "Enter a four-digit game PIN.");
+            if (!isJoining) Alert.alert(t('joinGame.missingDetailsTitle'), t('joinGame.missingPin'));
             return;
         }
 
@@ -55,7 +57,7 @@ export default function JoinGame ({ navigation, route }) {
                 if (gameSettings.disconnectedAt) {
                     const tenMinutes = 10 * 60 * 1000;
                     if (Date.now() - gameSettings.disconnectedAt > tenMinutes) {
-                        Alert.alert("Error", "This game has expired because the host was disconnected for too long.");
+                        Alert.alert(t('common.error'), t('joinGame.expired'));
                         return;
                     }
                 }
@@ -90,16 +92,16 @@ export default function JoinGame ({ navigation, route }) {
                     });
                     navigation.navigate(roomRoute.name, roomRoute.params);
                 } else {
-                    Alert.alert("Could not join", joinResult.message);
+                    Alert.alert(t('joinGame.couldNotJoinTitle'), joinResult.message);
                 }
             }
             else {
                 //console.log("game not found");
-                Alert.alert("Error", "Please enter a valid game ID");
+                Alert.alert(t('common.error'), t('joinGame.invalidGameId'));
             }
         } catch (error) {
             console.log("error joining game", error);
-            Alert.alert("Could not join game", "Check your connection and try again.");
+            Alert.alert(t('joinGame.couldNotJoinGameTitle'), t('common.checkConnection'));
         } finally {
             setIsJoining(false);
         }
@@ -124,19 +126,19 @@ export default function JoinGame ({ navigation, route }) {
 
                     <View style={ style.lowerContainer }>
                         <View style={ style.inputContainer}>
-                            <Text style={ style.inputLabel }>ENTER GAME PIN</Text>
+                            <Text style={ style.inputLabel }>{t('joinGame.enterPin')}</Text>
                             <NumberInput
-                                placeholder="GAME PIN"
+                                placeholder={t('joinGame.pinPlaceholder')}
                                 value={ gamePin }
                                 setValue={ setGamePin }
                                 onSubmitEditing={() => userNameInputRef.current?.focus()}
                             />
                         </View>
                         <View style={ style.inputContainer}>
-                            <Text style={ style.inputLabel }>ENTER USERNAME</Text>
+                            <Text style={ style.inputLabel }>{t('common.enterUsername')}</Text>
                             <InputField
                                 inputRef={userNameInputRef}
-                                placeholder="USERNAME"
+                                placeholder={t('common.username')}
                                 value={ userName }
                                 setValue={ setUserName }
                                 onSubmitEditing={handleJoin}
@@ -144,7 +146,7 @@ export default function JoinGame ({ navigation, route }) {
                         </View>
 
                         <Button
-                            buttonCopy={isJoining ? 'Joining...' : 'Join'}
+                            buttonCopy={isJoining ? t('joinGame.joining') : t('joinGame.join')}
                             disabled={isJoining || gamePin.length !== 4}
                             handlePress={ handleJoin }
                         />

@@ -17,6 +17,14 @@ export default function MainAnimationLayout({ children, compact = false }) {
     const containerHeight = isTablet ? containerSize + (compact ? 12 : 20) : containerSize;
     const animationWidth = containerSize * 1.18;
     const animationHeight = animationWidth * (2092 / 2430);
+    // On a phone the name sits under the globe in two lines. "TRAVELLER" is about 9.4 times
+    // as wide as its font size, so the size follows the artwork and both lines stay equal.
+    const baseTitleSize = compact ? 28 : 40;
+    const titleSize = isTablet ? baseTitleSize : Math.min(baseTitleSize, Math.floor(containerSize / 9.4));
+    const titleSizeStyle = titleSize < baseTitleSize && {
+        fontSize: titleSize,
+        lineHeight: Math.round(titleSize * 1.25),
+    };
     const artworkOffsetX = animationWidth * (
         (LOTTIE_COMPOSITION_WIDTH / 2 - LOTTIE_ARTWORK_CENTER_X) / LOTTIE_COMPOSITION_WIDTH
     );
@@ -57,8 +65,8 @@ export default function MainAnimationLayout({ children, compact = false }) {
                     { bottom: isTablet ? (compact ? 4 : 8) : (compact ? 14 : 24) },
                 ]}
             >
-                <Text numberOfLines={1} style={[styles.appName, compact && styles.compactAppName]}>TIPSY</Text>
-                <Text numberOfLines={1} style={[styles.appName, compact && styles.compactAppName]}>TRAVELLER</Text>
+                <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[styles.appName, compact && styles.compactAppName, !isTablet && styles.phoneAppName, titleSizeStyle]}>TIPSY</Text>
+                <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[styles.appName, compact && styles.compactAppName, !isTablet && styles.phoneAppName, titleSizeStyle]}>TRAVELLER</Text>
             </View>
         </View>
     );
@@ -74,9 +82,12 @@ const styles = StyleSheet.create({
         position: "absolute",
         overflow: "hidden",
     },
+    // Full width, so the name is measured against the artwork and not against its own text.
     titleContainer: {
         alignItems: "center",
         position: "absolute",
+        left: 0,
+        right: 0,
     },
     tabletTitleContainer: {
         flexDirection: "row",
@@ -104,5 +115,8 @@ const styles = StyleSheet.create({
     compactAppName: {
         fontSize: 28,
         lineHeight: 34,
+    },
+    phoneAppName: {
+        alignSelf: "stretch",
     },
 });

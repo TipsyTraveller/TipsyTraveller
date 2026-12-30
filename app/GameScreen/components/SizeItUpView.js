@@ -9,6 +9,7 @@ import {
   SIZE_IT_UP_MIN_RATIO,
 } from '../constants/sizeItUp';
 import { ResultBand } from './WordResult';
+import { useTranslation } from '../../shared/i18n/useTranslation';
 import SizeItUpSilhouette, {
   getSilhouetteAspectRatio,
   getSilhouetteDimensions,
@@ -89,10 +90,12 @@ export default function SizeItUpView({
   challenge,
   compact,
   getNow = Date.now,
+  hidesDrinks = false,
   onChallengeAction,
   remainingSeconds,
   resultBand = null,
 }) {
+  const { t, tc } = useTranslation();
   const initialRatio = clampSizeEstimate(challenge.estimatedRatio);
   const [draftRatio, setDraftRatio] = useState(initialRatio);
   const [sliderSeed, setSliderSeed] = useState(() => toSliderValue(initialRatio));
@@ -166,11 +169,11 @@ export default function SizeItUpView({
   if (!canComplete && !result) {
     return (
       <View style={styles.watchingContent}>
-        <Text style={[styles.title, compact && styles.titleCompact]}>SIZE IT UP IN PROGRESS</Text>
+        <Text style={[styles.title, compact && styles.titleCompact]}>{t('challenge.size.inProgressTitle')}</Text>
         <Text style={styles.watchingCopy}>
-          The active team is matching two real-world sizes on its leader&apos;s device.
+          {t('challenge.size.inProgressCopy')}
         </Text>
-        <Text style={styles.watchingTimer}>{`${String(remainingSeconds).padStart(2, '0')} SEC`}</Text>
+        <Text style={styles.watchingTimer}>{t('challenge.units.seconds', { seconds: String(remainingSeconds).padStart(2, '0') })}</Text>
       </View>
     );
   }
@@ -179,6 +182,8 @@ export default function SizeItUpView({
   const target = challenge.targetItem || {};
   const refDim = getDimensionMeta(reference.axis);
   const targetDim = getDimensionMeta(target.axis);
+  const referenceLabel = tc(reference.label);
+  const targetLabel = tc(target.label);
   const sameAxis = refDim.axis === targetDim.axis;
   const trueRatio = clampSizeEstimate(challenge.trueRatio);
   const finalRatio = clampSizeEstimate(challenge.estimatedRatio);
@@ -250,8 +255,12 @@ export default function SizeItUpView({
           {...resultBand}
           shrink={0.62}
           success={passed}
-          title={passed ? 'SIZED UP!' : 'OUT OF SCALE'}
-          detail={`${errorPercent.toFixed(1)}% off / Guessed ${formatSizeMeasurement(finalGuessedMetres)} vs real ${formatSizeMeasurement(target.metres)}`}
+          title={passed ? t('challenge.size.sizedUp') : t('challenge.size.outOfScale')}
+          detail={t('challenge.size.resultDetail', {
+            percent: errorPercent.toFixed(1),
+            guess: formatSizeMeasurement(finalGuessedMetres),
+            real: formatSizeMeasurement(target.metres),
+          })}
         />
       ) : null}
       <View style={[styles.container, showBand && styles.belowBand]}>
@@ -259,20 +268,36 @@ export default function SizeItUpView({
       <View style={styles.headingRow}>
         <View style={styles.headingCopy}>
           <Text style={[styles.title, compact && styles.titleCompact]}>
-            {result ? (passed ? 'SIZED UP!' : 'OUT OF SCALE') : 'HOW BIG IS IT?'}
+            {result ? (passed ? t('challenge.size.sizedUp') : t('challenge.size.outOfScale')) : t('challenge.size.howBig')}
           </Text>
           <Text numberOfLines={1} style={styles.instructions}>
             {result
-              ? `${errorPercent.toFixed(1)}% off · Guessed ${formatSizeMeasurement(finalGuessedMetres)} vs real ${formatSizeMeasurement(target.metres)}`
+              ? t('challenge.size.resultDetailInline', {
+                percent: errorPercent.toFixed(1),
+                guess: formatSizeMeasurement(finalGuessedMetres),
+                real: formatSizeMeasurement(target.metres),
+              })
               : sameAxis
-                ? `Measuring ${targetDim.label} (${targetDim.symbol}) — scale ${target.label || 'target'} relative to ${reference.label || 'reference'}.`
-                : `Compare ${reference.label || 'reference'} ${refDim.label} (${refDim.symbol}) vs ${target.label || 'target'} ${targetDim.label} (${targetDim.symbol}).`}
+                ? t('challenge.size.measuringSame', {
+                  dimension: targetDim.label,
+                  symbol: targetDim.symbol,
+                  target: targetLabel || t('challenge.size.targetFallback'),
+                  reference: referenceLabel || t('challenge.size.referenceFallback'),
+                })
+                : t('challenge.size.compare', {
+                  reference: referenceLabel || t('challenge.size.referenceFallback'),
+                  referenceDimension: refDim.label,
+                  referenceSymbol: refDim.symbol,
+                  target: targetLabel || t('challenge.size.targetFallback'),
+                  targetDimension: targetDim.label,
+                  targetSymbol: targetDim.symbol,
+                })}
           </Text>
         </View>
         {!result ? (
           <View style={styles.headerRight}>
             <View style={styles.liveGuessHeaderBadge}>
-              <Text style={styles.liveGuessHeaderLabel}>{`GUESS ${targetDim.symbol}`}</Text>
+              <Text style={styles.liveGuessHeaderLabel}>{t('challenge.size.guessSymbol', { symbol: targetDim.symbol })}</Text>
               <Text style={styles.liveGuessHeaderValue}>
                 {`${formatSizeMeasurement(liveGuessedMetres)} (${formatRatioMultiplier(activeRatio)})`}
               </Text>
@@ -305,50 +330,50 @@ export default function SizeItUpView({
               axis={reference.axis}
               bracketColor="#0E5C78"
               color="#1BA39C"
-              label={reference.label}
+              label={referenceLabel}
               silhouette={reference.silhouette}
               size={referencePixels}
             />
           </View>
           <View style={styles.baseline} />
           <View style={styles.itemMetaRow}>
-            <Text numberOfLines={1} style={styles.objectLabel}>{reference.label}</Text>
+            <Text numberOfLines={1} style={styles.objectLabel}>{referenceLabel}</Text>
             <View style={styles.dimensionBadge}>
               <Text style={styles.dimensionBadgeText}>{refDim.badge}</Text>
             </View>
           </View>
           <Text style={styles.measurement}>
-            {`KNOWN ${refDim.label}: ${formatSizeMeasurement(reference.metres)}`}
+            {t('challenge.size.known', { dimension: refDim.label, value: formatSizeMeasurement(reference.metres) })}
           </Text>
         </View>
 
-        <View style={styles.versusBadge}><Text style={styles.versusText}>VS</Text></View>
+        <View style={styles.versusBadge}><Text style={styles.versusText}>{t('challenge.size.versus')}</Text></View>
 
         <View style={[styles.objectColumn, result && styles.objectColumnResultTarget]}>
           <View style={styles.silhouetteStage}>
             {result ? (
               <View style={styles.resultCompareRow}>
                 <View style={styles.resultSubColumn}>
-                  <Text style={styles.resultSubTag}>YOUR GUESS</Text>
+                  <Text style={styles.resultSubTag}>{t('challenge.size.yourGuess')}</Text>
                   <View style={styles.resultSubStage}>
                     <MeasuredSilhouette
                       axis={target.axis}
                       bracketColor={passed ? '#0E5C78' : '#8F2419'}
                       color={passed ? '#1BA39C' : '#E8412F'}
-                      label={`Guessed ${target.label}`}
+                      label={t('challenge.size.guessedLabel', { item: targetLabel })}
                       silhouette={target.silhouette}
                       size={guessedPixels}
                     />
                   </View>
                 </View>
                 <View style={styles.resultSubColumn}>
-                  <Text style={styles.resultSubTag}>REAL SIZE</Text>
+                  <Text style={styles.resultSubTag}>{t('challenge.size.realSize')}</Text>
                   <View style={styles.resultSubStage}>
                     <MeasuredSilhouette
                       axis={target.axis}
                       bracketColor="#2C3E50"
                       color="#223144"
-                      label={`True ${target.label}`}
+                      label={t('challenge.size.trueLabel', { item: targetLabel })}
                       silhouette={target.silhouette}
                       size={truePixels}
                     />
@@ -360,7 +385,7 @@ export default function SizeItUpView({
                 axis={target.axis}
                 bracketColor="#8A5A00"
                 color="#E09F1F"
-                label={target.label}
+                label={targetLabel}
                 silhouette={target.silhouette}
                 size={guessedPixels}
               />
@@ -368,41 +393,52 @@ export default function SizeItUpView({
           </View>
           <View style={styles.baseline} />
           <View style={styles.itemMetaRow}>
-            <Text numberOfLines={1} style={styles.objectLabel}>{target.label}</Text>
+            <Text numberOfLines={1} style={styles.objectLabel}>{targetLabel}</Text>
             <View style={[styles.dimensionBadge, styles.targetDimensionBadge]}>
               <Text style={styles.dimensionBadgeText}>{targetDim.badge}</Text>
             </View>
           </View>
           <Text numberOfLines={1} style={[styles.measurement, !result && styles.liveGuessMeasurement]}>
             {result
-              ? `GUESS ${formatSizeMeasurement(finalGuessedMetres)} (${formatRatioMultiplier(finalRatio)}) · REAL ${formatSizeMeasurement(target.metres)} (${formatRatioMultiplier(trueRatio)})`
-              : `GUESSING ${targetDim.label}: ${formatSizeMeasurement(liveGuessedMetres)} (${formatRatioMultiplier(activeRatio)})`}
+              ? t('challenge.size.guessVsReal', {
+                guess: formatSizeMeasurement(finalGuessedMetres),
+                guessRatio: formatRatioMultiplier(finalRatio),
+                real: formatSizeMeasurement(target.metres),
+                realRatio: formatRatioMultiplier(trueRatio),
+              })
+              : t('challenge.size.guessing', {
+                dimension: targetDim.label,
+                value: formatSizeMeasurement(liveGuessedMetres),
+                ratio: formatRatioMultiplier(activeRatio),
+              })}
           </Text>
         </View>
       </View>
 
       {result ? (
         <View style={[styles.resultPanel, passed ? styles.passPanel : styles.failPanel]}>
-          <Text style={styles.resultTitle}>{passed ? 'WITHIN 15% — PASS' : 'MORE THAN 15% — FAIL'}</Text>
-          <Text style={styles.resultCopy}>
-            {passed
-              ? 'Great eye. No drinks are assigned.'
-              : `The active team takes ${challenge.resolvedPenaltySips || 1} ${Number(challenge.resolvedPenaltySips) === 1 ? 'sip' : 'sips'} each.`}
-          </Text>
+          <Text style={styles.resultTitle}>{passed ? t('challenge.size.pass') : t('challenge.size.fail')}</Text>
+          {hidesDrinks ? null : (
+            <Text style={styles.resultCopy}>
+              {passed
+                ? t('challenge.size.passCopy')
+                : t('challenge.size.failCopy', { count: Number(challenge.resolvedPenaltySips) || 1 })}
+            </Text>
+          )}
           <View style={styles.sourcesRow}>
             <Pressable onPress={() => openSource(reference.sourceUrl)} accessibilityRole="link">
-              <Text style={styles.sourceLink}>{reference.sourceLabel || 'Reference source'}</Text>
+              <Text style={styles.sourceLink}>{reference.sourceLabel || t('challenge.size.referenceSource')}</Text>
             </Pressable>
             <Text style={styles.sourceDivider}>·</Text>
             <Pressable onPress={() => openSource(target.sourceUrl)} accessibilityRole="link">
-              <Text style={styles.sourceLink}>{target.sourceLabel || 'Target source'}</Text>
+              <Text style={styles.sourceLink}>{target.sourceLabel || t('challenge.size.targetSource')}</Text>
             </Pressable>
           </View>
         </View>
       ) : (
         <View style={styles.controls}>
           <Pressable
-            accessibilityLabel="Make target smaller"
+            accessibilityLabel={t('challenge.size.smallerLabel')}
             accessibilityRole="button"
             onPress={() => persistEstimate(draftRatio / RATIO_STEP, true)}
             style={({ pressed }) => [styles.adjustButton, pressed && styles.pressed]}
@@ -410,10 +446,10 @@ export default function SizeItUpView({
             <Text style={styles.adjustButtonText}>−</Text>
           </Pressable>
           <Slider
-            accessibilityLabel={`Scale ${target.label} ${targetDim.label}`}
+            accessibilityLabel={t('challenge.size.scaleLabel', { item: targetLabel, dimension: targetDim.label })}
             accessibilityRole="adjustable"
             accessibilityValue={{
-              text: `${formatSizeMeasurement(liveGuessedMetres)}, ${Math.round(draftRatio * 100)} percent of the reference size`,
+              text: t('challenge.size.scaleValue', { value: formatSizeMeasurement(liveGuessedMetres), percent: Math.round(draftRatio * 100) }),
             }}
             maximumTrackTintColor="#31485A"
             maximumValue={MAX_LOG_RATIO}
@@ -431,7 +467,7 @@ export default function SizeItUpView({
             value={sliderSeed}
           />
           <Pressable
-            accessibilityLabel="Make target bigger"
+            accessibilityLabel={t('challenge.size.biggerLabel')}
             accessibilityRole="button"
             onPress={() => persistEstimate(draftRatio * RATIO_STEP, true)}
             style={({ pressed }) => [styles.adjustButton, pressed && styles.pressed]}
@@ -439,12 +475,12 @@ export default function SizeItUpView({
             <Text style={styles.adjustButtonText}>＋</Text>
           </Pressable>
           <Pressable
-            accessibilityLabel="Lock in size estimate"
+            accessibilityLabel={t('challenge.size.lockInLabel')}
             accessibilityRole="button"
             onPress={() => onChallengeAction?.({ type: 'submitSizeEstimate', estimatedRatio: draftRatio })}
             style={({ pressed }) => [styles.lockButton, pressed && styles.pressed]}
           >
-            <Text style={styles.lockButtonText}>LOCK IN</Text>
+            <Text style={styles.lockButtonText}>{t('challenge.size.lockIn')}</Text>
           </Pressable>
         </View>
       )}

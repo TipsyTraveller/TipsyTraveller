@@ -57,12 +57,21 @@ export const CHRISTMAS_CARDS = [
   card('toast', 'Oudjaarstoost', '{targetPlayerName} geeft een toost op het voorbije jaar waarin elk team voorkomt.', 'spreker'),
 ];
 
-// A guessed word is for the other teams, a missed one for the whole team. Applied on landing,
-// because loading a route replaces the word card with the bundled one.
-const WORD_DRINK_RULES = { success: 'opponents', failure: 'wholeTeam' };
-export const withPartyRules = (challenge) => (
-  challenge.type === 'countryWordGuess' ? { ...challenge, drinkRules: WORD_DRINK_RULES } : challenge
-);
+// A guessed word is for the other teams, a missed one for the whole team. At the party sips are
+// never for one player: a rule about some teammates counts for the whole team. A guessed team
+// match costs nobody a sip. Applied on landing, because loading a route restores the bundled cards.
+const PARTY_DRINK_RULES = {
+  countryWordGuess: { success: 'opponents', failure: 'wholeTeam' },
+  personalMatch: { success: 'none', failure: 'wholeTeam' },
+};
+export const withPartyRules = (challenge) => {
+  if (PARTY_DRINK_RULES[challenge.type]) return { ...challenge, drinkRules: PARTY_DRINK_RULES[challenge.type] };
+  if (!challenge.drinkRules) return challenge;
+  const drinkRules = Object.fromEntries(Object.entries(challenge.drinkRules).map(([outcome, rule]) => (
+    [outcome, ['target', 'teamExceptTarget'].includes(rule) ? 'wholeTeam' : rule]
+  )));
+  return { ...challenge, drinkRules };
+};
 
 // The marker also remains readable for Christmas rooms created before the planner.
 export const buildChristmasScenario = () => ({ schemaVersion: 1, eventId: CHRISTMAS_EVENT_ID });
@@ -74,7 +83,8 @@ export const buildChristmasRoute = () => CHRISTMAS_STOPS.map(([id, svgX, svgY], 
   return {
     ...stop,
     city: CHRISTMAS_CITY_COORDINATES[id]?.city ?? stop.city,
-    landmark: CHRISTMAS_CITY_COORDINATES[id]?.landmark ?? stop.landmark,
+    // Firebase rejects undefined: only cities with their own drawing get the key.
+    ...(CHRISTMAS_CITY_COORDINATES[id]?.landmark ? { landmark: CHRISTMAS_CITY_COORDINATES[id].landmark } : {}),
     order,
     position: { x, y },
     challenges: extra ? [extra, ...stop.challenges] : stop.challenges,

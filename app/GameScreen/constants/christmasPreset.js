@@ -5,11 +5,12 @@ const geoGuessr = (contentId) => ({ challengeId: 'geo-guessr-duel', contentId })
 const sizeItUp = (contentId) => ({ challengeId: 'size-it-up', contentId });
 const personalMatch = (contentId) => ({ challengeId: 'personal-match', contentId });
 const word = (contentId) => ({ challengeId: 'guess-country-word', contentId });
-const text = (title, prompt) => ({ title, prompt });
 const quiz = (prompt, options, correctIndex) => ({ type: QUIZ_CHALLENGE_TYPE, prompt, options, correctIndex });
 
 const activity = (kind, title, prompt, details = {}) => ({ type: PARTY_ACTIVITY_TYPE, kind, title, prompt, ...details });
 const charades = (secretWord) => activity(CHARADES, 'Beeld het woord uit', 'Beeld het geheime woord uit zonder te praten of geluid te maken. Je team heeft 30 seconden om te raden.', { word: secretWord });
+// Every team can land on Hive Mind once: stop 7 for Team 2, 9 for Team 3 and 12 for Team 1.
+const hiveMind = () => activity(HIVE_MIND, 'Hive Mind', 'De aangeduide speler van een ander team noemt een categorie, bijvoorbeeld een biersoort, kleur, Europees land of snack. Tel samen af van drie en roep tegelijk elk één antwoord. Zeggen minstens twee spelers hetzelfde? Dan is het gelukt. Zonder match neemt iedereen van je team één slok.');
 
 // Each row is in Team 1, Team 2, Team 3 order.
 export const CHRISTMAS_PRESET = {
@@ -52,8 +53,8 @@ export const CHRISTMAS_PRESET = {
     ),
   ],
   slovenia: [
-    text('Een kerstboom van woorden', 'Maak samen zes regels voor op een kerstkaart van één, twee, drie, vier, vijf en zes woorden. Zeg ze in die volgorde hardop binnen 30 seconden.'),
-    sizeItUp('cross-backpack-turtle'),
+    charades('kerstboom versieren'),
+    hiveMind(),
     personalMatch('harmless-secret'),
   ],
   liechtenstein: [
@@ -63,8 +64,8 @@ export const CHRISTMAS_PRESET = {
   ],
   luxembourg: [
     personalMatch('bad-date-escape'),
-    text('Kerstkaart in drie talen', 'Breng binnen 30 seconden in drie verschillende talen een kerstgroet die de tafel herkent. Elk teamlid mag helpen.'),
-    word('Schengen'),
+    charades('vuurwerk afsteken'),
+    hiveMind(),
   ],
   netherlands: [
     sizeItUp('cross-palm-bus'),
@@ -77,13 +78,13 @@ export const CHRISTMAS_PRESET = {
     geoGuessr('dk-nyhavn'),
   ],
   denmark: [
-    activity(HIVE_MIND, 'Hive Mind', 'De aangeduide speler van een ander team noemt een categorie, bijvoorbeeld een biersoort, kleur, Europees land of snack. Tel samen af van drie en roep tegelijk elk één antwoord. Zeggen minstens twee spelers hetzelfde? Dan is het gelukt. Zonder match neemt iedereen van je team één slok.'),
+    hiveMind(),
     geoGuessr('ee-tallinn-old-town'),
     personalMatch('midnight-adventure'),
   ],
   norway: [
     geoGuessr('fi-helsinki-cathedral'),
-    text('Het poolweerbericht', 'Breng in 30 seconden een weerbericht voor de Noordpool. De presentator moet de drie winterse gebaren verwerken die teamgenoten tijdens de uitzending voordoen. Benoem bij elk gebaar wat voor weer het wordt.'),
+    word('troll'),
     sizeItUp('cross-elephant-kayak'),
   ],
   sweden: [
@@ -97,7 +98,7 @@ export const CHRISTMAS_PRESET = {
   ],
   finland: [
     word('Santa Claus'),
-    text('Elfen op de klantenservice', 'De andere teams noemen elk één klacht over een denkbeeldige cadeaulevering. Los beide klachten binnen 30 seconden op met één voorstel per klacht. De woorden sorry en morgen zijn verboden.'),
+    sizeItUp('cross-giraffe-palm'),
     word('reindeer'),
   ],
   estonia: [
@@ -106,14 +107,14 @@ export const CHRISTMAS_PRESET = {
     geoGuessr('cz-charles-bridge'),
   ],
   latvia: [
-    text('Kerst op de radio', 'Speel met alleen geluiden een korte scène over een kerstfeest. Gebruik minstens drie verschillende geluidseffecten en geen woorden. Binnen 30 seconden moet een ander team minstens twee van de uitgebeelde geluiden herkennen.'),
+    charades('cadeau uitpakken'),
     personalMatch('holiday-romance'),
     sizeItUp('cross-airliner-londoneye'),
   ],
   belarus: [
     personalMatch('compliment'),
     geoGuessr('lt-trakai-castle'),
-    text('Defect kerstlicht', 'Tel om de beurt van 1 tot 20. Zeg licht bij elk veelvoud van 3 en knipper bij elk veelvoud van 5. Zeg licht knipper bij 15. Haal 20 binnen 30 seconden, zonder fout.'),
+    charades('schaatsen'),
   ],
   ukraine: [
     sizeItUp('cross-whale-colosseum'),
@@ -127,16 +128,16 @@ export const CHRISTMAS_PRESET = {
   moldova: [
     geoGuessr('pt-pena-palace'),
     sizeItUp('cross-turtle-carryon'),
-    text('Sneeuwpost', 'Maak samen een reclameboodschap voor een bezorgdienst tijdens een sneeuwstorm. Elke speler voegt om de beurt één zin toe, zonder te overleggen. Eindig binnen 30 seconden met een slogan van precies vier woorden.'),
+    word('wine cellar'),
   ],
   romania: [
-    text('De slechtste kerstuitvinding', 'Verzin in 30 seconden een nutteloze kerstuitvinding. Noem de productnaam, demonstreer hoe het werkt en geef hardop één eerlijke reden waarom niemand het zou kopen.'),
+    sizeItUp('cross-umbrella-ostrich'),
     personalMatch('love-language'),
     word('Transylvania'),
   ],
   bulgaria: [
     word('rose oil'),
-    text('Kersttafel op z’n kop', 'De gekozen speler noemt zes dingen op een denkbeeldige kersttafel. Een teamgenoot herhaalt alle zes in omgekeerde volgorde, zonder hulp. Rond beide stappen af binnen 30 seconden.'),
+    charades('champagne ontkurken'),
     quiz(
       'Aan welke zee ligt de Bulgaarse havenstad Varna?',
       ['De Adriatische Zee', 'De Egeïsche Zee', 'De Kaspische Zee', 'De Zwarte Zee'],
@@ -147,5 +148,12 @@ export const CHRISTMAS_PRESET = {
     personalMatch('confession-method'),
     geoGuessr('gr-santorini-oia'),
     activity(WEATHER_SIPS, 'Slokken op temperatuur', 'Verdeel de slokken over je teamgenoten op basis van de actuele temperatuur.'),
+  ],
+  // The finish: every team that arrives plays one last assignment. All three are the
+  // same kind, so no team gets an easier or harder last card than another.
+  greece: [
+    word('Acropolis'),
+    word('Olympics'),
+    word('Zeus'),
   ],
 };

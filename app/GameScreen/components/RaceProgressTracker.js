@@ -3,6 +3,7 @@ import { Animated, Easing, StyleSheet, Text, TouchableOpacity, View } from 'reac
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { TOURING_CREAM, TOURING_GOLD, TOURING_NAVY, TOURING_TEAL } from '../constants/touringPalette';
+import { useTranslation } from '../../shared/i18n/useTranslation';
 
 const VehicleIcon = ({ color, isActive }) => (
   <View style={[styles.vehicleIcon, isActive && styles.vehicleIconActive]}>
@@ -38,9 +39,9 @@ const FinishFlag = () => (
   </View>
 );
 
-const getActionLabel = ({ canRoll, isConnected }) => {
-  if (!isConnected) return 'OFFLINE';
-  return canRoll ? 'ROLL' : 'WAIT';
+const getActionLabelKey = ({ canRoll, isConnected }) => {
+  if (!isConnected) return 'hud.tracker.offline';
+  return canRoll ? 'hud.tracker.roll' : 'hud.tracker.wait';
 };
 
 const RaceProgressTracker = ({
@@ -54,7 +55,8 @@ const RaceProgressTracker = ({
   visible,
 }) => {
   const insets = useSafeAreaInsets();
-  const buttonLabel = getActionLabel({ canRoll, isConnected });
+  const { t, tc } = useTranslation();
+  const buttonLabel = t(getActionLabelKey({ canRoll, isConnected }));
   const opacity = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -113,7 +115,12 @@ const RaceProgressTracker = ({
 
               return (
                 <View
-                  accessibilityLabel={`${piece.label}, ${piece.model?.label || 'vehicle'}, stop ${displayedLeg + 1} of ${routeModel.finalStopIndex + 1}`}
+                  accessibilityLabel={t('hud.tracker.vehicleA11y', {
+                    team: piece.label,
+                    vehicle: tc(piece.model?.label) || t('hud.tracker.vehicleFallback'),
+                    stop: displayedLeg + 1,
+                    total: routeModel.finalStopIndex + 1,
+                  })}
                   key={piece.id}
                   style={[
                     styles.vehiclePosition,
@@ -134,7 +141,7 @@ const RaceProgressTracker = ({
         </View>
 
         <TouchableOpacity
-          accessibilityLabel="Roll dice"
+          accessibilityLabel={t('hud.tracker.rollA11y')}
           accessibilityRole="button"
           disabled={!visible || !canRoll}
           onPress={onRoll}

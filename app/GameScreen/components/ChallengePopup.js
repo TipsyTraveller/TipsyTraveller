@@ -1,3 +1,4 @@
+import { DRINK_BUTLER_KIND } from '../constants/drinkButler';
 import {
   ScrollView,
   Animated,
@@ -12,7 +13,6 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as THREE from 'three';
-import BetResults from './BetResults';
 import CityLandmark from './CityLandmark';
 import GeoGuessrDuelView from './GeoGuessrDuelView';
 import SizeItUpView from './SizeItUpView';
@@ -46,6 +46,8 @@ import { AUTO_ADVANCE_COUNTDOWN_SECONDS } from '../constants/roomRules';
 import SantaHat from '../../shared/christmas/SantaHat';
 import CardTimer from './CardTimer';
 import SnowCap from '../../shared/christmas/SnowCap';
+import { useTranslation } from '../../shared/i18n/useTranslation';
+import { UNKNOWN_PERFORMER_NAME } from '../partyActivity';
 
 const CARD_BACK_LOGO = require('../../../assets/icons/splash-icon-light.png');
 // Reference phone (landscape 844 x 390): card is 75% wide and 85% tall.
@@ -142,7 +144,9 @@ const FlagStrip = ({ country }) => {
 
 const BACK_STRIPES = ['#1BA39C', '#FFF1CD', '#E8412F'];
 
-const CardBack = ({ compact, style }) => (
+const CardBack = ({ compact, style }) => {
+  const { t } = useTranslation();
+  return (
   <Animated.View pointerEvents="none" style={[styles.cardBackOverlay, style]}>
     <View style={styles.cardBackShadow} />
     <View style={styles.cardBackFace}>
@@ -172,11 +176,12 @@ const CardBack = ({ compact, style }) => (
         {'TIPSY\nTRAVELLER'}
       </Text>
       <View style={styles.cardBackTag}>
-        <Text style={styles.cardBackTagText}>COUNTRY CHALLENGE</Text>
+        <Text style={styles.cardBackTagText}>{t('challenge.card.backTag')}</Text>
       </View>
     </View>
   </Animated.View>
-);
+  );
+};
 
 const ChallengePopup = ({
   activeTeamId,
@@ -202,6 +207,7 @@ const ChallengePopup = ({
   teamPlayers = [],
   visible,
 }) => {
+  const { t, tc } = useTranslation();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const compact = height < 430;
@@ -614,42 +620,59 @@ const ChallengePopup = ({
     && challengeStage === 'result' && !challenge.result;
   let timer = isQuizChallenge || isPersonalMatchChallenge || skippedPhoneHandoff ? null : getChallengeTimer(challenge);
   if (hasPersonalGeoTimer) {
-    timer = challengeStage === 'waiting' ? null : `${String(geoRemainingSeconds).padStart(2, '0')} SEC`;
+    timer = challengeStage === 'waiting' ? null : t('challenge.units.seconds', { seconds: String(geoRemainingSeconds).padStart(2, '0') });
   } else if (
     (isCountryWordChallenge && challengeStage === 'playing')
     || (isGeoGuessrChallenge && (challengeStage === 'photo' || challengeStage === 'pinning'))
     || (isSizeItUpChallenge && challengeStage === 'playing')
     || (isPersonalMatchChallenge && challengeStage === 'guessing')
   ) {
-    timer = `${String(remainingSeconds).padStart(2, '0')} SEC`;
+    timer = t('challenge.units.seconds', { seconds: String(remainingSeconds).padStart(2, '0') });
   } else if ((isGeoGuessrChallenge || isSizeItUpChallenge) && challengeStage === 'result') {
-    timer = 'REVEALED';
+    timer = t('challenge.card.revealed');
   }
   const partySeconds = party ? parseInt(timer, 10) || 0 : 0;
-  const hasBetResults = Boolean(party?.betResultLines?.length);
   // A timed party card gets its verdict buttons once the team has started the clock.
   const waitsForStart = partySeconds > 0 && !party.timerStarted;
   const resolvedPenaltySips = skippedPhoneHandoff ? 0 : getResolvedPenaltySips(challenge, difficulty);
   const replaceTargetName = (value) => String(value || '').replace(
     /\{targetPlayerName\}/g,
-    challenge.selectedPlayerName || 'the selected player'
+    challenge.selectedPlayerName || t('challenge.card.selectedPlayer')
   );
-  const challengeTitle = replaceTargetName(challenge.title);
-  const challengePrompt = replaceTargetName(challenge.prompt);
+  // Display copies only: keys, timers and actions keep using the source challenge.
+  // The Drink Butler card names its butler, so its text is interface text.
+  const isButlerCard = challenge.kind === DRINK_BUTLER_KIND;
+  const challengeTitle = isButlerCard ? t('challenge.butler.cardTitle') : replaceTargetName(tc(challenge.title));
+  const challengePrompt = isButlerCard
+    ? (localPlayerId && localPlayerId === challenge.butlerPlayerId
+      ? t('challenge.butler.cardYou', { team: teamLabel })
+      : t('challenge.butler.cardPrompt', {
+        name: challenge.butlerName,
+        team: gamePieces.find((piece) => piece.id === challenge.butlerTeamId)?.label || '',
+      }))
+    : replaceTargetName(tc(challenge.prompt));
+  const getRoleLabel = (role) => (
+    ['player', 'describer', 'performer', 'judge', 'captain', 'respondent'].includes(role)
+      ? t(`challenge.roles.${role}`)
+      : tc(role)
+  );
   const getDrinkRuleCopy = (rule) => {
-    const amount = `${resolvedPenaltySips} ${resolvedPenaltySips === 1 ? 'sip' : 'sips'}`;
-    if (rule === 'target') return `${challenge.selectedPlayerName || 'The selected player'} takes ${amount}.`;
-    if (rule === 'teamExceptTarget') return `Every teammate except ${challenge.selectedPlayerName || 'the selected player'} takes ${amount}.`;
-    if (rule === 'opponents') return `Every player on the opposing teams takes ${amount}.`;
-    if (rule === 'wholeTeam') return `Every teammate takes ${amount}.`;
-    return 'No drinks are assigned.';
+    const amount = t('challenge.units.sips', { count: resolvedPenaltySips });
+    if (rule === 'target') return t('challenge.drink.target', { name: challenge.selectedPlayerName || t('challenge.card.selectedPlayerCap'), amount });
+    if (rule === 'teamExceptTarget') return t('challenge.drink.teamExceptTarget', { name: challenge.selectedPlayerName || t('challenge.card.selectedPlayer'), amount });
+    if (rule === 'opponents') return t('challenge.drink.opponents', { amount });
+    if (rule === 'wholeTeam') return t('challenge.drink.wholeTeam', { amount });
+    return t('challenge.drink.none');
   };
+  // In a party the result sign follows this card and holds the Next Turn button.
+  const waitsForSign = Boolean(party) && challengeStage === 'result'
+    && Boolean((isGeoGuessrChallenge && challenge.guesses) || (isSizeItUpChallenge && challenge.result) || (isQuizChallenge && challenge.result));
   const canFinishChallenge = canComplete
     && ((!challenge.stage && !isCountryWordChallenge && !isGeoGuessrChallenge && !isSizeItUpChallenge && !isPersonalMatchChallenge && !isQuizChallenge && !isPartyActivity)
-      || challengeStage === 'result');
+      || (challengeStage === 'result' && !waitsForSign));
   const missionCode = challenge.code
-    ? `MISSION ${challenge.code}-${String(challenge.stopIndex).padStart(2, '0')}`
-    : 'MISSION';
+    ? t('challenge.card.missionCode', { code: `${challenge.code}-${String(challenge.stopIndex).padStart(2, '0')}` })
+    : t('challenge.card.mission');
   const expandedInteractive = (isGeoGuessrChallenge && challengeStage === 'pinning')
     || (isSizeItUpChallenge && challengeStage === 'playing');
   let { cardWidth, cardHeight } = getChallengeCardSize({ width, height, insets });
@@ -660,11 +683,11 @@ const ChallengePopup = ({
   const roomy = cardHeight >= 280;
   // Outside party games the card also holds the handoff and the penalty, so it needs small text sooner.
   const smallPrompt = tight || (compact && (!roomy || (!party && width < 700)));
-  const failureCopy = `Failure: ${getDrinkRuleCopy(challenge?.drinkRules?.failure || 'wholeTeam')}`;
+  const failureCopy = t('challenge.card.failure', { rule: getDrinkRuleCopy(challenge?.drinkRules?.failure || 'wholeTeam') });
   const landmarkWidth = Math.max(96, Math.min(160, cardHeight * 0.36));
   // Long names such as United Kingdom wrap to two lines instead of being cut off.
   const countrySize = compact ? 16 : 20;
-  const countryName = fitText(String(challenge?.country || '').toUpperCase(), {
+  const countryName = fitText(String(tc(challenge?.country) || '').toUpperCase(), {
     max: countrySize,
     width: (compact ? STUB_WIDTH_COMPACT - STUB_EDGES_COMPACT : STUB_WIDTH - STUB_EDGES),
     height: countrySize * LINE_HEIGHT * 2,
@@ -695,7 +718,7 @@ const ChallengePopup = ({
         teamMembers,
       });
       // A local game has no player names: the team as a whole drinks.
-      return names.length || !['wholeTeam', 'teamExceptTarget'].includes(rule) ? names : [teamLabel || 'Team'];
+      return names.length || !['wholeTeam', 'teamExceptTarget'].includes(rule) ? names : [teamLabel || t('challenge.card.teamFallback')];
     };
     let result;
 
@@ -703,8 +726,8 @@ const ChallengePopup = ({
       const success = challenge.result === 'guessed';
       result = {
         success,
-        title: success ? 'GUESSED!' : 'NOT GUESSED',
-        detail: challenge.secretWord ? `The word: ${challenge.secretWord}` : null,
+        title: success ? t('challenge.word.guessedTitle') : t('challenge.word.notGuessedTitle'),
+        detail: challenge.secretWord ? t('challenge.word.theWord', { word: tc(challenge.secretWord) }) : null,
         points: points(success),
         drinkers: getDrinkers(success
           ? (challenge.drinkRules?.success || 'teamExceptTarget')
@@ -716,21 +739,25 @@ const ChallengePopup = ({
       const drinkTeam = gamePieces.find((piece) => piece.id === challenge.quizDrinkTeamId);
       result = {
         success,
-        title: success ? 'JUIST!' : 'FOUT!',
-        detail: answer ? `Antwoord: ${answer}` : null,
+        title: success ? t('challenge.quiz.correct') : t('challenge.quiz.wrong'),
+        detail: answer ? t('challenge.quiz.answer', { answer: tc(answer) }) : null,
         points: success ? Number(challenge.pointsAwarded) || 0 : 0,
-        drinkers: challenge.quizDrinkTeamId ? [drinkTeam?.label || challenge.quizDrinkTeamId] : [],
+        // In a party the sips follow on the result sign.
+        drinkers: party ? null : challenge.quizDrinkTeamId ? [drinkTeam?.label || challenge.quizDrinkTeamId] : [],
+        scorer: teamLabel,
         sips: challenge.resolvedPenaltySips,
       };
     } else if (isPersonalMatchChallenge) {
       const success = challenge.result === 'matched';
       const options = Array.isArray(challenge.personalQuestionOptions) ? challenge.personalQuestionOptions : [];
-      const answer = options[Number(challenge.selectedAnswerIndex)] || 'Unknown';
-      const guess = Number.isInteger(challenge.teamGuessIndex) ? options[challenge.teamGuessIndex] : null;
+      const answer = tc(options[Number(challenge.selectedAnswerIndex)]) || t('challenge.match.unknown');
+      const guess = Number.isInteger(challenge.teamGuessIndex) ? tc(options[challenge.teamGuessIndex]) : null;
       result = {
         success,
-        title: success ? 'PERFECT MATCH' : 'NOT A MATCH',
-        detail: success ? `Answer: ${answer}` : `Answer: ${answer} / Guess: ${guess || 'time ran out'}`,
+        title: success ? t('challenge.match.perfectMatch') : t('challenge.match.notAMatch'),
+        detail: success
+          ? t('challenge.match.answerDetail', { answer })
+          : t('challenge.match.answerGuessDetail', { answer, guess: guess || t('challenge.match.timeRanOut') }),
         points: points(success),
         drinkers: getDrinkers(success ? 'target' : 'teamExceptTarget'),
       };
@@ -738,7 +765,7 @@ const ChallengePopup = ({
       const success = challenge.result === 'completed';
       result = {
         success,
-        title: success ? 'COMPLETED!' : 'FAILED',
+        title: success ? t('challenge.card.completedTitle') : t('challenge.card.failedTitle'),
         detail: challengeTitle,
         points: challenge.pointsAwarded ?? null,
         drinkers: getDrinkers(success ? challenge.drinkRules?.success : (challenge.drinkRules?.failure || 'wholeTeam')),
@@ -758,9 +785,9 @@ const ChallengePopup = ({
     if (skippedPhoneHandoff) {
       return (
         <View style={styles.wordCenteredContent}>
-          <Text style={[styles.title, compact && styles.titleCompact, roomy && styles.titleRoomy]}>WORD CHALLENGE SKIPPED</Text>
+          <Text style={[styles.title, compact && styles.titleCompact, roomy && styles.titleRoomy]}>{t('challenge.word.skippedTitle')}</Text>
           <Text style={[styles.prompt, compact && styles.promptCompact, roomy && styles.promptRoomy]}>
-            This round could not start. The word challenge needs at least two players on the same team.
+            {t('challenge.word.skippedCopy')}
           </Text>
         </View>
       );
@@ -769,9 +796,10 @@ const ChallengePopup = ({
     if (!canComplete && challengeStage !== 'result') {
       return (
         <View style={styles.wordCenteredContent}>
-          <Text style={[styles.title, compact && styles.titleCompact, roomy && styles.titleRoomy]}>CHALLENGE IN PROGRESS</Text>
+          <Text style={[styles.title, compact && styles.titleCompact, roomy && styles.titleRoomy]}>{t('challenge.card.inProgressTitle')}</Text>
+          {challengeTitle ? <Text style={[styles.inProgressName, roomy && styles.inProgressNameRoomy]}>{challengeTitle}</Text> : null}
           <Text style={[styles.prompt, compact && styles.promptCompact, roomy && styles.promptRoomy]}>
-            The active team is playing on their team leader's device.
+            {t('challenge.card.inProgressCopy')}
           </Text>
         </View>
       );
@@ -780,17 +808,17 @@ const ChallengePopup = ({
     if (challengeStage === 'intro' || challengeStage === 'secret') {
       return (
         <View style={styles.wordCenteredContent}>
-          <Text style={[styles.title, compact && styles.titleCompact, roomy && styles.titleRoomy]}>PASS THE PHONE</Text>
+          <Text style={[styles.title, compact && styles.titleCompact, roomy && styles.titleRoomy]}>{t('challenge.word.passPhoneTitle')}</Text>
           <Text style={[styles.prompt, compact && styles.promptCompact, roomy && styles.promptRoomy]}>
-            Give the phone to {challenge.selectedPlayerName}. Keep the screen hidden from the rest of the team.
+            {t('challenge.word.passPhoneCopy', { name: challenge.selectedPlayerName })}
           </Text>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`Start the challenge with ${challenge.selectedPlayerName}`}
+            accessibilityLabel={t('challenge.word.startLabel', { name: challenge.selectedPlayerName })}
             style={({ pressed }) => [styles.wordActionButton, pressed && styles.completeButtonPressed]}
             onPress={() => onChallengeAction?.('start')}
           >
-            <Text style={styles.wordActionText}>START</Text>
+            <Text style={styles.wordActionText}>{t('challenge.card.start')}</Text>
           </Pressable>
         </View>
       );
@@ -800,23 +828,23 @@ const ChallengePopup = ({
       return (
         <View style={styles.wordCenteredContent}>
           <Text style={[styles.title, compact && styles.titleCompact, roomy && styles.titleRoomy]}>
-            {isExplaining ? 'GET READY' : 'GUESS THE WORD'}
+            {isExplaining ? t('challenge.word.getReady') : t('challenge.word.guessTheWord')}
           </Text>
           <View style={styles.secretWordBox}>
             <Text style={styles.secretWord}>
-              {isExplaining ? '••••••••••' : challenge.secretWord}
+              {isExplaining ? '••••••••••' : tc(challenge.secretWord)}
             </Text>
           </View>
           <Text style={styles.wordRules}>
             {isExplaining
-              ? 'Read the instructions! Word reveals shortly.'
-              : 'Describe it without saying any part of the word, translating it, or spelling it.'}
+              ? t('challenge.word.readInstructions')
+              : t('challenge.word.describeRule')}
           </Text>
           <Text style={styles.countdown}>{`00:${String(remainingSeconds).padStart(2, '0')}`}</Text>
           <View style={styles.wordResultActions}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Mark the word as guessed"
+              accessibilityLabel={t('challenge.word.markGuessedLabel')}
               disabled={isExplaining}
               style={({ pressed }) => [
                 styles.wordActionButton,
@@ -826,11 +854,11 @@ const ChallengePopup = ({
               ]}
               onPress={() => onChallengeAction?.('guessed')}
             >
-              <Text style={styles.wordActionText}>GUESSED</Text>
+              <Text style={styles.wordActionText}>{t('challenge.word.guessed')}</Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Mark the word as not guessed"
+              accessibilityLabel={t('challenge.word.markNotGuessedLabel')}
               disabled={isExplaining}
               style={({ pressed }) => [
                 styles.wordActionButton,
@@ -840,7 +868,7 @@ const ChallengePopup = ({
               ]}
               onPress={() => onChallengeAction?.('failed')}
             >
-              <Text style={styles.wordActionText}>NOT GUESSED</Text>
+              <Text style={styles.wordActionText}>{t('challenge.word.notGuessed')}</Text>
             </Pressable>
           </View>
         </View>
@@ -893,15 +921,15 @@ const ChallengePopup = ({
               <SnowCap />
               <ScrollView style={styles.stubScroll} contentContainerStyle={styles.stubContent}>
                 <Text numberOfLines={1} style={styles.stubLabel}>
-                  {isQuizChallenge ? 'Quizvraag' : isGeoGuessrChallenge && challenge.roadsideDuel
-                    ? 'Roadside Duel'
+                  {isQuizChallenge ? t('challenge.card.typeQuiz') : isGeoGuessrChallenge && challenge.roadsideDuel
+                    ? t('challenge.card.typeRoadsideDuel')
                     : isGeoGuessrChallenge
-                      ? 'Place Duel'
+                      ? t('challenge.card.typePlaceDuel')
                       : isSizeItUpChallenge
-                        ? 'Size Challenge'
+                        ? t('challenge.card.typeSize')
                         : isPersonalMatchChallenge
-                          ? 'Team Match'
-                          : 'Country Challenge'}
+                          ? t('challenge.card.typeMatch')
+                          : t('challenge.card.typeCountry')}
                 </Text>
                 {challenge.landmark ? (
                   <View style={styles.landmark}>
@@ -915,30 +943,27 @@ const ChallengePopup = ({
                 >
                   {countryName.text}
                 </Text>
-                {challenge.city ? <Text style={styles.city}>{challenge.city}</Text> : null}
+                {challenge.city ? <Text style={styles.city}>{tc(challenge.city)}</Text> : null}
                 {challenge.landmark ? null : <View style={styles.stubSpacer} />}
                 <View style={styles.teamBadge}>
                   <Text style={styles.teamBadgeText}>{teamLabel}</Text>
                 </View>
-                {hasBetResults && !party.large ? (
-                  <BetResults lines={party.betResultLines} results={party.betResults} />
-                ) : null}
               </ScrollView>
               <View style={styles.buttonWrap}>
                 {autoAdvanceSeconds !== null ? (
                   <View style={styles.autoAdvanceRow}>
-                    <Text style={styles.autoAdvanceText}>{`NEXT TURN IN ${autoAdvanceSeconds}`}</Text>
+                    <Text style={styles.autoAdvanceText}>{t('challenge.card.nextTurnIn', { seconds: autoAdvanceSeconds })}</Text>
                     {canComplete ? (
                       <Pressable
                         accessibilityRole="button"
-                        accessibilityLabel="Cancel automatic turn advance"
+                        accessibilityLabel={t('challenge.card.cancelAutoAdvanceLabel')}
                         onPress={onCancelAutoAdvance}
                         style={({ pressed }) => [
                           styles.cancelAutoAdvanceButton,
                           pressed && styles.completeButtonPressed,
                         ]}
                       >
-                        <Text style={styles.cancelAutoAdvanceText}>CANCEL</Text>
+                        <Text style={styles.cancelAutoAdvanceText}>{t('challenge.card.cancel')}</Text>
                       </Pressable>
                     ) : null}
                   </View>
@@ -947,11 +972,11 @@ const ChallengePopup = ({
                   accessibilityRole="button"
                   accessibilityLabel={canFinishChallenge
                     ? (challenge.isDetour
-                      ? 'Complete challenge and continue detour'
-                      : 'Complete challenge and start next turn')
+                      ? t('challenge.card.completeDetourLabel')
+                      : t('challenge.card.completeNextTurnLabel'))
                     : canComplete
-                      ? 'Complete the challenge before starting the next turn'
-                      : `Waiting for ${teamLabel} to complete the challenge`}
+                      ? t('challenge.card.completeFirstLabel')
+                      : t('challenge.card.waitingToCompleteLabel', { team: teamLabel })}
                   disabled={!canFinishChallenge || tearing || !ready}
                   onPress={handleComplete}
                   style={({ pressed }) => [
@@ -962,11 +987,11 @@ const ChallengePopup = ({
                 >
                   <Text style={styles.completeButtonText}>
                     {canFinishChallenge
-                      ? (challenge.isDetour ? 'Continue Detour' : 'Next Turn')
-                      : canComplete && isPersonalMatchChallenge ? 'In Progress' : 'Watching'}
+                      ? (challenge.isDetour ? t('challenge.card.continueDetour') : t('challenge.card.nextTurn'))
+                      : canComplete && isPersonalMatchChallenge ? t('challenge.card.inProgress') : waitsForSign ? t('challenge.card.theAnswer') : t('challenge.card.watching')}
                   </Text>
-                  {canFinishChallenge ? null : (
-                    <Text style={styles.completeButtonSubText}>{canComplete ? 'Finish the challenge' : `Waiting for ${teamLabel}`}</Text>
+                  {canFinishChallenge || waitsForSign ? null : (
+                    <Text style={styles.completeButtonSubText}>{canComplete ? t('challenge.card.finishChallenge') : t('challenge.card.waitingFor', { team: teamLabel })}</Text>
                   )}
                 </Pressable>
               </View>
@@ -987,7 +1012,7 @@ const ChallengePopup = ({
                   {resolvedPenaltySips > 0 ? (
                     <View style={styles.penaltySummaryChip}>
                       <Text style={styles.penaltySummaryText}>
-                        {`PENALTY ${resolvedPenaltySips} ${resolvedPenaltySips === 1 ? 'SIP' : 'SIPS'}`}
+                        {t('challenge.card.penalty', { count: resolvedPenaltySips })}
                       </Text>
                     </View>
                   ) : null}
@@ -1010,7 +1035,7 @@ const ChallengePopup = ({
                   localTeamId={localTeamId}
                   multiplayerEnabled={multiplayerEnabled}
                   onChallengeAction={onChallengeAction}
-                  penaltySips={resolvedPenaltySips}
+                  penaltySips={waitsForSign ? 0 : resolvedPenaltySips}
                   personalTimer={hasPersonalGeoTimer}
                   personalPinLocked={Boolean(geoPlayer?.guess)}
                   personalSpectator={hasPersonalGeoTimer && !geoPlayer}
@@ -1019,6 +1044,7 @@ const ChallengePopup = ({
                 />
               ) : isSizeItUpChallenge ? (
                 <SizeItUpView
+                  hidesDrinks={waitsForSign}
                   resultBand={resultBand}
                   canComplete={canComplete}
                   canFinalizeTimeout={canFinalizeTimeout}
@@ -1031,6 +1057,7 @@ const ChallengePopup = ({
               ) : isPersonalMatchChallenge ? (
                 <PersonalMatchView
                   canComplete={canComplete}
+                  challengeTitle={challengeTitle}
                   challenge={challenge}
                   compact={compact}
                   onChallengeAction={onChallengeAction}
@@ -1039,24 +1066,24 @@ const ChallengePopup = ({
                 />
               ) : isQuizChallenge ? (
                 <QuizView key={challenge.quizRoundId} challenge={challenge} canComplete={canComplete && ready}
-                  gamePieces={gamePieces} onChallengeAction={onChallengeAction} teamLabel={teamLabel} />
+                  gamePieces={gamePieces} hidden={Boolean(party?.large)} onChallengeAction={onChallengeAction} teamLabel={teamLabel} />
               ) : isPartyActivity ? (
                 <PartyActivityView key={challenge.activityRoundId} challenge={challenge}
                   canComplete={canComplete && ready} canFinalizeTimeout={canFinalizeTimeout}
-                  isHostScreen={party?.large} getNow={getNow} onAction={onChallengeAction} players={teamPlayers} />
+                  isHostScreen={party?.large} getNow={getNow} missionCode={missionCode} onAction={onChallengeAction} />
               ) : isCountryWordChallenge ? renderCountryWordContent() : (
                 <>
                   {/* Only the text scrolls, so the outcome buttons stay on screen on a small phone. */}
                   <ScrollView style={styles.textScroll} showsVerticalScrollIndicator>
                   {challenge.selectedPlayerName && party ? (
-                    <Text style={styles.missionCode}>{`PERFORMER: ${challenge.selectedPlayerName}`}</Text>
+                    <Text style={styles.missionCode}>{t('challenge.card.performer', { name: challenge.selectedPlayerName === UNKNOWN_PERFORMER_NAME ? tc(challenge.selectedPlayerName) : challenge.selectedPlayerName })}</Text>
                   ) : challenge.selectedPlayerName && canComplete ? (
                     <View style={[styles.phoneHandoff, compact && styles.phoneHandoffCompact]}>
-                      <Text style={styles.phoneHandoffLabel}>{tight ? 'PASS TO' : 'PASS THE PHONE TO'}</Text>
+                      <Text style={styles.phoneHandoffLabel}>{tight ? t('challenge.card.passTo') : t('challenge.card.passPhoneTo')}</Text>
                       <Text style={[styles.phoneHandoffName, compact && styles.phoneHandoffNameCompact]}>{challenge.selectedPlayerName.toUpperCase()}</Text>
                       {compact ? null : (
                         <Text style={styles.phoneHandoffRole}>
-                          {`${String(challenge.targetRole || 'player').toUpperCase()} FOR THIS CHALLENGE`}
+                          {t('challenge.card.roleForChallenge', { role: String(getRoleLabel(challenge.targetRole || 'player')).toUpperCase() })}
                         </Text>
                       )}
                     </View>
@@ -1096,7 +1123,7 @@ const ChallengePopup = ({
                     <View style={styles.wordResultActions}>
                       <Pressable
                         accessibilityRole="button"
-                        accessibilityLabel="Mark challenge completed"
+                        accessibilityLabel={t('challenge.card.markCompletedLabel')}
                         disabled={!canComplete}
                         style={({ pressed }) => [
                           styles.wordActionButton,
@@ -1107,11 +1134,11 @@ const ChallengePopup = ({
                         ]}
                         onPress={() => onChallengeAction?.('COMPLETED')}
                       >
-                        <Text style={styles.wordActionText}>COMPLETED</Text>
+                        <Text style={styles.wordActionText}>{t('challenge.card.completed')}</Text>
                       </Pressable>
                       <Pressable
                         accessibilityRole="button"
-                        accessibilityLabel="Mark challenge failed"
+                        accessibilityLabel={t('challenge.card.markFailedLabel')}
                         disabled={!canComplete}
                         style={({ pressed }) => [
                           styles.wordActionButton,
@@ -1122,7 +1149,7 @@ const ChallengePopup = ({
                         ]}
                         onPress={() => onChallengeAction?.('FAILED')}
                       >
-                        <Text style={styles.wordActionText}>FAILED</Text>
+                        <Text style={styles.wordActionText}>{t('challenge.card.failed')}</Text>
                       </Pressable>
                     </View>
                   ) : null}
@@ -1139,47 +1166,49 @@ const ChallengePopup = ({
                 <View style={[styles.explanationCard, compact && styles.explanationCardCompact]}>
                   <View style={styles.explanationHeader}>
                     <View style={styles.explanationBadge}>
-                      <Text style={styles.explanationBadgeText}>RULES</Text>
+                      <Text style={styles.explanationBadgeText}>{t('challenge.word.rules')}</Text>
                     </View>
                     <Text numberOfLines={1} style={styles.explanationPlayer}>
-                      {challenge.selectedPlayerName ? `${challenge.selectedPlayerName.toUpperCase()}'S TURN` : 'YOUR TURN'}
+                      {challenge.selectedPlayerName
+                        ? t('challenge.word.playersTurn', { name: challenge.selectedPlayerName.toUpperCase() })
+                        : t('challenge.word.yourTurn')}
                     </Text>
                   </View>
 
                   <Text style={[styles.explanationTitle, compact && styles.explanationTitleCompact]}>
-                    WHAT YOU HAVE TO DO
+                    {t('challenge.word.whatToDo')}
                   </Text>
 
                   <View style={styles.explanationList}>
                     <View style={styles.explanationItem}>
                       <Text style={styles.bulletPoint}>▸</Text>
                       <Text style={[styles.explanationText, compact && styles.explanationTextCompact]}>
-                        Describe the secret word to your team.
+                        {t('challenge.word.ruleDescribe')}
                       </Text>
                     </View>
                     <View style={styles.explanationItem}>
                       <Text style={styles.bulletPoint}>▸</Text>
                       <Text style={[styles.explanationText, compact && styles.explanationTextCompact]}>
-                        Do NOT say any part of the word or translate it.
+                        {t('challenge.word.ruleNoPart')}
                       </Text>
                     </View>
                     <View style={styles.explanationItem}>
                       <Text style={styles.bulletPoint}>▸</Text>
                       <Text style={[styles.explanationText, compact && styles.explanationTextCompact]}>
-                        No rhyming, gestures, or spelling.
+                        {t('challenge.word.ruleNoRhyme')}
                       </Text>
                     </View>
                     <View style={styles.explanationItem}>
                       <Text style={styles.bulletPoint}>▸</Text>
                       <Text style={[styles.explanationText, compact && styles.explanationTextCompact]}>
-                        Get your team to guess before time runs out!
+                        {t('challenge.word.ruleBeatClock')}
                       </Text>
                     </View>
                   </View>
 
                   <View style={styles.explanationFooter}>
                     <View style={styles.countdownBadge}>
-                      <Text style={styles.countdownBadgeLabel}>WORD REVEALS IN</Text>
+                      <Text style={styles.countdownBadgeLabel}>{t('challenge.word.revealsIn')}</Text>
                       <Text style={styles.countdownBadgeNumber}>{explanationSeconds}s</Text>
                     </View>
                   </View>
@@ -1523,6 +1552,7 @@ const styles = StyleSheet.create({
     color: '#111111',
     fontFamily: 'dogicapixelbold',
     fontSize: 12,
+    lineHeight: 16,
     textAlign: 'center',
     textTransform: 'uppercase',
   },
@@ -1765,6 +1795,18 @@ const styles = StyleSheet.create({
   failedButton: {
     flex: 1,
     backgroundColor: '#E8412F',
+  },
+  inProgressName: {
+    marginTop: 10,
+    color: '#147A74',
+    fontFamily: 'dogicapixelbold',
+    fontSize: 12,
+    lineHeight: 18,
+    textTransform: 'uppercase',
+  },
+  inProgressNameRoomy: {
+    fontSize: 16,
+    lineHeight: 24,
   },
   penaltyBox: {
     flexDirection: 'row',

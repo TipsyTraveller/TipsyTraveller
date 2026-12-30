@@ -16,11 +16,14 @@ import { isLaptopScreen } from "../shared/isLaptopScreen";
 import Snowfall from "../shared/christmas/Snowfall";
 import GiftIcon from "../shared/christmas/GiftIcon";
 import { CHRISTMAS_ENABLED, CHRISTMAS_GAME_SETTINGS } from "../shared/christmas/christmas";
+import LanguageToggle from "../shared/components/LanguageToggle/LanguageToggle";
+import { useTranslation } from "../shared/i18n/useTranslation";
 //COMPONENTS
 
 export default function Home ({ navigation }) {
     const [activeRoom, setActiveRoom] = useState(null);
     const isLaptop = isLaptopScreen(useWindowDimensions());
+    const { t } = useTranslation();
 
     const handleNavigaiton = ( optionType ) => {
         navigation.navigate( optionType );
@@ -115,29 +118,30 @@ export default function Home ({ navigation }) {
                 showsVerticalScrollIndicator={false}
             >
                 <MainAnimation />
-                <Text style={ style.description }>Take a roadtrip and drink your way to victory!</Text>
+                <Text style={ style.description }>{t('home.tagline')}</Text>
                 <View style={ style.buttonContainer } >
+                    <LanguageToggle style={style.languageToggle} />
                     {activeRoom && (
                         <OptionButton
-                            ButtonCopy={ `RESUME GAME ${activeRoom.gameID}` }
+                            ButtonCopy={ t('home.resumeGame', { gameID: activeRoom.gameID }) }
                             onPress={handleResume}
                             color={'#F3B23C'}
                         />
                     )}
                     <OptionButton
-                        ButtonCopy={ "CREATE GAME" }
+                        ButtonCopy={ t('home.createGame') }
                         onPress={() => handleNavigaiton('CreateGameScreen')}
                         color={'#1BA39C'}
                     />
                     <OptionButton
-                        ButtonCopy={ "JOIN GAME" }
+                        ButtonCopy={ t('home.joinGame') }
                         onPress={() => handleNavigaiton('JoinGameScreen')}
                         color={'white'}
                     />
                     {/* In the browser only the laptop starts the party; phones join by QR code. */}
                     {CHRISTMAS_ENABLED && (Platform.OS !== 'web' || isLaptop) && (
                         <OptionButton
-                            ButtonCopy={ "KERSTEDITIE" }
+                            ButtonCopy={ t('home.christmasEdition') }
                             onPress={() => navigation.navigate('HostName', { ...CHRISTMAS_GAME_SETTINGS, tvHost: isLaptop })}
                             color={'#FFF1CD'}
                             icon={<GiftIcon />}
@@ -145,7 +149,7 @@ export default function Home ({ navigation }) {
                     )}
                     {CHRISTMAS_ENABLED && isLaptop && (
                         <OptionButton
-                            ButtonCopy={ "TV-SCHERM" }
+                            ButtonCopy={ t('home.tvScreen') }
                             onPress={() => handleNavigaiton('Tv')}
                             color={'white'}
                         />
@@ -180,14 +184,17 @@ const style = StyleSheet.create({
         width: "88%",
         maxWidth: 520,
     },
+    languageToggle: {
+        marginBottom: 12,
+    },
     description: {
         color: "#2C3E50",
-        fontSize: 16,
-        lineHeight: 24,
-        width: "82%",
+        fontSize: 14,
+        lineHeight: 20,
+        width: "88%",
         maxWidth: 430,
         textAlign: "center",
-        marginBottom: 22,
+        marginBottom: 12,
         fontFamily: "dogicapixel"
     }
 })

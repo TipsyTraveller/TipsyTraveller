@@ -15,6 +15,7 @@ import { createInitialGameplay } from '../GameScreen/gameplayState';
 import { getProfile } from '../shared/storage/userSettings';
 import { getLobbyReadiness } from '../Lobby/lobbyState';
 import { runBetaRoomAction } from '../Lobby/lobbyService';
+import { useTranslation } from '../shared/i18n/useTranslation';
 
 const getRequiredTeamKeys = (gameData) => (
   gameData?.nrOfPlayers === '9-12'
@@ -40,6 +41,7 @@ export default function CharacterSelection({ navigation, route }) {
   const hasNavigatedRef = useRef(false);
   const initialGameplayRef = useRef(null);
   const selectedModel = MODEL_OPTIONS[selectedModelIndex];
+  const { t } = useTranslation();
 
   useEffect(() => {
     preloadBoardAssets();
@@ -222,7 +224,7 @@ export default function CharacterSelection({ navigation, route }) {
 
     const trimmedTeamName = teamName.trim().replace(/\s+/g, ' ');
     if (!trimmedTeamName) {
-      Alert.alert('Name your team', 'Enter a team name before selecting your ride.');
+      Alert.alert(t('character.nameTeamTitle'), t('character.nameTeamMessage'));
       return;
     }
 
@@ -253,7 +255,7 @@ export default function CharacterSelection({ navigation, route }) {
       });
     } catch (error) {
       console.log('Unable to save vehicle selection', error);
-      Alert.alert('Could not save vehicle', 'Check your connection and try again.');
+      Alert.alert(t('character.saveFailedTitle'), t('common.checkConnection'));
     } finally {
       setIsSaving(false);
     }
@@ -268,8 +270,8 @@ export default function CharacterSelection({ navigation, route }) {
     return (
       <SafeAreaView style={styles.mainContainer}>
         <View style={styles.loadingContainer}>
-          <Text style={styles.loadingTitle}>LOADING MAP...</Text>
-          <Text style={styles.loadingText}>Getting every team onto the starting line.</Text>
+          <Text style={styles.loadingTitle}>{t('character.loadingMap')}</Text>
+          <Text style={styles.loadingText}>{t('character.loadingText')}</Text>
         </View>
       </SafeAreaView>
     );
@@ -286,17 +288,17 @@ export default function CharacterSelection({ navigation, route }) {
         style={styles.scroll}
       >
         <View style={styles.titleContainer}>
-          <Text style={styles.title}>SELECT VEHICLE</Text>
+          <Text style={styles.title}>{t('character.title')}</Text>
           <Text style={styles.subtitle}>
             {isTeamLeader && playerTeam
-              ? `${getGameTeamLabel(liveGameData, playerTeam).toUpperCase()} GARAGE`
-              : 'YOUR TEAM LEADER IS PICKING'}
+              ? t('character.garage', { team: getGameTeamLabel(liveGameData, playerTeam).toUpperCase() })
+              : t('character.leaderPicking')}
           </Text>
         </View>
 
         <View style={styles.readinessContainer}>
           <Text style={styles.readinessLabel}>
-            {readyTeamCount} / {requiredTeamKeys.length} TEAMS READY
+            {t('character.teamsReady', { ready: readyTeamCount, total: requiredTeamKeys.length })}
           </Text>
           <View style={styles.readinessTeams}>
             {requiredTeamKeys.map((teamKey) => {
@@ -319,7 +321,7 @@ export default function CharacterSelection({ navigation, route }) {
                     {getGameTeamLabel(liveGameData, teamKey)}
                   </Text>
                   <Text style={teamIsReady ? styles.readyText : styles.choosingText}>
-                    {teamIsReady ? 'READY' : 'PICKING'}
+                    {teamIsReady ? t('character.ready') : t('character.picking')}
                   </Text>
                 </View>
               );
@@ -331,14 +333,14 @@ export default function CharacterSelection({ navigation, route }) {
           {isTeamLeader ? (
             <View style={styles.selectionCard}>
               <View style={styles.teamNameContainer}>
-                <Text style={styles.teamNameLabel}>TEAM NAME</Text>
+                <Text style={styles.teamNameLabel}>{t('character.teamNameLabel')}</Text>
                 <TextInput
-                  accessibilityLabel="Team name"
+                  accessibilityLabel={t('character.teamNameA11y')}
                   autoCapitalize="words"
                   autoCorrect={false}
                   maxLength={14}
                   onChangeText={setTeamName}
-                  placeholder="NAME YOUR CREW"
+                  placeholder={t('character.teamNamePlaceholder')}
                   placeholderTextColor="#9A9488"
                   returnKeyType="done"
                   style={styles.teamNameInput}
@@ -361,7 +363,7 @@ export default function CharacterSelection({ navigation, route }) {
 
               <View style={styles.selectorContainer}>
                 <TouchableOpacity
-                  accessibilityLabel="Previous vehicle"
+                  accessibilityLabel={t('character.previousVehicle')}
                   accessibilityRole="button"
                   onPress={handlePreviousModel}
                   style={styles.arrowButton}
@@ -371,11 +373,11 @@ export default function CharacterSelection({ navigation, route }) {
                 <View style={styles.modelNameContainer}>
                   <Text style={styles.modelName}>{selectedModel.label}</Text>
                   <Text style={styles.modelCount}>
-                    RIDE {selectedModelIndex + 1} OF {MODEL_OPTIONS.length}
+                    {t('character.rideCount', { index: selectedModelIndex + 1, total: MODEL_OPTIONS.length })}
                   </Text>
                 </View>
                 <TouchableOpacity
-                  accessibilityLabel="Next vehicle"
+                  accessibilityLabel={t('character.nextVehicle')}
                   accessibilityRole="button"
                   onPress={handleNextModel}
                   style={styles.arrowButton}
@@ -394,15 +396,15 @@ export default function CharacterSelection({ navigation, route }) {
                 ]}
               >
                 <Text style={styles.confirmText}>
-                  {isSaving ? 'SAVING...' : choiceIsSaved ? 'RIDE SELECTED' : 'SELECT THIS RIDE'}
+                  {isSaving ? t('character.saving') : choiceIsSaved ? t('character.rideSelected') : t('character.selectRide')}
                 </Text>
               </TouchableOpacity>
             </View>
           ) : (
             <View style={styles.waitingContainer}>
-              <Text style={styles.waitingTitle}>HANG TIGHT!</Text>
+              <Text style={styles.waitingTitle}>{t('character.hangTight')}</Text>
               <Text style={styles.waitingText}>
-                Your team leader is choosing a vehicle. The game starts when every team is ready.
+                {t('character.waitingText')}
               </Text>
             </View>
           )}

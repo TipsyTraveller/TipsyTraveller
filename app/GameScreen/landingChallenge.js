@@ -12,6 +12,7 @@ import {
   getTargetCursorKey,
   getTargetedChallengeRound,
   PERSONAL_MATCH_CHALLENGE_TYPE,
+  resolvePenaltySips,
   SIZE_IT_UP_CHALLENGE_TYPE,
 } from './constants/challenges';
 import { getBetaLandingPlan, getBetaRequiredLanding } from './betaPlannedContent';
@@ -19,6 +20,7 @@ import { CHRISTMAS_EVENT_ID, withPartyRules } from './constants/christmasEvent';
 import { QUIZ_CHALLENGE_TYPE } from './constants/quiz';
 import { CHARADES, PARTY_ACTIVITY_TYPE } from './constants/partyActivities';
 import { createPartyActivityRound } from './partyActivity';
+import { DRINK_BUTLER_CHALLENGE, DRINK_BUTLER_ID, getButlerLanding, isMidGameStop, isPartyButlerTurn } from './drinkButler';
 import { createQuizRound } from './quizRound';
 import { isPartyEvent, toPlannedRoundContent } from './plannedScenario';
 
@@ -30,7 +32,8 @@ import { isPartyEvent, toPlannedRoundContent } from './plannedScenario';
  *
  * With a beta scenario the planned challenge and per-team content win over history
  * filters. A Roadside Duel replaces optional plans and avoids reserved photos;
- * required plans always keep their selected challenge.
+ * required plans always keep their selected challenge. An ordinary text card, or at a
+ * party a common minigame, can turn into a Drink Butler card, which leaves an open task in `history.butlerTasks`.
  */
 export const resolveLandingChallenge = ({
   betaScenario = null,
@@ -47,6 +50,7 @@ export const resolveLandingChallenge = ({
   teamMembers,
   fromLeg,
   timerPace,
+  forceButler = false,
 }) => {
   // At a party every card needs an outcome, otherwise there is nothing to bet on.
   const landingStop = isPartyEvent(betaScenario) && routeStops[stopIndex]
@@ -78,6 +82,38 @@ export const resolveLandingChallenge = ({
     stopIndex,
     ...(required ? { betaSourceStopId: required.stop.id } : {}),
   };
+  const butler = required || isRoadsideDuel ? null : getButlerLanding({
+    due: isPartyEvent(betaScenario) ? isPartyButlerTurn(current) : isMidGameStop(stopIndex, routeStops.length),
+    party: isPartyEvent(betaScenario),
+    butlerPlayed: current.butlerPlayed,
+    butlerTasks: current.butlerTasks,
+    challenge,
+    force: forceButler,
+    isLastStop: stopIndex >= routeStops.length - 1,
+    seed: actionId,
+    sips: resolvePenaltySips(DRINK_BUTLER_CHALLENGE.penaltySips, difficulty),
+    teamId,
+    teamMembers,
+  });
+  if (butler) {
+    return {
+      challenge: { ...getChallengeForStop(stopIndex, routeStops, DRINK_BUTLER_ID), stopIndex },
+      challengeId: DRINK_BUTLER_ID,
+      challengeRound: butler.challengeRound,
+      challengeStopData: null,
+      isRoadsideDuel: false,
+      // The replaced card is not marked as used, so it can still come up later.
+      history: {
+        usedMonumentIds: Array.isArray(current.usedMonumentIds) ? current.usedMonumentIds : [],
+        usedSizeRoundIds: Array.isArray(current.usedSizeRoundIds) ? current.usedSizeRoundIds : [],
+        usedPersonalQuestionIds: Array.isArray(current.usedPersonalQuestionIds) ? current.usedPersonalQuestionIds : [],
+        usedChallengeKeys: current.usedChallengeKeys || [],
+        targetCursors: { ...(current.targetCursors || {}) },
+        butlerTasks: { ...(current.butlerTasks || {}), [teamId]: butler.task },
+        butlerPlayed: true,
+      },
+    };
+  }
   const plannedContent = christmasPlan
     ? toPlannedRoundContent(christmasPlan.fixedContent)
     : landingPlan.getContent(challengeId);

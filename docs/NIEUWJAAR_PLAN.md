@@ -25,10 +25,13 @@ Secret Santa-cadeaus uitdelen. De tv toont het spel, de gsm's dienen om te spele
 - Vaste route van 25 stops van IJsland naar Griekenland, goed voor ongeveer 12 rondes.
   Alleen opdrachten met een uitkomst, plus enkele kerstopdrachten.
 - **Gokken:** terwijl een team speelt, zetten de twee andere leiders 1 tot 3 slokken op
-  "lukt" of "mislukt". Juist: de speler van het actieve team drinkt. Fout: iemand van
-  het gokkende team drinkt. Bij Place Duel speelt iedereen en wordt niet gegokt.
+  "lukt" of "mislukt". Juist: het hele actieve team drinkt. Fout: het hele
+  gokkende team drinkt. Bij Place Duel speelt iedereen en wordt niet gegokt.
 - **Woord raden:** geraden, dan drinkt iedereen van de andere teams. Niet geraden of tijd op,
   dan drinkt het hele eigen team. Gokslokken komen daar bovenop.
+- **Slokken:** altijd voor een heel team, nooit voor één speler. Match Your Teammate: juist geraden,
+  dan drinkt niemand; fout, dan drinkt het hele eigen team. Bij Slokken op temperatuur verdeelt het
+  team zijn slokken zelf.
 - **Pakje per ronde:** heeft elk team gespeeld, dan wijst de tv één speler aan die nog
   niets kreeg. Titels wisselen af: meeste slokken, laatste mislukking, laatste succes,
   laatste verloren gok, loting. Wat overblijft gaat open aan de finish.

@@ -12,6 +12,7 @@ import {
   withPlayerCounter,
 } from './lobbyState';
 import { runBetaLobbyTransaction } from './betaLobbyState';
+import { t } from '../shared/i18n/core';
 
 const transactionError = (code, message) => ({ code, message });
 
@@ -62,10 +63,10 @@ export const reserveRoomCode = async ({ createGame, createPlayers, maxAttempts =
 
 export const joinRoomTransaction = async ({ gameID, deviceID, name, badge = null, profileId = null }) => {
   const playerId = push(ref(db, `players/${gameID}/team1`)).key;
-  let outcome = transactionError('unavailable', 'This room is unavailable.');
+  let outcome = transactionError('unavailable', t('lobby.errors.unavailable'));
   const gameSnapshot = await get(ref(db, `games/${gameID}`));
   if (!gameSnapshot.exists()) {
-    return transactionError('not_found', 'Enter a valid game ID.');
+    return transactionError('not_found', t('lobby.errors.invalidGameId'));
   }
 
   const game = gameSnapshot.val();
@@ -73,7 +74,7 @@ export const joinRoomTransaction = async ({ gameID, deviceID, name, badge = null
     return runBetaRoomAction({ kind: 'join', gameID, deviceID, playerId, name, badge, profileId });
   }
   if (game.disconnectedAt && Date.now() - game.disconnectedAt > 10 * 60 * 1000) {
-    return transactionError('expired', 'This game expired after the host disconnected.');
+    return transactionError('expired', t('lobby.errors.expired'));
   }
   if (game.status !== 'lobby') {
     const playersSnapshot = await get(ref(db, `players/${gameID}`));
@@ -86,7 +87,7 @@ export const joinRoomTransaction = async ({ gameID, deviceID, name, badge = null
         playerId: existingPlayer.playerId,
       };
     }
-    return transactionError('started', 'This game has already started.');
+    return transactionError('started', t('lobby.errors.started'));
   }
   const transaction = await runTransaction(ref(db, `players/${gameID}`), (currentPlayers) => {
     const players = currentPlayers || {};
@@ -96,18 +97,18 @@ export const joinRoomTransaction = async ({ gameID, deviceID, name, badge = null
       return players;
     }
     if (!name?.trim()) {
-      outcome = transactionError('name_required', 'Enter a username to join this room.');
+      outcome = transactionError('name_required', t('lobby.errors.nameRequired'));
       return undefined;
     }
     const capacity = PLAYER_CAPACITY[game.nrOfPlayers];
     if (!capacity || countPlayers(players) >= capacity) {
-      outcome = transactionError('full', 'This game is full.');
+      outcome = transactionError('full', t('lobby.errors.gameFull'));
       return undefined;
     }
 
     const teamKey = chooseTeamForJoin(game, players);
     if (!teamKey) {
-      outcome = transactionError('invalid_room', 'This room has invalid team settings.');
+      outcome = transactionError('invalid_room', t('lobby.errors.invalidTeams'));
       return undefined;
     }
 
@@ -137,17 +138,17 @@ export const joinRoomTransaction = async ({ gameID, deviceID, name, badge = null
 };
 
 export const mutateLobbyRoster = async ({ gameID, hostDeviceID, mutate }) => {
-  let outcome = transactionError('unavailable', 'The lobby changed before the action completed.');
+  let outcome = transactionError('unavailable', t('lobby.errors.lobbyChanged'));
   const gameSnapshot = await get(ref(db, `games/${gameID}`));
   const game = gameSnapshot.val();
   if (game?.betaScenario) {
     return runBetaRoomAction({ kind: 'roster', gameID, deviceID: hostDeviceID, mutate });
   }
   if (!game || game.status !== 'lobby') {
-    return { ...transactionError('closed', 'The room is no longer accepting lobby changes.'), ok: false };
+    return { ...transactionError('closed', t('lobby.errors.noLobbyChanges')), ok: false };
   }
   if (!hostDeviceID || game.hostDeviceID !== hostDeviceID) {
-    return { ...transactionError('forbidden', 'Only the host can manage the roster.'), ok: false };
+    return { ...transactionError('forbidden', t('lobby.errors.hostOnlyRoster')), ok: false };
   }
 
   const transaction = await runTransaction(ref(db, `players/${gameID}`), (currentPlayers) => {
@@ -166,7 +167,7 @@ export const mutateLobbyRoster = async ({ gameID, hostDeviceID, mutate }) => {
 };
 
 export const startCharacterSelection = async ({ gameID, hostDeviceID }) => {
-  let outcome = transactionError('unavailable', 'The lobby changed before the game could start.');
+  let outcome = transactionError('unavailable', t('lobby.errors.lobbyChangedStart'));
   const gameSnapshot = await get(ref(db, `games/${gameID}`));
   if (gameSnapshot.val()?.betaScenario) {
     return runBetaRoomAction({ kind: 'start', gameID, deviceID: hostDeviceID });
@@ -176,11 +177,11 @@ export const startCharacterSelection = async ({ gameID, hostDeviceID }) => {
 
   const transaction = await runTransaction(ref(db, `games/${gameID}`), (game) => {
     if (!game || game.status !== 'lobby') {
-      outcome = transactionError('closed', 'The room has already moved on from the lobby.');
+      outcome = transactionError('closed', t('lobby.errors.movedOn'));
       return undefined;
     }
     if (!hostDeviceID || game.hostDeviceID !== hostDeviceID) {
-      outcome = transactionError('forbidden', 'Only the host can start the game.');
+      outcome = transactionError('forbidden', t('lobby.errors.hostOnlyStart'));
       return undefined;
     }
 

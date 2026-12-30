@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
 import SantaHat from '../../shared/christmas/SantaHat';
+import { useTranslation } from '../../shared/i18n/useTranslation';
 import { fitText } from '../fitText';
 import RoadScene, { Lamp } from './RoadScene';
 
@@ -14,6 +15,7 @@ const EASE_OUT = Easing.bezier(0, 0, 0.58, 1);
 export default function TurnSign({ signShowing, teamColor, teamLabel, vehicleImage }) {
   // One clock in milliseconds; every movement below reads its own part of it.
   const clock = useRef(new Animated.Value(0)).current;
+  const { t } = useTranslation();
 
   useEffect(() => {
     const entrance = Animated.timing(clock, {
@@ -30,7 +32,7 @@ export default function TurnSign({ signShowing, teamColor, teamLabel, vehicleIma
         <View style={styles.label}>
           <View style={[styles.labelDot, { backgroundColor: color }]} />
           <Text style={styles.labelTeam}>{teamLabel.toUpperCase()}</Text>
-          <Text style={styles.labelCopy}>gooit op de gsm</Text>
+          <Text style={styles.labelCopy}>{t('hud.turnSign.rollsOnPhone')}</Text>
         </View>
       </View>
     );
@@ -60,7 +62,7 @@ export default function TurnSign({ signShowing, teamColor, teamLabel, vehicleIma
         <Lamp startsOff style={{ right: 70, top: -34 }} />
         <View style={[styles.board, { backgroundColor: color }]}>
           <View style={styles.inner}>
-            <Text style={styles.eyebrow}>VOLGENDE CHAUFFEUR</Text>
+            <Text style={styles.eyebrow}>{t('hud.turnSign.nextDriver')}</Text>
             <Animated.Text
               allowFontScaling={false}
               numberOfLines={name.lines}

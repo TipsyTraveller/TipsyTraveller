@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path, Rect } from 'react-native-svg';
 import SantaHat from '../../shared/christmas/SantaHat';
 import SnowCap from '../../shared/christmas/SnowCap';
+import { useTranslation } from '../../shared/i18n/useTranslation';
 import { fitText, LINE_HEIGHT } from '../fitText';
 import { BET_SIPS } from '../party';
 import { getChallengeCardSize } from './ChallengePopup';
@@ -29,9 +30,10 @@ const Beer = () => (
 );
 
 /** Waiting teams bet sips on the active team while its challenge runs. */
-export default function BetPanel({ activeTeamColor, activeTeamLabel, bet, categoryPicker, challengeTitle, onBet, performer, resultLines }) {
+export default function BetPanel({ activeTeamColor, activeTeamLabel, bet, categoryPicker, challengeTitle, onBet, performer }) {
   const [sips, setSips] = useState(1);
   const insets = useSafeAreaInsets();
+  const { t } = useTranslation();
   const { width, height } = useWindowDimensions();
   const { cardWidth, cardHeight } = getChallengeCardSize({ width, height, insets });
   // The card border takes 8 points of its width.
@@ -43,11 +45,13 @@ export default function BetPanel({ activeTeamColor, activeTeamLabel, bet, catego
   const team = fitTeam(sideShare);
   const textWidth = getTextWidth(sideShare);
   const sideWidth = textWidth + 2 * SIDE_PADDING;
-  const playerText = categoryPicker ? `${categoryPicker} kiest de categorie.` : performer;
+  const playerText = categoryPicker ? t('hud.bet.picksCategory', { name: categoryPicker }) : performer;
   const player = playerText ? fitText(playerText, { max: categoryPicker ? 16 : 23, width: textWidth, height: 48 }) : null;
   const buttonWidth = (cardWidth - 8 - sideWidth - 2 * MAIN_PADDING - ROW_GAP) / 2 - BUTTON_EDGES;
   // Both buttons share the size of the longest label.
-  const buttonLabel = fitText('Mislukt', { max: 16, width: buttonWidth });
+  const failLabel = t('hud.bet.fails');
+  const successLabel = t('hud.bet.succeeds');
+  const buttonLabel = fitText(failLabel.length >= successLabel.length ? failLabel : successLabel, { max: 16, width: buttonWidth });
   const fitted = ({ fontSize }) => ({ fontSize, lineHeight: fontSize * LINE_HEIGHT });
   const choice = (success, label, style) => (
     <Pressable
@@ -59,14 +63,12 @@ export default function BetPanel({ activeTeamColor, activeTeamLabel, bet, catego
     </Pressable>
   );
 
-  const isBetting = !resultLines && !bet;
-
   return (
     <View style={styles.overlay}>
       <View style={[styles.card, { width: cardWidth, height: cardHeight }]}>
         <SantaHat width={52} rotate={-18} style={styles.hat} />
         <View style={[styles.side, { width: sideWidth }]}>
-          <Text style={styles.sideEyebrow}>AAN ZET</Text>
+          <Text style={styles.sideEyebrow}>{t('hud.bet.upNow')}</Text>
           <View style={[styles.teamChip, { backgroundColor: activeTeamColor || '#1BA39C' }]}>
             <Text allowFontScaling={false} numberOfLines={team.lines} style={[styles.teamText, fitted(team)]}>{team.text}</Text>
           </View>
@@ -76,21 +78,15 @@ export default function BetPanel({ activeTeamColor, activeTeamLabel, bet, catego
         </View>
         <View style={styles.main}>
           <SnowCap />
-          <Text adjustsFontSizeToFit numberOfLines={2} style={styles.title}>{isBetting ? 'INZET' : challengeTitle}</Text>
-          {resultLines ? (
-            <View style={styles.results}>
-              {(resultLines.length ? resultLines : ['Niemand gokte.']).map((line) => (
-                <Text key={line} style={styles.resultLine}>{line}</Text>
-              ))}
-            </View>
-          ) : bet ? (
+          <Text adjustsFontSizeToFit numberOfLines={2} style={styles.title}>{bet ? challengeTitle : t('hud.bet.title')}</Text>
+          {bet ? (
             <View style={styles.results}>
               <View style={[styles.stamp, bet.success ? styles.stampYes : styles.stampNo]}>
                 <Text style={[styles.stampText, { color: bet.success ? '#147A74' : '#C8243B' }]}>
-                  {`${bet.sips} 🍺 OP ${bet.success ? 'LUKT' : 'MISLUKT'}`}
+                  {t(bet.success ? 'hud.bet.stampSuccess' : 'hud.bet.stampFail', { sips: bet.sips })}
                 </Text>
               </View>
-              <Text style={styles.hint}>Inzet staat vast. Kijk maar mee!</Text>
+              <Text style={styles.hint}>{t('hud.bet.locked')}</Text>
             </View>
           ) : (
             <>
@@ -99,7 +95,7 @@ export default function BetPanel({ activeTeamColor, activeTeamLabel, bet, catego
                   <Pressable
                     key={value}
                     accessibilityRole="button"
-                    accessibilityLabel={`Zet ${value} in`}
+                    accessibilityLabel={t('hud.bet.stakeA11y', { count: value })}
                     accessibilityState={{ selected: sips === value }}
                     onPress={() => setSips(value)}
                     style={[styles.token, sips === value && styles.tokenActive]}
@@ -110,8 +106,8 @@ export default function BetPanel({ activeTeamColor, activeTeamLabel, bet, catego
                 <Beer />
               </View>
               <View style={styles.row}>
-                {choice(false, 'Mislukt', styles.no)}
-                {choice(true, 'Lukt', styles.yes)}
+                {choice(false, failLabel, styles.no)}
+                {choice(true, successLabel, styles.yes)}
               </View>
             </>
           )}
@@ -146,7 +142,6 @@ const styles = StyleSheet.create({
   buttonText: { fontFamily: 'dogicapixelbold', color: '#FFFFFF' },
   hint: { fontFamily: 'dogicapixel', fontSize: 11, lineHeight: 18, color: '#2C3E50' },
   results: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14 },
-  resultLine: { fontFamily: 'dogicapixel', fontSize: 11, lineHeight: 18, color: '#2C3E50', textAlign: 'center' },
   stamp: { paddingVertical: 12, paddingHorizontal: 18, borderWidth: 4, borderRadius: 10, transform: [{ rotate: '-4deg' }] },
   stampYes: { borderColor: '#147A74' },
   stampNo: { borderColor: '#C8243B' },

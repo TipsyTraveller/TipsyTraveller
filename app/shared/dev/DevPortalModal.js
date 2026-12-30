@@ -296,6 +296,12 @@ export default function DevPortalModal({ visible, onClose }) {
     }
   };
 
+  const handleShowPodium = () => {
+    devEventBus.emit('dev:showPodium');
+    showStatus('Local game finished with sample scores.');
+    onClose();
+  };
+
   const handleSkipChallenge = () => {
     devEventBus.emit('dev:skipChallenge');
     showStatus('Skipped challenge!');
@@ -830,6 +836,17 @@ export default function DevPortalModal({ visible, onClose }) {
                   <Text style={styles.actionButtonText}>📏 Launch Size It Up</Text>
                 </TouchableOpacity>
 
+                <Text style={styles.sectionHeading}>Drink Butler</Text>
+                <Text style={styles.sectionDescription}>
+                  Local games: lands the active team on a Drink Butler card. The verdict question follows on its next turn.
+                </Text>
+                <TouchableOpacity
+                  style={[styles.actionButton, styles.accentButton]}
+                  onPress={() => handleTestChallenge(1, 'drinkButler')}
+                >
+                  <Text style={styles.actionButtonText}>🥂 Launch Drink Butler</Text>
+                </TouchableOpacity>
+
                 <Text style={styles.sectionHeading}>Match Your Teammate</Text>
                 <Text style={styles.sectionDescription}>
                   Test the private answer handoff, team guess timer, reveal, points, and drinks.
@@ -906,6 +923,12 @@ export default function DevPortalModal({ visible, onClose }) {
                     onPress={handleRestartBoard}
                   >
                     <Text style={styles.actionButtonText}>🔄 Reset Board State</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.actionButton, styles.primaryButton]}
+                    onPress={handleShowPodium}
+                  >
+                    <Text style={styles.actionButtonText}>🏁 Show Podium</Text>
                   </TouchableOpacity>
                 </View>
               </View>

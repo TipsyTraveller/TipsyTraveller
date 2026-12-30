@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import GiftIcon from '../../shared/christmas/GiftIcon';
 import SnowCap from '../../shared/christmas/SnowCap';
+import { useTranslation } from '../../shared/i18n/useTranslation';
 
 const SUSPENSE_MS = 3200;
 const NATIVE_DRIVER = Platform.OS !== 'web';
@@ -19,6 +20,7 @@ export default function GiftMoment({ canConfirm, gift, names, onDone, showName, 
   const pop = useRef(new Animated.Value(0)).current;
   const [revealed, setRevealed] = useState(false);
   const [rolling, setRolling] = useState(0);
+  const { t, tc } = useTranslation();
 
   useEffect(() => {
     const wiggle = Animated.loop(Animated.sequence([
@@ -58,19 +60,19 @@ export default function GiftMoment({ canConfirm, gift, names, onDone, showName, 
         <Animated.View style={{ transform: [{ rotate }] }}>
           <GiftIcon size={showName ? 80 : 110} />
         </Animated.View>
-        <Text style={styles.eyebrow}>{`PAKJE ${gift.number}`}</Text>
+        <Text style={styles.eyebrow}>{t('hud.gift.eyebrow', { number: gift.number })}</Text>
         {!showName ? (
           <>
-            <Text style={styles.heading}>CADEAUTIJD!</Text>
+            <Text style={styles.heading}>{t('hud.gift.heading')}</Text>
             <Text style={styles.copy}>
               {canConfirm
-                ? 'Kijk naar het grote scherm. Tik hier pas als het pakje open is.'
-                : 'Even niets doen. Kijk naar het grote scherm.'}
+                ? t('hud.gift.watchConfirm')
+                : t('hud.gift.watch')}
             </Text>
           </>
         ) : !revealed ? (
           <>
-            <Text style={styles.heading}>WIE MAG OPENEN?</Text>
+            <Text style={styles.heading}>{t('hud.gift.whoOpens')}</Text>
             <Text style={styles.rolling}>{shownName}</Text>
           </>
         ) : (
@@ -82,12 +84,12 @@ export default function GiftMoment({ canConfirm, gift, names, onDone, showName, 
                 <Text style={styles.teamText}>{teamLabel.toUpperCase()}</Text>
               </View>
             </Animated.View>
-            <Text style={styles.copy}>{`${gift.title}: ${gift.copy.toLowerCase()}. Pak je pakje, maak het open en raad wie het gaf.`}</Text>
+            <Text style={styles.copy}>{t('hud.gift.reveal', { title: tc(gift.title), copy: tc(gift.copy).toLowerCase() })}</Text>
           </>
         )}
         {canConfirm && revealed ? (
           <Pressable accessibilityRole="button" onPress={() => onDone(gift.number)} style={styles.button}>
-            <Text style={styles.buttonText}>UITGEPAKT</Text>
+            <Text style={styles.buttonText}>{t('hud.gift.unwrapped')}</Text>
           </Pressable>
         ) : null}
       </View>

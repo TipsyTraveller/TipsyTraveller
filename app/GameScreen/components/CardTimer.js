@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useTranslation } from '../../shared/i18n/useTranslation';
 
 /**
  * Countdown for timed cards. The start is shared through the room; every screen
@@ -7,6 +8,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
  * `onTimeout` fires once when the time runs out.
  */
 export default function CardTimer({ canStart, large, onStart, onTimeout, seconds, started }) {
+  const { t } = useTranslation();
   const [remaining, setRemaining] = useState(seconds);
   const onTimeoutRef = useRef(onTimeout);
   onTimeoutRef.current = onTimeout;
@@ -29,7 +31,7 @@ export default function CardTimer({ canStart, large, onStart, onTimeout, seconds
     if (canStart) {
       return (
         <Pressable accessibilityRole="button" onPress={onStart} style={[styles.box, styles.start]}>
-          <Text style={styles.startText}>{`▶ START ${seconds} SEC`}</Text>
+          <Text style={styles.startText}>{t('challenge.timer.start', { seconds })}</Text>
         </Pressable>
       );
     }
@@ -44,7 +46,7 @@ export default function CardTimer({ canStart, large, onStart, onTimeout, seconds
   return (
     <View style={[styles.box, large && styles.boxLarge, remaining === 0 && styles.over]}>
       <Text style={[styles.time, large && styles.timeLarge, remaining === 0 && styles.overText]}>
-        {remaining === 0 ? "TIME'S UP!" : `00:${String(remaining).padStart(2, '0')}`}
+        {remaining === 0 ? t('challenge.timer.timesUp') : `00:${String(remaining).padStart(2, '0')}`}
       </Text>
     </View>
   );

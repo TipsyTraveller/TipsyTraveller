@@ -2,12 +2,14 @@ import { Text, View, StyleSheet } from 'react-native'
 
 //COMPONENTS
 import GameSettingButton from './GameSettingButton'
+import { useTranslation } from '../../shared/i18n/useTranslation'
 
 export default function GameSettingOptionContainer ({ GameSettingOption}) {
+    const { t } = useTranslation();
     return (
         <View style={ style.optionContainer }>
             <View style={style.settingTitle}>
-                <Text style={ style.settingTitleTitle}>SELECT { GameSettingOption.setting }</Text>
+                <Text style={ style.settingTitleTitle}>{ t(`createGame.select.${GameSettingOption.setting}`) }</Text>
             </View>
             <View style={style.buttonContainer}>
                 <GameSettingButton

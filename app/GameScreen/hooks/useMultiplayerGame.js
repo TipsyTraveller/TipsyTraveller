@@ -67,11 +67,12 @@ import { incrementTeamCareerCounter, normalizeCareerCounters } from '../careerSt
 import { getProfile, syncCareerStats } from '../../shared/storage/userSettings';
 import { getFreshRouteSnapshotForDuration } from '../services/countryStopsService';
 import { isBetaScenario, getBetaRequiredLanding } from '../betaPlannedContent';
+import { applyButlerVerdict, getButlerPoints, getPendingButlerTask, isButlerRound } from '../drinkButler';
 import { resolveLandingChallenge } from '../landingChallenge';
 import { QUIZ_CHALLENGE_TYPE } from '../constants/quiz';
 import { applyQuizAction } from '../quizRound';
 import { PARTY_ACTIVITY_TYPE } from '../constants/partyActivities';
-import { applyPartyActivityAction, getOrdinaryChristmasPoints, getPendingCharadesIndex, hasPartyActivityLanding } from '../partyActivity';
+import { applyPartyActivityAction, getOrdinaryChristmasPoints, hasFinishAssignment, hasPartyActivityLanding } from '../partyActivity';
 import {
   getBestGeoTeamGuesses,
   getGeoPhotoDeadline,
@@ -80,6 +81,7 @@ import {
 } from '../geoGuessrRound';
 import { getPlannedScenario, isPartyEvent } from '../plannedScenario';
 import { settlePartyBets } from '../party';
+import { getLanguage, t } from '../../shared/i18n/core';
 
 const findLocalPlayer = (teamMembers, deviceID) => {
   if (!deviceID) return { localTeamId: null, localPlayerId: null, isTeamLeader: false };
@@ -107,7 +109,7 @@ const getTeamLeaders = (teamMembers, presence = {}) => (
     return [{
       playerId,
       teamId,
-      name: leader.name || 'Team leader',
+      name: leader.name || t('game.teamLeader'),
       deviceID: leader.deviceID,
       connected: presence?.[leader.deviceID]?.connected === true,
     }];
@@ -122,7 +124,7 @@ const getConnectedPlayers = (teamMembers, presence = {}) => (
         ? [{
             playerId,
             teamId,
-            name: player.name || 'Player',
+            name: player.name || t('game.player'),
             deviceID: player.deviceID,
             isLeader: Boolean(player.isLeader),
           }]
@@ -153,6 +155,9 @@ const stableSerialize = (value) => {
 const isStructurallyEqual = (left, right) => stableSerialize(left) === stableSerialize(right);
 
 export default function useMultiplayerGame({ enabled, gameData, gameID, routeModel, teamMembers }) {
+  // GameScreen re-renders on a language switch, which re-runs this hook. No React hook here:
+  // the Node test harness runs this file with a mocked React.
+  const language = getLanguage();
   const [gameplay, setGameplay] = useState(gameData?.gameplay || null);
   const [liveTeamMembers, setLiveTeamMembers] = useState(teamMembers || {});
   const [deviceID, setDeviceID] = useState(null);
@@ -335,11 +340,11 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
   );
   const leaders = useMemo(
     () => getTeamLeaders(liveTeamMembers, presence),
-    [liveTeamMembers, presence]
+    [language, liveTeamMembers, presence]
   );
   const connectedPlayers = useMemo(
     () => getConnectedPlayers(liveTeamMembers, presence),
-    [liveTeamMembers, presence]
+    [language, liveTeamMembers, presence]
   );
   const isHost = Boolean(deviceID && roomMeta.hostDeviceID === deviceID);
   const isRoomExpired = Boolean(
@@ -596,6 +601,8 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
         || current.phase !== 'waiting'
         || current.activeTeamId !== actingTeamId
         || current.teamProgress?.[current.activeTeamId]?.isDone
+        // The butler gives the verdict on the open task before this team rolls again.
+        || current.butlerTasks?.[current.activeTeamId]
       ) {
         return undefined;
       }
@@ -936,8 +943,10 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
           )
         : current.careerCounters;
 
-      if (action.roadblockChoice && !hasPartyActivityLanding(
-        betaScenario, routeModel.countryStops, targetLeg, action.teamId, previousProgress
+      const finishAssignment = hasFinishedRoute
+        && hasFinishAssignment(betaScenario, routeModel.countryStops[routeModel.finalStopIndex], action.teamId);
+      if (action.roadblockChoice && !finishAssignment && !hasPartyActivityLanding(
+        betaScenario, routeModel.countryStops, targetLeg, action.teamId
       )) {
         const nextTeamId = getNextActiveTeamId(teamIds, teamProgress, action.teamId);
         return {
@@ -958,11 +967,7 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
         };
       }
 
-      const pendingCharadesIndex = hasFinishedRoute
-        ? getPendingCharadesIndex(betaScenario, routeModel.countryStops, action.teamId, previousProgress)
-        : -1;
-      const challengeStop = pendingCharadesIndex >= 0 ? pendingCharadesIndex : targetLeg;
-      if (!hasFinishedRoute || pendingCharadesIndex >= 0 || getBetaRequiredLanding(betaScenario, routeModel.countryStops, targetLeg, current.playedBetaStopIdsByTeam?.[action.teamId])) {
+      if (!hasFinishedRoute || finishAssignment || getBetaRequiredLanding(betaScenario, routeModel.countryStops, targetLeg, current.playedBetaStopIdsByTeam?.[action.teamId])) {
         const landing = resolveLandingChallenge({
           betaScenario,
           actionId: action.id,
@@ -975,7 +980,7 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
           requiredTeamIds: teamIds,
           routeStops: routeModel.countryStops,
           startedAt: completedAt,
-          stopIndex: challengeStop,
+          stopIndex: targetLeg,
           teamId: action.teamId,
           timerPace: getRoomRules(gameDataRef.current).challengeTimerPace,
         });
@@ -999,7 +1004,7 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
           revision: (current.revision || 0) + 1,
           teamProgress,
           careerCounters,
-          challengeStop,
+          challengeStop: targetLeg,
           challengeStopData: landing.challengeStopData,
           challengeId: landing.challengeId,
           challengeRound: geoRound || challengeRound,
@@ -1378,8 +1383,8 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
         const challengePoints = (Number(activeProgress.challengePoints) || 0) + pointsAwarded;
         const resultActionId = `${current.sessionId}:${current.turnNumber}:personal-match`;
         const drinkRule = evaluation.matched
-          ? (challenge.drinkRules?.success || 'target')
-          : (challenge.drinkRules?.failure || 'teamExceptTarget');
+          ? (round.drinkRules?.success || challenge.drinkRules?.success || 'target')
+          : (round.drinkRules?.failure || challenge.drinkRules?.failure || 'teamExceptTarget');
         const nextTeamProgress = addDrinksByRule({
           amount: getResolvedPenaltySips(
             round.resolvedPenaltySips === undefined ? challenge : round,
@@ -1598,7 +1603,8 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
         || (current.challengeStopData?.betaSourceStopId !== gameplay?.challengeStopData?.betaSourceStopId)
         || (devTurn && !matchesDevTurn(current, devTurn))
         || (!devTurn && !force && current.activeTeamId !== identity.localTeamId)
-        || (!devTurn && !force && current.challengeRound && current.challengeRound.stage !== 'result')
+        || (!devTurn && !force && current.challengeRound && current.challengeRound.stage !== 'result'
+          && !isButlerRound(current.challengeRound))
       ) {
         return undefined;
       }
@@ -1705,6 +1711,26 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
 
     return result.committed;
   }, [canActForDevTurn, canControlTurn, enabled, gameID, gameplay?.challengeStopData?.betaSourceStopId, identity.localTeamId, now, routeModel]);
+
+  // Only the butler decides; the host can step in when the butler is gone.
+  const resolveButler = useCallback(async (succeeded) => {
+    if (!enabled || !gameID || !isConnected || isRoomExpired) return false;
+    const result = await runTransaction(ref(db, `games/${gameID}/gameplay`), (current) => {
+      const task = getPendingButlerTask(current || {});
+      if (!task || (task.butlerPlayerId !== identity.localPlayerId && !isHost)) return undefined;
+      const verdict = applyButlerVerdict({
+        butlerTasks: current.butlerTasks,
+        points: getButlerPoints(betaScenarioRef.current),
+        resolvedAt: now(),
+        succeeded,
+        teamId: current.activeTeamId,
+        teamMembers: teamMembersRef.current,
+        teamProgress: current.teamProgress,
+      });
+      return { ...current, ...verdict, revision: (current.revision || 0) + 1, updatedAt: now() };
+    });
+    return result.committed;
+  }, [enabled, gameID, identity.localPlayerId, isConnected, isHost, isRoomExpired, now]);
 
   const runDevTurnAction = useCallback(async (turn, action) => {
     if (!canActForDevTurn(turn)) return false;
@@ -1862,6 +1888,7 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
     presence,
     presenceLoaded,
     replaceTeamLeader,
+    resolveButler,
     resolveRoadblock,
     roomMeta,
     runDevTurnAction,

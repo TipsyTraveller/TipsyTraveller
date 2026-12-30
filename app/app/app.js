@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { NavigationContainer, NavigationIndependentTree } from '@react-navigation/native';
 import { createStackNavigator } from '@react-navigation/stack';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -22,6 +22,7 @@ import TestRoom, { TEST_ROOM } from '../shared/dev/TestRoom';
 import { navigationRef } from '../shared/dev/devNavigation';
 import TvScreen from '../Tv/TvScreen';
 import '../shared/webAlert';
+import { initLanguage } from '../shared/i18n/languageStorage';
 
 const Stack = createStackNavigator();
 
@@ -30,7 +31,12 @@ export default function App() {
     "dogicapixelbold": require("../../assets/fonts/dogicapixelbold.otf"),
     "dogicapixel": require("../../assets/fonts/dogicapixel.otf"),
   });
-  if (!fontsLoaded && !fontError) return null;
+  // Screens wait for the saved language so they never flash in the wrong one.
+  const [languageReady, setLanguageReady] = useState(false);
+  useEffect(() => {
+    initLanguage().finally(() => setLanguageReady(true));
+  }, []);
+  if ((!fontsLoaded && !fontError) || !languageReady) return null;
 
   return (
     <GestureHandlerRootView style={{ flex: 1, height: '100%' }}>

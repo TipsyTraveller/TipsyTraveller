@@ -19,8 +19,11 @@ export function Lamp({ startsOff = false, style }) {
   return <View style={[styles.lamp, !on && styles.lampOff, style]} />;
 }
 
-/** Host screen backdrop: the dimmed board with a road, the team's car on it and road signs (children) behind it. */
-export default function RoadScene({ children, vehicleImage, vehicleStyle }) {
+/**
+ * Backdrop of the road signs: the dimmed board with a road, the team's car on it and road signs (children) behind it.
+ * `front` is drawn on the road, for a scene with cars of its own.
+ */
+export default function RoadScene({ children, front, vehicleImage, vehicleStyle }) {
   const { width, height } = useWindowDimensions();
   const engine = useRef(new Animated.Value(0)).current;
 
@@ -65,6 +68,7 @@ export default function RoadScene({ children, vehicleImage, vehicleStyle }) {
             />
           </Animated.View>
         ) : null}
+        {front}
       </View>
     </View>
   );

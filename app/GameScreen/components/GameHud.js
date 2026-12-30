@@ -16,6 +16,7 @@ import { compareTeamStandings } from '../gameplayState';
 import { BADGE_OPTIONS } from '../../shared/storage/userSettings';
 import SantaHat from '../../shared/christmas/SantaHat';
 import SnowCap from '../../shared/christmas/SnowCap';
+import { useTranslation } from '../../shared/i18n/useTranslation';
 
 const getBadgeEmoji = (badgeId) => (
   BADGE_OPTIONS.find((badge) => badge.id === badgeId)?.emoji || '🙂'
@@ -31,6 +32,7 @@ const CELEBRATION_COLORS = ['#E8412F', '#FFD700', '#1BA39C', '#FFFFFF', '#6C5CE7
 
 const WinnerCelebration = ({ onSkip, winnerLabel }) => {
   const { height } = useWindowDimensions();
+  const { t } = useTranslation();
   const progress = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -68,10 +70,10 @@ const WinnerCelebration = ({ onSkip, winnerLabel }) => {
         />
       ))}
       <Text style={styles.trophy}>🏆</Text>
-      <Text style={styles.celebrationTitle}>{`${winnerLabel || 'A TEAM'} WINS!`}</Text>
-      <Text style={styles.celebrationSubtitle}>TOUR COMPLETE</Text>
-      <Pressable accessibilityLabel="Skip winner celebration" onPress={onSkip} style={styles.skipCelebrationButton}>
-        <Text style={styles.skipCelebrationText}>VIEW RESULTS</Text>
+      <Text style={styles.celebrationTitle}>{t('hud.winner.title', { team: winnerLabel || t('hud.winner.fallbackTeam') })}</Text>
+      <Text style={styles.celebrationSubtitle}>{t('hud.winner.subtitle')}</Text>
+      <Pressable accessibilityLabel={t('hud.winner.skipA11y')} onPress={onSkip} style={styles.skipCelebrationButton}>
+        <Text style={styles.skipCelebrationText}>{t('hud.winner.viewResults')}</Text>
       </Pressable>
     </View>
   );
@@ -89,6 +91,7 @@ const GameHud = ({
   onAdjustDrinks,
   onLeaveGame,
   onRematch,
+  podium = false,
   progress = '1 / 1',
   rankByPoints = false,
   remainingMoves = 0,
@@ -102,6 +105,7 @@ const GameHud = ({
 }) => {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
+  const { t, tc, language } = useTranslation();
   const [isExpanded, setIsExpanded] = useState(false);
   const [showCelebration, setShowCelebration] = useState(false);
   const dismissCelebration = useCallback(() => setShowCelebration(false), []);
@@ -123,18 +127,18 @@ const GameHud = ({
   ), [gamePieces, rankByPoints, teamProgress]);
 
   const statusLine = useMemo(() => {
+    const from = tc(fromName);
     if (state === 'moving') {
-      const stopsWord = remainingMoves === 1 ? 'stop' : 'stops';
-      return `ROLL ${lastRoll ?? '?'} · ${fromName} → ${toName} (${remainingMoves} ${stopsWord})`;
+      return t('hud.status.moving', { roll: lastRoll ?? '?', from, to: tc(toName), count: remainingMoves });
     }
     if (state === 'challenge') {
-      return `CHALLENGE · ${fromName}`;
+      return t('hud.status.challenge', { from });
     }
     if (isDetour) {
-      return `DETOUR · ${fromName} · Stop ${progress}`;
+      return t('hud.status.detour', { from, progress });
     }
-    return `📍 ${fromName} · Stop ${progress}`;
-  }, [fromName, isDetour, lastRoll, progress, remainingMoves, state, toName]);
+    return t('hud.status.stop', { from, progress });
+  }, [fromName, isDetour, language, lastRoll, progress, remainingMoves, state, toName]);
 
   const maxExpandedHeight = Math.max(210, height - insets.top - insets.bottom - 16);
   const expandedWidth = Math.min(390, Math.max(276, width - insets.left - insets.right - 76));
@@ -145,7 +149,7 @@ const GameHud = ({
         <>
           {isExpanded && (
             <Pressable
-              accessibilityLabel="Close scoreboard"
+              accessibilityLabel={t('hud.scoreboard.closeA11y')}
               onPress={() => setIsExpanded(false)}
               style={styles.backdrop}
             />
@@ -163,8 +167,8 @@ const GameHud = ({
           >
             {!isExpanded ? (
               <Pressable
-                accessibilityHint="Expands the team scoreboard and drink tracker"
-                accessibilityLabel={`${activeTeamLabel} turn, ${statusLine}. Tap to open scoreboard and drink tracker`}
+                accessibilityHint={t('hud.scoreboard.expandHint')}
+                accessibilityLabel={t('hud.scoreboard.openA11y', { team: activeTeamLabel, status: statusLine })}
                 accessibilityRole="button"
                 onPress={() => setIsExpanded(true)}
                 style={({ pressed }) => [
@@ -185,15 +189,15 @@ const GameHud = ({
                     </Text>
                     {isDetour && (
                       <View style={styles.detourMiniBadge}>
-                        <Text style={styles.detourMiniBadgeText}>DETOUR</Text>
+                        <Text style={styles.detourMiniBadgeText}>{t('hud.detour')}</Text>
                       </View>
                     )}
                   </View>
 
-                  <Text style={styles.expandLabel}>SCORES  ›</Text>
+                  <Text style={styles.expandLabel}>{t('hud.scoreboard.scores')}</Text>
                 </View>
 
-                <Text numberOfLines={1} style={styles.statusText}>
+                <Text numberOfLines={2} style={styles.statusText}>
                   {statusLine}
                 </Text>
 
@@ -249,13 +253,13 @@ const GameHud = ({
               >
                 <View style={styles.expandedHeader}>
                   <View style={styles.expandedTitleWrap}>
-                    <Text style={styles.expandedTitle}>GAME STATUS</Text>
+                    <Text style={styles.expandedTitle}>{t('hud.scoreboard.title')}</Text>
                     <Text style={styles.expandedSubtitle}>
-                      {`TURN ${turnNumber} · ${activeTeamLabel.toUpperCase()}`}
+                      {t('hud.scoreboard.turnLine', { turn: turnNumber, team: activeTeamLabel.toUpperCase() })}
                     </Text>
                   </View>
                   <Pressable
-                    accessibilityLabel="Collapse scoreboard"
+                    accessibilityLabel={t('hud.scoreboard.collapseA11y')}
                     accessibilityRole="button"
                     onPress={() => setIsExpanded(false)}
                     style={({ pressed }) => [
@@ -263,7 +267,7 @@ const GameHud = ({
                       pressed && styles.controlButtonPressed,
                     ]}
                   >
-                    <Text style={styles.collapseButtonText}>CLOSE</Text>
+                    <Text style={styles.collapseButtonText}>{t('hud.scoreboard.close')}</Text>
                   </Pressable>
                 </View>
 
@@ -289,7 +293,7 @@ const GameHud = ({
                     const pieceProgress = teamProgress[piece.id] || {};
                     const isActive = piece.id === activeTeamId;
                     const legIndex = Number(pieceProgress.currentLeg) || 0;
-                    const stopName = routeStopNames[legIndex] || fromName || 'Start';
+                    const stopName = tc(routeStopNames[legIndex] || fromName || 'Start');
                     const stopNumber = Math.min(legIndex + 1, Math.max(1, totalStops));
                     const score = Number(pieceProgress.score) || 0;
                     const drinks = getTeamDrinkTotal(pieceProgress.playerDrinks);
@@ -319,29 +323,29 @@ const GameHud = ({
                               </Text>
                               {isActive && (
                                 <View style={styles.turnTag}>
-                                  <Text style={styles.turnTagText}>TURN</Text>
+                                  <Text style={styles.turnTagText}>{t('hud.scoreboard.turnTag')}</Text>
                                 </View>
                               )}
                               {pieceProgress.detour && (
                                 <View style={styles.detourTag}>
-                                  <Text style={styles.detourTagText}>DETOUR</Text>
+                                  <Text style={styles.detourTagText}>{t('hud.detour')}</Text>
                                 </View>
                               )}
                               {pieceProgress.isDone && (
                                 <View style={styles.doneTag}>
-                                  <Text style={styles.doneTagText}>FINISH</Text>
+                                  <Text style={styles.doneTagText}>{t('hud.scoreboard.finishTag')}</Text>
                                 </View>
                               )}
                             </View>
 
                             <Text numberOfLines={1} style={styles.teamMetaText}>
-                              {`📍 ${stopName} (${stopNumber}/${Math.max(1, totalStops)}) · ${score} PTS`}
+                              {t('hud.scoreboard.teamMeta', { stop: stopName, number: stopNumber, total: Math.max(1, totalStops), score })}
                             </Text>
                           </View>
 
                           <View style={styles.drinkControlsWrap}>
                             <Pressable
-                              accessibilityLabel={`Remove one drink from every player on ${piece.label}`}
+                              accessibilityLabel={t('hud.scoreboard.removeTeamDrinkA11y', { team: piece.label })}
                               accessibilityRole="button"
                               disabled={drinks <= 0}
                               onPress={() => onAdjustDrinks?.({ teamId: piece.id, delta: -1 })}
@@ -351,18 +355,18 @@ const GameHud = ({
                                 pressed && drinks > 0 && styles.controlButtonPressed,
                               ]}
                             >
-                              <Text style={styles.teamDrinkAdjustBtnText}>−1 EACH</Text>
+                              <Text style={styles.teamDrinkAdjustBtnText}>{t('hud.scoreboard.minusEach')}</Text>
                             </Pressable>
 
                             <View style={styles.drinkCountBox}>
                               <Text style={styles.drinkCountValue}>{`🍺 ${drinks}`}</Text>
                               <Text style={styles.drinkCountLabel}>
-                                {drinks === 1 ? 'SIP' : 'SIPS'}
+                                {t('hud.sipsLabel', { count: drinks })}
                               </Text>
                             </View>
 
                             <Pressable
-                              accessibilityLabel={`Add one drink to every player on ${piece.label}`}
+                              accessibilityLabel={t('hud.scoreboard.addTeamDrinkA11y', { team: piece.label })}
                               accessibilityRole="button"
                               onPress={() => onAdjustDrinks?.({ teamId: piece.id, delta: 1 })}
                               style={({ pressed }) => [
@@ -371,7 +375,7 @@ const GameHud = ({
                                 pressed && styles.controlButtonPressed,
                               ]}
                             >
-                              <Text style={[styles.teamDrinkAdjustBtnText, styles.drinkAddBtnText]}>+1 EACH</Text>
+                              <Text style={[styles.teamDrinkAdjustBtnText, styles.drinkAddBtnText]}>{t('hud.scoreboard.plusEach')}</Text>
                             </Pressable>
                           </View>
                         </View>
@@ -379,7 +383,7 @@ const GameHud = ({
                         {players.length > 0 && (
                           <View style={styles.playersSection}>
                             {players.map((player, playerIndex) => {
-                              const playerName = player.name || `Player ${playerIndex + 1}`;
+                              const playerName = player.name || t('hud.scoreboard.playerFallback', { number: playerIndex + 1 });
                               const playerId = player.playerId;
                               const pDrinks = Math.max(0, Number(playerDrinksMap[playerId]?.drinks) || 0);
 
@@ -393,7 +397,7 @@ const GameHud = ({
                                   </Text>
                                   {pDrinks > 0 && (
                                     <Pressable
-                                      accessibilityLabel={`Remove drink from ${playerName}`}
+                                      accessibilityLabel={t('hud.scoreboard.removePlayerDrinkA11y', { name: playerName })}
                                       accessibilityRole="button"
                                       onPress={() => onAdjustDrinks?.({
                                         teamId: piece.id,
@@ -410,7 +414,7 @@ const GameHud = ({
                                   )}
                                   <Text style={styles.playerChipDrinks}>{`🍺${pDrinks}`}</Text>
                                   <Pressable
-                                    accessibilityLabel={`Add drink to ${playerName}`}
+                                    accessibilityLabel={t('hud.scoreboard.addPlayerDrinkA11y', { name: playerName })}
                                     accessibilityRole="button"
                                     onPress={() => onAdjustDrinks?.({
                                       teamId: piece.id,
@@ -435,19 +439,20 @@ const GameHud = ({
                   })}
                 </ScrollView>
 
-                <Text style={styles.footerHintText}>Challenge penalties update automatically</Text>
+                <Text style={styles.footerHintText}>{t('hud.scoreboard.footerHint')}</Text>
               </View>
             )}
           </View>
         </>
       )}
 
-      {state === 'done' && (
+      {/* With a podium on screen, the standings are on its road signs. */}
+      {state === 'done' && !podium && (
         <View
           pointerEvents="auto"
           style={[styles.doneOverlay, { top: insets.top + 8 }]}
         >
-          <Text style={styles.doneText}>{standings[0]?.label} wins!</Text>
+          <Text style={styles.doneText}>{t('hud.done.wins', { team: standings[0]?.label ?? '' })}</Text>
           <ScrollView
             bounces={false}
             contentContainerStyle={styles.standingsContent}
@@ -465,9 +470,9 @@ const GameHud = ({
                     <Text style={styles.standingPlace}>{`#${index + 1}`}</Text>
                     <View style={[styles.teamDot, { backgroundColor: piece.color }]} />
                     <Text style={styles.standingTeam}>{piece.label}</Text>
-                    <Text style={styles.standingFinish}>{`FINISH ${finishPosition}`}</Text>
+                    <Text style={styles.standingFinish}>{t('hud.done.finish', { position: finishPosition })}</Text>
                     <Text style={styles.standingDrinks}>{`🍺 ${drinks}`}</Text>
-                    <Text style={styles.standingScore}>{`${pieceProgress.score || 0} PTS`}</Text>
+                    <Text style={styles.standingScore}>{t('hud.points', { score: pieceProgress.score || 0 })}</Text>
                   </View>
                   {players.map((player) => (
                     <Text key={player.playerId} style={styles.standingPlayer}>
@@ -479,11 +484,11 @@ const GameHud = ({
             })}
           </ScrollView>
           {!canRematch && (
-            <Text style={styles.hostRestartText}>Waiting for the host to start a rematch</Text>
+            <Text style={styles.hostRestartText}>{t('hud.done.waitingRematch')}</Text>
           )}
           <View style={styles.doneActions}>
             <Pressable
-              accessibilityLabel="Leave game"
+              accessibilityLabel={t('hud.done.leave')}
               accessibilityRole="button"
               onPress={onLeaveGame}
               style={({ pressed }) => [
@@ -491,11 +496,11 @@ const GameHud = ({
                 pressed && styles.controlButtonPressed,
               ]}
             >
-              <Text style={styles.leaveText}>Leave game</Text>
+              <Text style={styles.leaveText}>{t('hud.done.leave')}</Text>
             </Pressable>
             {canRematch && (
               <Pressable
-                accessibilityLabel="Start rematch"
+                accessibilityLabel={t('hud.done.rematchA11y')}
                 accessibilityRole="button"
                 onPress={onRematch}
                 style={({ pressed }) => [
@@ -503,13 +508,13 @@ const GameHud = ({
                   pressed && styles.controlButtonPressed,
                 ]}
               >
-                <Text style={styles.restartText}>Rematch</Text>
+                <Text style={styles.restartText}>{t('hud.done.rematch')}</Text>
               </Pressable>
             )}
           </View>
         </View>
       )}
-      {state === 'done' && showCelebration && (
+      {state === 'done' && !podium && showCelebration && (
         <WinnerCelebration
           onSkip={dismissCelebration}
           winnerLabel={standings[0]?.label}
@@ -610,6 +615,7 @@ const styles = StyleSheet.create({
   statusText: {
     color: '#2C3E50',
     fontSize: 8,
+    lineHeight: 12,
     fontFamily: 'dogicapixel',
     marginTop: 5,
   },

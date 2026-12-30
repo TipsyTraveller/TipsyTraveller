@@ -7,6 +7,7 @@ import { setRoadWindow, TouringRoadMesh, useTouringRoad } from './TouringRoad';
 import { ROUTE_FLIGHT_SECONDS } from '../constants/camera';
 import { MAP_RELIEF_DEPTH, MAP_Z } from '../constants/mapCoordinates';
 import { TOURING_GOLD } from '../constants/touringPalette';
+import { useTranslation } from '../../shared/i18n/useTranslation';
 
 const FADE_SECONDS = 0.25;
 const ROAD_START = 0.25;
@@ -37,7 +38,8 @@ const pop = (value) => {
 const RouteSign = ({ finish = false, flightTimeRef, left = false, number, position, startsAt, stop }) => {
   const sign = useRef(null);
   const board = useRef(null);
-  const label = `${number} ${stop.name.toUpperCase()}`;
+  const { tc } = useTranslation();
+  const label = `${number} ${tc(stop.name).toUpperCase()}`;
   const width = label.length * 0.1 + 0.16;
 
   useFrame(({ camera }) => {
