@@ -4,17 +4,31 @@ import {
 } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { castRoomToTv, setRoomTv, watchTvs } from './tvCast';
+import useChromecast from './useChromecast';
+
+const START_TIMEOUT_MS = 45000;
 
 const CAST_PATH = 'M1 18v3h3c0-1.66-1.34-3-3-3zm0-4v2c2.76 0 5 2.24 5 5h2c0-3.87-3.13-7-7-7zm0-4v2'
   + 'c4.97 0 9 4.03 9 9h2c0-6.08-4.93-11-11-11zM21 3H3c-1.1 0-2 .9-2 2v3h2V5h18v14h-7v2h7'
   + 'c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2z';
 
-/** Cast icon for the host phone: sends the room to a TV that runs the app. */
-export default function CastButton({ connected, gameID, size = 24 }) {
+/** Cast icon for the host phone: opens the room on a Chromecast, or on a TV that already runs the app. */
+export default function CastButton({ connected, gameID, size = 24, style }) {
   const [open, setOpen] = useState(false);
   const [tvs, setTvs] = useState([]);
   const [sentTo, setSentTo] = useState(null);
   const [failed, setFailed] = useState(false);
+  const chromecast = useChromecast({
+    connected,
+    gameID,
+    onEnded: () => { setRoomTv(gameID, false).catch(() => {}); },
+    onFailed: () => {
+      setFailed(true);
+      if (!connected) chromecast.stop().catch(() => {});
+    },
+  });
+  const { ChooserAnchor, isStarting, stop } = chromecast;
+  const isWaiting = isStarting && !connected && !failed;
 
   useEffect(() => {
     if (!open) return undefined;
@@ -25,8 +39,23 @@ export default function CastButton({ connected, gameID, size = 24 }) {
 
   // The TV itself reports that it shows the room.
   useEffect(() => {
-    if (connected && sentTo) setOpen(false);
-  }, [connected, sentTo]);
+    if (connected && (sentTo || isStarting)) setOpen(false);
+  }, [connected, isStarting, sentTo]);
+
+  // A Chromecast that opens the page but never shows the room may not block another try.
+  useEffect(() => {
+    if (!isWaiting) return undefined;
+    const timeout = setTimeout(() => {
+      setFailed(true);
+      stop().catch(() => {});
+    }, START_TIMEOUT_MS);
+    return () => clearTimeout(timeout);
+  }, [isWaiting, stop]);
+
+  const chooseChromecast = () => {
+    setFailed(false);
+    chromecast.choose().then((shown) => { if (!shown) setFailed(true); }, () => setFailed(true));
+  };
 
   const cast = (code) => {
     setSentTo(code);
@@ -38,6 +67,7 @@ export default function CastButton({ connected, gameID, size = 24 }) {
   };
 
   const disconnect = () => {
+    stop().catch(() => {});
     setRoomTv(gameID, false).then(() => setOpen(false), () => setFailed(true));
   };
 
@@ -48,12 +78,13 @@ export default function CastButton({ connected, gameID, size = 24 }) {
         accessibilityRole="button"
         hitSlop={8}
         onPress={() => setOpen(true)}
-        style={({ pressed }) => [styles.icon, connected && styles.iconConnected, pressed && styles.pressed]}
+        style={({ pressed }) => [styles.icon, style, connected && styles.iconConnected, pressed && styles.pressed]}
       >
         <Svg width={size} height={size} viewBox="0 0 24 24">
           <Path d={CAST_PATH} fill={connected ? '#FFFFFF' : '#2C3E50'} />
         </Svg>
       </Pressable>
+      {ChooserAnchor ? <ChooserAnchor pointerEvents="none" style={styles.anchor} /> : null}
       <Modal
         animationType="fade"
         onRequestClose={() => setOpen(false)}
@@ -65,6 +96,22 @@ export default function CastButton({ connected, gameID, size = 24 }) {
           <View accessibilityViewIsModal style={styles.card}>
             <Text style={styles.title}>CASTEN NAAR TV</Text>
             {connected ? <Text style={styles.copy}>De tv toont deze kamer.</Text> : null}
+            {chromecast.isAvailable && !connected ? (
+              <>
+                <Text style={styles.copy}>
+                  {isWaiting ? 'Het spel start op de tv. Dat kan even duren.' : 'Gsm en Chromecast op dezelfde wifi.'}
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={isWaiting}
+                  onPress={chooseChromecast}
+                  style={({ pressed }) => [styles.button, styles.tv, pressed && styles.pressed]}
+                >
+                  {isWaiting ? <ActivityIndicator color="#FFFFFF" size="small" /> : null}
+                  <Text style={styles.tvText}>{isWaiting ? 'VERBINDEN' : 'KIES CHROMECAST'}</Text>
+                </Pressable>
+              </>
+            ) : null}
             {tvs.length ? (
               <>
                 <Text style={styles.copy}>Kies het nummer dat op de tv staat.</Text>
@@ -81,10 +128,10 @@ export default function CastButton({ connected, gameID, size = 24 }) {
                   </Pressable>
                 ))}
               </>
-            ) : !connected ? (
+            ) : !connected && !chromecast.isAvailable ? (
               <Text style={styles.copy}>Open TipsyTraveller op de Chromecast. De tv verschijnt hier vanzelf.</Text>
             ) : null}
-            {failed ? <Text style={styles.error}>Dat lukte niet. Controleer het internet en probeer opnieuw.</Text> : null}
+            {failed ? <Text style={styles.error}>Dat lukte niet. Controleer de wifi en probeer opnieuw.</Text> : null}
             {connected ? (
               <Pressable accessibilityRole="button" onPress={disconnect} style={({ pressed }) => [styles.button, pressed && styles.pressed]}>
                 <Text style={styles.buttonText}>ZONDER TV VERDER</Text>
@@ -105,6 +152,7 @@ const styles = StyleSheet.create({
     minWidth: 40, minHeight: 32, alignSelf: 'center', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8,
     borderWidth: 1, borderColor: '#2C3E50', borderRadius: 8, backgroundColor: '#FFF1CD',
   },
+  anchor: { position: 'absolute', width: 1, height: 1, opacity: 0 },
   iconConnected: { backgroundColor: '#1BA39C' },
   pressed: { opacity: 0.8 },
   backdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 20, backgroundColor: 'rgba(20, 38, 56, 0.85)' },

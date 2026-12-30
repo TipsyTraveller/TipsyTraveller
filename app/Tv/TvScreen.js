@@ -16,6 +16,9 @@ import { restoreHostConnection } from '../Lobby/lobbyService';
 import Snowfall from '../shared/christmas/Snowfall';
 import { ALL_TEAM_KEYS, getRequiredTeamKeys, getTeamEntries } from '../Lobby/lobbyState';
 
+// A Chromecast shows this screen inside public/cast.html, where nobody can press a button.
+const HAS_CONTROLS = !Platform.isTV && !(Platform.OS === 'web' && window.self !== window.top);
+
 /** Big screen on the Chromecast or a laptop: waits for a cast, shows the room code, then the board. */
 export default function TvScreen({ navigation, route }) {
   const [gamePin, setGamePin] = useState('');
@@ -78,7 +81,7 @@ export default function TvScreen({ navigation, route }) {
   return (
     <SafeAreaView style={styles.screen}>
       <Snowfall color="#A9C3D6" />
-      {Platform.isTV ? null : <Header showBackButton navigation={navigation} />}
+      {HAS_CONTROLS ? <Header showBackButton navigation={navigation} /> : null}
       <ScrollView contentContainerStyle={styles.content}>
         {!gameID ? (
           <View style={styles.entry}>

@@ -30,6 +30,11 @@ Development may start on `GameScreen` when `START_ON_DEV_GAME_SCREEN` in
   Shows the room code, a QR code (`/?pin=PIN`, not on localhost) and the roster, then opens the board
   as a non-player with room code. Portrait browsers are asked to
   rotate on the board.
+- Google Cast: on Android `CastButton` also starts a cast session (`useChromecast.android.js`,
+  `react-native-google-cast`). The Chromecast then opens `public/cast.html`, the page registered as
+  custom receiver, and the phone sends it `{ gameID }` on `CAST_NAMESPACE`. That page shows
+  `/?tv=PIN` in a frame. The receiver app ID is in `AndroidManifest.xml`; the library's Expo plugin
+  is not in `app.json`, and iOS is excluded in `react-native.config.js`.
 - Party rooms: waiting team leaders see a betting panel instead of the challenge
   card (except Place Duel), and each completed round opens a gift overlay for one
   player. With a TV (`tvHost`), phones skip the tutorial and route overview; the
@@ -49,7 +54,8 @@ Development may start on `GameScreen` when `START_ON_DEV_GAME_SCREEN` in
 - `JoinGameScreen`: validates room/name/expiry, restores same-device host identity,
   avoids duplicate insertion, assigns the least populated valid team, and joins.
 - `LobbyScreen`: listens to room and roster, supports host removal and local players,
-  starts character selection, and opens `RulesScreen`.
+  starts character selection, and opens `RulesScreen`. START stays active for the host;
+  a missing player or leader is only reported after a tap on it.
   Beta lobbies reserve two guest places and one leader phone per team, require
   exactly nine players to start, and return Home instead of opening ordinary room
   settings. The Beta Test portal supplies the host and six guest names at creation.

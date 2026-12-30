@@ -7,6 +7,9 @@
  */
 
 export const isDevPortalEnabled = () => {
+  // Set by `npm run start:cast`. A separate name, because .env.local wins from the command line in development.
+  if (process.env.EXPO_PUBLIC_HIDE_DEV_PORTAL === 'true') return false;
+
   try {
     const envVal =
       typeof process !== 'undefined' && process?.env
