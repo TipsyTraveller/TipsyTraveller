@@ -2274,7 +2274,7 @@ const GameScreen = ({ navigation, route }) => {
         teamLabel={activePiece?.label}
         visible={state === 'challenge' && !showBetPanel && !showResultSign}
         party={isPartyRoom ? {
-          hasBetResults: Boolean(betResult?.length),
+          betResultLines: betLines,
           large: Boolean(route?.params?.tv),
           onStartTimer: partyActions.startTimer,
           timerStarted: multiplayer.gameplay?.cardTimer === turnNumber,
@@ -2336,8 +2336,8 @@ const GameScreen = ({ navigation, route }) => {
           vehicleImage={activePiece?.model.image}
         />
       ) : null}
-      {betLines?.length && !showBetPanel && !showResultSign ? (
-        <BetResults large={Boolean(route?.params?.tv)} lines={betLines} />
+      {isPartyTv && betLines?.length && !showResultSign ? (
+        <BetResults large lines={betLines} />
       ) : null}
       {showBetPanel ? (
         <BetPanel

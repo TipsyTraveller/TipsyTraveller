@@ -12,6 +12,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as THREE from 'three';
+import BetResults from './BetResults';
 import CityLandmark from './CityLandmark';
 import GeoGuessrDuelView from './GeoGuessrDuelView';
 import SizeItUpView from './SizeItUpView';
@@ -599,6 +600,7 @@ const ChallengePopup = ({
     timer = 'REVEALED';
   }
   const partySeconds = party ? parseInt(timer, 10) || 0 : 0;
+  const hasBetResults = Boolean(party?.betResultLines?.length);
   // A timed party card gets its verdict buttons once the team has started the clock.
   const waitsForStart = partySeconds > 0 && !party.timerStarted;
   const resolvedPenaltySips = getResolvedPenaltySips(challenge, difficulty);
@@ -777,33 +779,36 @@ const ChallengePopup = ({
               <FlagStrip country={challenge.country} />
               <Perforation />
               <SnowCap />
-              <Text numberOfLines={1} style={styles.stubLabel}>
-                {isGeoGuessrChallenge && challenge.roadsideDuel
-                  ? 'Roadside Duel'
-                  : isGeoGuessrChallenge
-                    ? 'Place Duel'
-                    : isSizeItUpChallenge
-                      ? 'Size Challenge'
-                      : isPersonalMatchChallenge
-                        ? 'Team Match'
-                    : 'Country Challenge'}
-              </Text>
-              {challenge.landmark ? (
-                <View style={styles.landmark}>
-                  <CityLandmark name={challenge.landmark} width={landmarkWidth} />
+              <ScrollView style={styles.stubScroll} contentContainerStyle={styles.stubContent}>
+                <Text numberOfLines={1} style={styles.stubLabel}>
+                  {isGeoGuessrChallenge && challenge.roadsideDuel
+                    ? 'Roadside Duel'
+                    : isGeoGuessrChallenge
+                      ? 'Place Duel'
+                      : isSizeItUpChallenge
+                        ? 'Size Challenge'
+                        : isPersonalMatchChallenge
+                          ? 'Team Match'
+                          : 'Country Challenge'}
+                </Text>
+                {challenge.landmark ? (
+                  <View style={styles.landmark}>
+                    <CityLandmark name={challenge.landmark} width={landmarkWidth} />
+                  </View>
+                ) : null}
+                <Text
+                  numberOfLines={1}
+                  style={[styles.country, compact && styles.countryCompact]}
+                >
+                  {challenge.country}
+                </Text>
+                {challenge.city ? <Text style={styles.city}>{challenge.city}</Text> : null}
+                {challenge.landmark ? null : <View style={styles.stubSpacer} />}
+                <View style={styles.teamBadge}>
+                  <Text style={styles.teamBadgeText}>{teamLabel}</Text>
                 </View>
-              ) : null}
-              <Text
-                numberOfLines={1}
-                style={[styles.country, compact && styles.countryCompact]}
-              >
-                {challenge.country}
-              </Text>
-              {challenge.city ? <Text style={styles.city}>{challenge.city}</Text> : null}
-              {challenge.landmark ? null : <View style={styles.stubSpacer} />}
-              <View style={styles.teamBadge}>
-                <Text style={styles.teamBadgeText}>{teamLabel}</Text>
-              </View>
+                {hasBetResults && !party.large ? <BetResults lines={party.betResultLines} /> : null}
+              </ScrollView>
               <View style={styles.buttonWrap}>
                 {autoAdvanceSeconds !== null ? (
                   <View style={styles.autoAdvanceRow}>
@@ -921,7 +926,7 @@ const ChallengePopup = ({
                   <Text style={[styles.prompt, compact && styles.promptCompact, roomy && styles.promptRoomy]}>
                     {challenge.result === 'completed'
                       // Bet drinks are shown separately, so do not claim that nobody drinks.
-                      ? `Challenge complete. ${party?.hasBetResults && !['target', 'teamExceptTarget', 'opponents', 'wholeTeam'].includes(challenge.drinkRules?.success) ? '' : getDrinkRuleCopy(challenge.drinkRules?.success)}`
+                      ? `Challenge complete. ${hasBetResults && !['target', 'teamExceptTarget', 'opponents', 'wholeTeam'].includes(challenge.drinkRules?.success) ? '' : getDrinkRuleCopy(challenge.drinkRules?.success)}`
                       : getDrinkRuleCopy(challenge.drinkRules?.failure || 'wholeTeam')}
                   </Text>
                 </View>
@@ -1279,6 +1284,15 @@ const styles = StyleSheet.create({
     paddingLeft: 22,
     paddingRight: 10,
   },
+  stubScroll: {
+    flex: 1,
+    minHeight: 0,
+    alignSelf: 'stretch',
+  },
+  stubContent: {
+    flexGrow: 1,
+    alignItems: 'center',
+  },
   flagStrip: {
     position: 'absolute',
     left: 0,
@@ -1337,6 +1351,7 @@ const styles = StyleSheet.create({
   },
   buttonWrap: {
     alignSelf: 'stretch',
+    flexShrink: 0,
     marginTop: 10,
   },
   autoAdvanceRow: {
@@ -1367,6 +1382,7 @@ const styles = StyleSheet.create({
   completeButton: {
     alignItems: 'center',
     justifyContent: 'center',
+    minHeight: 44,
     paddingTop: 11,
     paddingBottom: 8,
     backgroundColor: '#1BA39C',
@@ -1386,6 +1402,7 @@ const styles = StyleSheet.create({
     color: '#111111',
     fontFamily: 'dogicapixelbold',
     fontSize: 12,
+    textAlign: 'center',
     textTransform: 'uppercase',
   },
   completeButtonSubText: {
