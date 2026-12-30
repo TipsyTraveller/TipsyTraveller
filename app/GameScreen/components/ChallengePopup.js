@@ -553,6 +553,10 @@ const ChallengePopup = ({
   }, [canDismissExplanation, dismissingExplanation]);
 
   const handleComplete = useCallback(() => {
+    if (party?.onShowResultSign) {
+      party.onShowResultSign();
+      return;
+    }
     if (tearing) return;
     setTearing(true);
     Animated.timing(tear, {
@@ -563,7 +567,7 @@ const ChallengePopup = ({
     }).start(({ finished }) => {
       if (finished) onComplete?.();
     });
-  }, [onComplete, tear, tearing]);
+  }, [onComplete, party, tear, tearing]);
 
   if (!visible || !challenge) return null;
 
@@ -1129,9 +1133,11 @@ const ChallengePopup = ({
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={canFinishChallenge
-                    ? (challenge.isDetour
-                      ? 'Complete challenge and continue detour'
-                      : 'Complete challenge and start next turn')
+                    ? (party?.onShowResultSign
+                      ? 'Show result sign and drinks'
+                      : (challenge.isDetour
+                        ? 'Complete challenge and continue detour'
+                        : 'Complete challenge and start next turn'))
                     : canComplete
                       ? 'Complete the challenge before starting the next turn'
                       : `Waiting for ${teamLabel} to complete the challenge`}
@@ -1145,7 +1151,9 @@ const ChallengePopup = ({
                 >
                   <Text style={styles.completeButtonText}>
                     {canFinishChallenge
-                      ? (challenge.isDetour ? 'Continue Detour' : 'Next Turn')
+                      ? (party?.onShowResultSign
+                        ? 'Show Result'
+                        : (challenge.isDetour ? 'Continue Detour' : 'Next Turn'))
                       : canComplete && (isPersonalMatchChallenge || isCharadesActivity || isHiveMindActivity) ? 'In Progress' : 'Watching'}
                   </Text>
                   {canFinishChallenge ? null : (

@@ -223,3 +223,12 @@ export const startCardTimer = (gameplay) => (
     ? { ...gameplay, revision: (gameplay.revision || 0) + 1, cardTimer: gameplay.turnNumber }
     : undefined
 );
+
+/** Advances a finished special card to the ResultSign for every screen. */
+export const showResultSignForTurn = (gameplay) => (
+  gameplay?.phase === 'challenge'
+    && gameplay.challengeRound?.stage === 'result'
+    && gameplay.resultSignTurn !== gameplay.turnNumber
+    ? { ...gameplay, revision: (gameplay.revision || 0) + 1, resultSignTurn: gameplay.turnNumber }
+    : undefined
+);

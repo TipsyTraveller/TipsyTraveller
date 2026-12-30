@@ -9,22 +9,6 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-const HAZARD_SEGMENTS = Array.from({ length: 24 });
-
-const HazardStrip = () => (
-  <View style={styles.hazardStrip} pointerEvents="none">
-    {HAZARD_SEGMENTS.map((_, index) => (
-      <View
-        key={`h-${index}`}
-        style={[
-          styles.hazardSegment,
-          { backgroundColor: index % 2 === 0 ? '#E8412F' : '#FFD700' },
-        ]}
-      />
-    ))}
-  </View>
-);
-
 const RoadblockOverlay = memo(({
   canChoose,
   canFinalizeTimeout = canChoose,
@@ -37,6 +21,7 @@ const RoadblockOverlay = memo(({
   const insets = useSafeAreaInsets();
   const { height, width } = useWindowDimensions();
   const isLandscape = width > height;
+  const isShort = isLandscape && height < 430;
   const [secondsLeft, setSecondsLeft] = useState(null);
   const timeoutSentRef = useRef(false);
   const onActionRef = useRef(onAction);
@@ -45,19 +30,21 @@ const RoadblockOverlay = memo(({
   canFinalizeTimeoutRef.current = canFinalizeTimeout;
 
   const isChallenge = event?.status === 'challenge';
+  const hasTimer = isChallenge && Number(event?.challenge?.durationSeconds) > 0;
+  const isUrgent = hasTimer && secondsLeft !== null && secondsLeft <= 5;
   const detourNames = useMemo(
-    () => (event?.detourStops || []).map((stop) => stop.name).join(' → '),
+    () => (event?.detourStops || []).map((stop) => stop.name).join('  →  '),
     [event?.detourStops]
   );
 
   useEffect(() => {
-    if (!visible || !isChallenge || !event?.challengeStartedAt) {
+    if (!visible || !hasTimer || !event?.challengeStartedAt) {
       setSecondsLeft(null);
       timeoutSentRef.current = false;
       return undefined;
     }
 
-    const duration = Number(event.challenge?.durationSeconds) || 15;
+    const duration = Number(event.challenge.durationSeconds);
     const startedAt = Number(event.challengeStartedAt) || getNow();
 
     const update = () => {
@@ -73,113 +60,127 @@ const RoadblockOverlay = memo(({
     update();
     const interval = setInterval(update, 250);
     return () => clearInterval(interval);
-  }, [event?.challenge?.durationSeconds, event?.challengeStartedAt, getNow, isChallenge, visible]);
+  }, [event?.challenge?.durationSeconds, event?.challengeStartedAt, getNow, hasTimer, visible]);
 
   if (!visible || !event) return null;
 
-  const leftInset = Math.max(12, (insets?.left || 0) + 8);
-  const rightInset = Math.max(12, (insets?.right || 0) + 8);
-  const topInset = Math.max(8, (insets?.top || 0) + 6);
-  const bottomInset = Math.max(8, (insets?.bottom || 0) + 6);
+  const leftInset = Math.max(16, (insets?.left || 0) + 12);
+  const rightInset = Math.max(16, (insets?.right || 0) + 12);
+  const topInset = Math.max(12, (insets?.top || 0) + 8);
+  const bottomInset = Math.max(12, (insets?.bottom || 0) + 8);
 
-  const cardLandscapeWidth = Math.min(360, Math.max(300, Math.floor((width - leftInset - rightInset) * 0.44)));
-  const cardLandscapeMaxHeight = Math.max(260, height - topInset - bottomInset);
+  const availableWidth = width - leftInset - rightInset;
+  const cardWidth = isLandscape
+    ? Math.min(640, Math.max(420, availableWidth - 16))
+    : Math.min(500, availableWidth);
+  const cardMaxHeight = Math.max(240, height - topInset - bottomInset);
 
   return (
     <View
       style={[
         styles.backdrop,
-        isLandscape
-          ? [styles.backdropLandscape, { paddingLeft: leftInset, paddingTop: topInset, paddingBottom: bottomInset, paddingRight: rightInset }]
-          : [styles.backdropPortrait, { paddingBottom: bottomInset, paddingLeft: leftInset, paddingRight: rightInset, paddingTop: topInset }],
+        {
+          paddingLeft: leftInset,
+          paddingRight: rightInset,
+          paddingTop: topInset,
+          paddingBottom: bottomInset,
+        },
       ]}
-      pointerEvents="box-none"
     >
-      <View
-        style={[
-          styles.card,
-          isLandscape
-            ? [styles.cardLandscape, { width: cardLandscapeWidth, maxHeight: cardLandscapeMaxHeight }]
-            : styles.cardPortrait,
-        ]}
-      >
-        <HazardStrip />
+      <View style={[styles.card, { width: cardWidth, maxHeight: cardMaxHeight }]}>
+        <View
+          style={[
+            styles.accentBar,
+            isChallenge ? styles.accentBarChallenge : styles.accentBarChoice,
+          ]}
+        />
         <ScrollView
           style={styles.cardScroll}
-          contentContainerStyle={styles.cardScrollContent}
+          contentContainerStyle={[
+            styles.cardScrollContent,
+            isShort && styles.cardScrollContentCompact,
+          ]}
           showsVerticalScrollIndicator={false}
           bounces={false}
         >
           {/* Header */}
-          <View style={styles.eyebrowRow}>
-            <Text style={styles.eyebrowIcon}>🚧</Text>
-            <Text style={styles.eyebrowText}>
-              {isChallenge ? 'ROADBLOCK CHALLENGE' : 'ROAD CLOSED'} · {teamLabel || 'LEADING TEAM'}
-            </Text>
-          </View>
-
-          <View style={styles.titleRow}>
-            <Text
-              style={[styles.title, isChallenge && styles.challengeTitle]}
-              numberOfLines={2}
-            >
-              {isChallenge ? (event.challenge?.title || 'HARD CHALLENGE') : 'ROAD CLOSED!'}
-            </Text>
-            {isChallenge && (
+          <View style={styles.headerRow}>
+            <View style={styles.eyebrowGroup}>
               <View
                 style={[
-                  styles.timerBadge,
-                  (secondsLeft !== null && secondsLeft <= 5) && styles.timerBadgeUrgent,
+                  styles.statusBadge,
+                  isChallenge ? styles.statusBadgeChallenge : styles.statusBadgeChoice,
                 ]}
               >
                 <Text
                   style={[
-                    styles.timerText,
-                    (secondsLeft !== null && secondsLeft <= 5) && styles.timerTextUrgent,
+                    styles.statusBadgeText,
+                    isChallenge ? styles.statusBadgeTextChallenge : styles.statusBadgeTextChoice,
                   ]}
                 >
-                  ⏱ {secondsLeft ?? event.challenge?.durationSeconds ?? 15}s
+                  {isChallenge ? 'CHALLENGE' : 'ROADBLOCK'}
+                </Text>
+              </View>
+              <Text style={styles.teamLabel} numberOfLines={1}>
+                {teamLabel || 'Leading team'}
+              </Text>
+            </View>
+
+            {hasTimer && (
+              <View style={[styles.timerBadge, isUrgent && styles.timerBadgeUrgent]}>
+                <Text style={[styles.timerText, isUrgent && styles.timerTextUrgent]}>
+                  {secondsLeft ?? event.challenge?.durationSeconds}s
                 </Text>
               </View>
             )}
           </View>
 
+          <Text
+            style={[
+              styles.title,
+              isShort && styles.titleCompact,
+            ]}
+            numberOfLines={2}
+          >
+            {isChallenge ? (event.challenge?.title || 'Team At') : 'Road Closed'}
+          </Text>
+
           {isChallenge ? (
             /* Challenge Stage */
             <>
-              <View style={styles.challengeBox}>
-                <View style={styles.challengeBadge}>
-                  <Text style={styles.challengeBadgeText}>OBJECTIVE</Text>
-                </View>
-                <Text style={styles.challengePrompt}>{event.challenge?.prompt}</Text>
+              <View style={[styles.infoBox, isShort && styles.infoBoxCompact]}>
+                <Text style={styles.infoLabel}>CHALLENGE</Text>
+                <Text style={[styles.challengePrompt, isShort && styles.bodyCompact]}>
+                  {event.challenge?.prompt}
+                </Text>
               </View>
 
-              <Text style={styles.challengeNote}>
-                Complete before time runs out to clear the road. Your turn then ends.
-                Timeout forces the detour.
+              <Text style={styles.helperText}>
+                Succeeded in one go? You skip the detour and end your turn.
+                Failed? You must take the detour.
               </Text>
 
               {canChoose ? (
-                <View style={styles.challengeActionsRow}>
+                <View style={[styles.actionsRow, isShort && styles.actionsCompact]}>
                   <Pressable
-                    style={({ pressed }) => [styles.btn, styles.rowBtn, styles.btnSuccess, pressed && styles.btnPressed]}
+                    style={({ pressed }) => [styles.btn, styles.rowBtn, styles.btnPrimary, isShort && styles.btnCompact, pressed && styles.btnPressed]}
                     onPress={() => onAction?.('completed')}
                     accessibilityRole="button"
-                    accessibilityLabel="We did it, break through"
+                    accessibilityLabel="Challenge passed, skip detour"
                   >
-                    <Text style={styles.btnSuccessText}>WE DID IT!</Text>
+                    <Text style={styles.btnPrimaryText}>PASSED</Text>
                   </Pressable>
                   <Pressable
-                    style={({ pressed }) => [styles.btn, styles.rowBtn, styles.btnSecondary, pressed && styles.btnPressed]}
+                    style={({ pressed }) => [styles.btn, styles.rowBtn, styles.btnFail, isShort && styles.btnCompact, pressed && styles.btnPressed]}
                     onPress={() => onAction?.('detour')}
                     accessibilityRole="button"
-                    accessibilityLabel="Take the detour"
+                    accessibilityLabel="Challenge failed, take detour"
                   >
-                    <Text style={styles.btnSecondaryText}>TAKE DETOUR</Text>
+                    <Text style={styles.btnFailText}>FAILED</Text>
                   </Pressable>
                 </View>
               ) : (
-                <View style={styles.waitingBox}>
+                <View style={[styles.waitingBox, isShort && styles.actionsCompact]}>
                   <Text style={styles.waitingText}>Waiting for team leader…</Text>
                 </View>
               )}
@@ -187,44 +188,63 @@ const RoadblockOverlay = memo(({
           ) : (
             /* Choice Stage */
             <>
-              <Text style={styles.choiceBody}>
-                Your lead triggered a roadblock! Beat a difficult challenge to break through, or take the alternate detour route shown in gold.
+              <Text style={[styles.choiceBody, isShort && styles.bodyCompact]}>
+                Your lead triggered a roadblock. Do the team challenge to skip the detour, or take the detour and end your turn.
               </Text>
 
-              <View style={styles.detourBox}>
+              <View style={[styles.infoBox, isShort && styles.infoBoxCompact]}>
                 <View style={styles.detourHeader}>
-                  <Text style={styles.detourTag}>GOLD DETOUR ROUTE</Text>
+                  <View style={styles.detourDot} />
+                  <Text style={styles.infoLabel}>
+                    {`DETOUR ROUTE${event?.detourStops?.length ? ` · ${event.detourStops.length} ${event.detourStops.length === 1 ? 'STOP' : 'STOPS'}` : ''}`}
+                  </Text>
                 </View>
-                <Text style={styles.detourRoute} numberOfLines={2}>
+                <Text style={[styles.detourRoute, isShort && styles.detourRouteCompact]} numberOfLines={3}>
                   {detourNames || 'Scenic Detour'}
                 </Text>
                 <Text style={styles.detourHint}>
-                  Your turn ends now. On later turns, each dice roll moves you 1–3
-                  legs along this route; challenges open only where you land.
+                  Skip the challenge, end your turn now, and roll 1–3 legs along this route on later turns.
                 </Text>
               </View>
 
               {canChoose ? (
-                <View style={styles.choiceActions}>
+                <View
+                  style={[
+                    isLandscape ? styles.actionsRow : styles.actionsStack,
+                    isShort && styles.actionsCompact,
+                  ]}
+                >
                   <Pressable
-                    style={({ pressed }) => [styles.btn, styles.btnPrimary, pressed && styles.btnPressed]}
+                    style={({ pressed }) => [
+                      styles.btn,
+                      isLandscape && styles.rowBtn,
+                      styles.btnPrimary,
+                      isShort && styles.btnCompact,
+                      pressed && styles.btnPressed,
+                    ]}
                     onPress={() => onAction?.('challenge')}
                     accessibilityRole="button"
-                    accessibilityLabel="Break through with hard challenge"
+                    accessibilityLabel="Do the team challenge to skip the detour"
                   >
-                    <Text style={styles.btnPrimaryText}>BREAK THROUGH · HARD CHALLENGE</Text>
+                    <Text style={styles.btnPrimaryText}>DO CHALLENGE</Text>
                   </Pressable>
                   <Pressable
-                    style={({ pressed }) => [styles.btn, styles.btnSecondary, pressed && styles.btnPressed]}
+                    style={({ pressed }) => [
+                      styles.btn,
+                      isLandscape && styles.rowBtn,
+                      styles.btnSecondary,
+                      isShort && styles.btnCompact,
+                      pressed && styles.btnPressed,
+                    ]}
                     onPress={() => onAction?.('detour')}
                     accessibilityRole="button"
-                    accessibilityLabel="Take the detour"
+                    accessibilityLabel="Take the detour and end turn"
                   >
-                    <Text style={styles.btnSecondaryText}>TAKE THE DETOUR</Text>
+                    <Text style={styles.btnSecondaryText}>TAKE DETOUR</Text>
                   </Pressable>
                 </View>
               ) : (
-                <View style={styles.waitingBox}>
+                <View style={[styles.waitingBox, isShort && styles.actionsCompact]}>
                   <Text style={styles.waitingText}>Waiting for team leader to choose…</Text>
                 </View>
               )}
@@ -245,100 +265,112 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     left: 0,
-  },
-  backdropLandscape: {
-    alignItems: 'flex-start',
-    justifyContent: 'center',
-  },
-  backdropPortrait: {
     alignItems: 'center',
-    justifyContent: 'flex-end',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(15, 23, 35, 0.42)',
+    zIndex: 20,
   },
   card: {
     backgroundColor: '#FFF1CD',
     borderColor: '#223144',
     borderWidth: 3,
-    borderRadius: 14,
+    borderRadius: 16,
     overflow: 'hidden',
-    shadowColor: '#223144',
-    shadowOffset: { width: 6, height: 6 },
-    shadowOpacity: 0.5,
-    shadowRadius: 0,
-    elevation: 10,
+    shadowColor: '#111111',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.28,
+    shadowRadius: 14,
+    elevation: 12,
   },
-  cardLandscape: {
-    // Dynamic width and maxHeight set inline based on screen dimensions and insets
+  accentBar: {
+    height: 6,
+    width: '100%',
   },
-  cardPortrait: {
-    width: '94%',
-    maxWidth: 420,
-    maxHeight: '88%',
+  accentBarChoice: {
+    backgroundColor: '#E8A838',
+  },
+  accentBarChallenge: {
+    backgroundColor: '#1BA39C',
   },
   cardScroll: {
     width: '100%',
   },
   cardScrollContent: {
-    paddingHorizontal: 13,
-    paddingTop: 10,
-    paddingBottom: 13,
+    paddingHorizontal: 24,
+    paddingTop: 18,
+    paddingBottom: 22,
   },
-  hazardStrip: {
-    height: 8,
-    width: '100%',
-    flexDirection: 'row',
-    overflow: 'hidden',
-    borderBottomWidth: 2,
-    borderBottomColor: '#223144',
+  cardScrollContentCompact: {
+    paddingHorizontal: 20,
+    paddingTop: 14,
+    paddingBottom: 16,
   },
-  hazardSegment: {
-    width: 18,
-    height: '100%',
-    transform: [{ skewX: '-30deg' }],
-    marginRight: 2,
-  },
-  eyebrowRow: {
+  headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    marginBottom: 4,
+    justifyContent: 'space-between',
+    gap: 12,
+    marginBottom: 10,
   },
-  eyebrowIcon: {
-    fontSize: 14,
-  },
-  eyebrowText: {
+  eyebrowGroup: {
     flex: 1,
-    color: '#E8412F',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  statusBadge: {
+    borderRadius: 6,
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+    borderWidth: 1.5,
+  },
+  statusBadgeChoice: {
+    backgroundColor: '#FCE9BE',
+    borderColor: '#C48A1E',
+  },
+  statusBadgeChallenge: {
+    backgroundColor: '#E0F4F2',
+    borderColor: '#1BA39C',
+  },
+  statusBadgeText: {
     fontFamily: 'dogicapixelbold',
     fontSize: 8,
     letterSpacing: 0.5,
     textTransform: 'uppercase',
   },
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-    marginBottom: 4,
+  statusBadgeTextChoice: {
+    color: '#7A5100',
   },
-  title: {
-    flex: 1,
-    color: '#223144',
+  statusBadgeTextChallenge: {
+    color: '#0F6B66',
+  },
+  teamLabel: {
+    flexShrink: 1,
+    color: '#4A5A6B',
     fontFamily: 'dogicapixelbold',
-    fontSize: 16,
-    lineHeight: 20,
+    fontSize: 9,
     textTransform: 'uppercase',
   },
-  challengeTitle: {
-    fontSize: 13,
-    lineHeight: 17,
+  title: {
+    color: '#223144',
+    fontFamily: 'dogicapixelbold',
+    fontSize: 22,
+    lineHeight: 28,
+    textTransform: 'uppercase',
+  },
+  titleCompact: {
+    fontSize: 18,
+    lineHeight: 24,
   },
   timerBadge: {
-    backgroundColor: '#FAF3E0',
+    backgroundColor: '#FFFFFF',
     borderColor: '#223144',
     borderWidth: 2,
-    borderRadius: 6,
-    paddingVertical: 3,
-    paddingHorizontal: 7,
+    borderRadius: 8,
+    paddingVertical: 5,
+    paddingHorizontal: 10,
+    minWidth: 58,
+    alignItems: 'center',
   },
   timerBadgeUrgent: {
     backgroundColor: '#E8412F',
@@ -347,160 +379,167 @@ const styles = StyleSheet.create({
   timerText: {
     color: '#223144',
     fontFamily: 'dogicapixelbold',
-    fontSize: 11,
+    fontSize: 13,
   },
   timerTextUrgent: {
     color: '#FFFFFF',
   },
   choiceBody: {
-    color: '#223144',
+    color: '#2C3E50',
     fontFamily: 'dogicapixel',
-    fontSize: 9,
-    lineHeight: 14,
-    marginTop: 4,
-  },
-  detourBox: {
-    backgroundColor: '#FFD700',
-    borderColor: '#223144',
-    borderWidth: 2,
-    borderRadius: 8,
-    paddingVertical: 7,
-    paddingHorizontal: 9,
+    fontSize: 11,
+    lineHeight: 18,
     marginTop: 8,
+  },
+  bodyCompact: {
+    fontSize: 10,
+    lineHeight: 16,
+  },
+  infoBox: {
+    backgroundColor: '#FFFFFF',
+    borderColor: 'rgba(34, 49, 68, 0.25)',
+    borderWidth: 2,
+    borderRadius: 12,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    marginTop: 14,
+  },
+  infoBoxCompact: {
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    marginTop: 10,
   },
   detourHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 3,
+    gap: 6,
+    marginBottom: 4,
   },
-  detourTag: {
-    color: '#E8412F',
+  detourDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#E8A838',
+  },
+  infoLabel: {
+    color: '#4A5A6B',
     fontFamily: 'dogicapixelbold',
-    fontSize: 7,
-    letterSpacing: 0.5,
+    fontSize: 8,
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
   },
   detourRoute: {
     color: '#223144',
     fontFamily: 'dogicapixelbold',
+    fontSize: 13,
+    lineHeight: 20,
+    marginTop: 2,
+  },
+  detourRouteCompact: {
     fontSize: 11,
-    lineHeight: 15,
+    lineHeight: 17,
   },
   detourHint: {
-    color: '#4C5661',
+    color: '#5B6570',
     fontFamily: 'dogicapixel',
-    fontSize: 7,
-    lineHeight: 11,
-    marginTop: 3,
-  },
-  choiceActions: {
-    flexDirection: 'column',
-    gap: 7,
-    marginTop: 10,
-  },
-  challengeBox: {
-    backgroundColor: '#FFFFFF',
-    borderColor: '#223144',
-    borderWidth: 2,
-    borderRadius: 8,
-    padding: 9,
+    fontSize: 9,
+    lineHeight: 14,
     marginTop: 6,
-  },
-  challengeBadge: {
-    alignSelf: 'flex-start',
-    backgroundColor: '#1BA39C',
-    borderRadius: 4,
-    paddingVertical: 2,
-    paddingHorizontal: 5,
-    marginBottom: 5,
-  },
-  challengeBadgeText: {
-    color: '#FFFFFF',
-    fontFamily: 'dogicapixelbold',
-    fontSize: 7,
-    letterSpacing: 0.4,
   },
   challengePrompt: {
     color: '#223144',
     fontFamily: 'dogicapixel',
-    fontSize: 10,
-    lineHeight: 15,
-  },
-  challengeNote: {
-    color: '#5B6570',
-    fontFamily: 'dogicapixel',
-    fontSize: 7,
-    lineHeight: 12,
+    fontSize: 12,
+    lineHeight: 20,
     marginTop: 6,
   },
-  challengeActionsRow: {
-    flexDirection: 'row',
-    gap: 8,
+  helperText: {
+    color: '#4A5A6B',
+    fontFamily: 'dogicapixel',
+    fontSize: 9,
+    lineHeight: 15,
     marginTop: 10,
+  },
+  actionsRow: {
+    flexDirection: 'row',
+    gap: 12,
+    marginTop: 18,
+  },
+  actionsStack: {
+    flexDirection: 'column',
+    gap: 10,
+    marginTop: 18,
+  },
+  actionsCompact: {
+    marginTop: 12,
   },
   btn: {
     borderColor: '#223144',
     borderWidth: 2,
-    borderBottomWidth: 5,
-    borderRadius: 8,
+    borderBottomWidth: 4,
+    borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 8,
-    minHeight: 38,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    minHeight: 48,
+  },
+  btnCompact: {
+    minHeight: 42,
+    paddingVertical: 9,
   },
   rowBtn: {
     flex: 1,
   },
   btnPrimary: {
     backgroundColor: '#1BA39C',
-    paddingVertical: 8,
-  },
-  btnSuccess: {
-    backgroundColor: '#1BA39C',
-    paddingVertical: 8,
   },
   btnSecondary: {
     backgroundColor: '#FFFFFF',
-    paddingVertical: 8,
+  },
+  btnFail: {
+    backgroundColor: '#FDECEB',
+    borderColor: '#B3261E',
   },
   btnPrimaryText: {
     color: '#FFFFFF',
     fontFamily: 'dogicapixelbold',
-    fontSize: 8,
-    lineHeight: 12,
-    textAlign: 'center',
-  },
-  btnSuccessText: {
-    color: '#FFFFFF',
-    fontFamily: 'dogicapixelbold',
-    fontSize: 9,
-    lineHeight: 13,
+    fontSize: 10,
+    lineHeight: 14,
     textAlign: 'center',
   },
   btnSecondaryText: {
     color: '#223144',
     fontFamily: 'dogicapixelbold',
-    fontSize: 8,
-    lineHeight: 12,
+    fontSize: 10,
+    lineHeight: 14,
+    textAlign: 'center',
+  },
+  btnFailText: {
+    color: '#B3261E',
+    fontFamily: 'dogicapixelbold',
+    fontSize: 10,
+    lineHeight: 14,
     textAlign: 'center',
   },
   btnPressed: {
     transform: [{ translateY: 2 }],
-    borderBottomWidth: 3,
+    borderBottomWidth: 2,
   },
   waitingBox: {
     backgroundColor: '#FAF3E0',
-    borderColor: '#223144',
+    borderColor: 'rgba(34, 49, 68, 0.25)',
     borderWidth: 2,
-    borderRadius: 6,
-    paddingVertical: 7,
-    paddingHorizontal: 10,
-    marginTop: 10,
+    borderRadius: 10,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    marginTop: 18,
     alignItems: 'center',
   },
   waitingText: {
-    color: '#223144',
+    color: '#2C3E50',
     fontFamily: 'dogicapixelbold',
-    fontSize: 8,
+    fontSize: 10,
     textAlign: 'center',
   },
 });

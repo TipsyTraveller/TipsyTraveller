@@ -685,6 +685,7 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
         ? createRoadblockEvent({
             action,
             christmas,
+            gameplay: current,
             routeModel,
             timerPace: roomRules.challengeTimerPace,
             turnNumber: current.turnNumber,
@@ -829,8 +830,10 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
       return undefined;
     }
 
-    const durationMs = (Number(roadblock.challenge?.durationSeconds) || 15) * 1000;
-    const timeoutAt = (Number(roadblock.challengeStartedAt) || now()) + durationMs;
+    const durationSeconds = Number(roadblock.challenge?.durationSeconds);
+    if (!(durationSeconds > 0)) return undefined;
+
+    const timeoutAt = (Number(roadblock.challengeStartedAt) || now()) + durationSeconds * 1000;
     const timeout = setTimeout(() => {
       resolveRoadblock('timeout').catch((error) => {
         console.log('Unable to finalize roadblock challenge timeout', error);

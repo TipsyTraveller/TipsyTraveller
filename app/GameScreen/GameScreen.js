@@ -125,7 +125,6 @@ import {
 import useGameFeedback from './hooks/useGameFeedback';
 
 const EMPTY_GAME_DATA = {};
-const ANSWER_REVEAL_MS = 5000;
 
 const getFocusedPiece = (gamePieces, teamProgress) => (
   gamePieces.find((piece) => !teamProgress[piece.id]?.isDone) || gamePieces[0]
@@ -1493,6 +1492,7 @@ const GameScreen = ({ navigation, route }) => {
       const event = createRoadblockEvent({
         action,
         christmas: isChristmas,
+        gameplay: localGameplay,
         routeModel,
         timerPace: roomRules.challengeTimerPace,
         turnNumber: localTurnNumber,
@@ -2195,18 +2195,10 @@ const GameScreen = ({ navigation, route }) => {
     && currentChallenge?.type !== GEO_GUESSR_CHALLENGE_TYPE
     && (hasOwnBet || betResult !== null || canBet(multiplayer.gameplay, multiplayer.localTeamId));
   const outcome = isPartyRoom && state === 'challenge' ? getChallengeOutcome(currentChallenge) : null;
-  const [answerShown, setAnswerShown] = useState(false);
-  // Special cards first reveal their answer to the table; the others go straight to the sign.
+  // Special cards first reveal their answer to the table until the active team taps Show Result.
   const revealsAnswer = Boolean(currentChallenge?.type);
-  useEffect(() => {
-    if (outcome === null || !revealsAnswer) return undefined;
-    const reveal = setTimeout(() => setAnswerShown(true), ANSWER_REVEAL_MS);
-    return () => {
-      clearTimeout(reveal);
-      setAnswerShown(false);
-    };
-  }, [outcome, revealsAnswer, turnNumber]);
-  const showResultSign = outcome !== null && (!revealsAnswer || answerShown);
+  const resultSignUnlocked = multiplayer.gameplay?.resultSignTurn === turnNumber;
+  const showResultSign = outcome !== null && (!revealsAnswer || resultSignUnlocked);
   const betTeams = gamePieces
     .filter((piece) => multiplayer.gameplay?.bets?.[piece.id]?.turnNumber === turnNumber)
     .map((piece) => piece.label);
@@ -2409,6 +2401,7 @@ const GameScreen = ({ navigation, route }) => {
           betResultLines: betLines,
           betResults: betItems,
           large: Boolean(route?.params?.tv),
+          onShowResultSign: revealsAnswer ? partyActions.showResultSign : null,
           onStartTimer: partyActions.startTimer,
           timerStarted: multiplayer.gameplay?.cardTimer === turnNumber,
           turnNumber,

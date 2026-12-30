@@ -25,37 +25,36 @@ export const ROADBLOCK_LEAD_THRESHOLD = 2;
 export const ROADBLOCK_MIN_TURN_GAP = 3;
 export const ROADBLOCK_SPAWN_CHANCE = 0.38;
 export const ROADBLOCK_SCALE = 0.52;
-const CHRISTMAS_ROADBLOCK_FINISH_WINDOW = 5;
-const CHRISTMAS_ROADBLOCK_LEAD = 4;
+export const CHRISTMAS_ROADBLOCK_LEG = 20;
 
-// Local checkpoints beside the last five legs of the fixed Christmas route.
-// The ordinary detour pool has no two-country route between these adjacent stops.
-const CHRISTMAS_DETOUR_COORDINATES = {
-  ukraine: [[613.38, 315.59], [610.12, 319.30]],
-  moldova: [[589.82, 309.09], [586.10, 311.69]],
-  romania: [[596.61, 326.43], [595.61, 330.87]],
-  bulgaria: [[575.82, 324.76], [571.82, 326.94]],
-  albania: [[566.37, 346.71], [568.57, 351.11]],
+// Fixed detour around Ukraine (19) -> Moldova (20); length scales with the leader's gap.
+const CHRISTMAS_DETOUR_TIERS = [
+  { maxLead: 1, points: [[611.0, 314.0]] },
+  { maxLead: 3, points: [[613.5, 311.5], [609.0, 318.5]] },
+  { maxLead: 5, points: [[615.0, 309.5], [616.5, 316.5], [608.5, 321.0]] },
+  {
+    maxLead: Number.POSITIVE_INFINITY,
+    points: [
+      [615.5, 308.0],
+      [619.5, 314.0],
+      [615.5, 321.0],
+      [607.5, 322.5],
+    ],
+  },
+];
+
+export const getChristmasDetourCoordinates = (lead = 0) => {
+  const safeLead = Math.max(0, Number(lead) || 0);
+  const tier = CHRISTMAS_DETOUR_TIERS.find((candidate) => safeLead <= candidate.maxLead)
+    || CHRISTMAS_DETOUR_TIERS[CHRISTMAS_DETOUR_TIERS.length - 1];
+  return tier.points;
 };
 
 export const ROADBLOCK_CHALLENGES = [
   {
-    id: 'border-blitz',
-    title: 'Border Blitz',
-    prompt: 'Name 8 European countries in 12 seconds. No country already on your route may be used.',
-    durationSeconds: 12,
-  },
-  {
-    id: 'capital-chain',
-    title: 'Capital Chain',
-    prompt: 'Name 6 European capitals in 15 seconds without pausing longer than two seconds.',
-    durationSeconds: 15,
-  },
-  {
-    id: 'travel-tongue-twister',
-    title: 'Travel Tongue Twister',
-    prompt: 'Every teammate must say “Tipsy travellers take tricky turns” three times fast without a mistake.',
-    durationSeconds: 18,
+    id: 'team-at',
+    title: 'Team At',
+    prompt: 'The whole team downs their drink in one go. Everyone finishes in one shot to clear the roadblock.',
   },
 ];
 
@@ -144,11 +143,9 @@ export const shouldTriggerRoadblock = ({ action, gameplay, christmas = false }) 
   const history = Array.isArray(gameplay.roadblockHistory) ? gameplay.roadblockHistory : [];
   const lead = getRoadblockLeaderGap(gameplay, action.teamId);
   if (christmas) {
-    const remaining = action.finalStopIndex - action.fromLeg;
     return history.length === 0
-      && remaining <= CHRISTMAS_ROADBLOCK_FINISH_WINDOW
-      && lead >= CHRISTMAS_ROADBLOCK_LEAD
-      && remaining + lead > CHRISTMAS_ROADBLOCK_FINISH_WINDOW
+      && action.fromLeg < CHRISTMAS_ROADBLOCK_LEG
+      && action.targetLeg >= CHRISTMAS_ROADBLOCK_LEG
       && !Object.values(gameplay.teamProgress || {}).some((progress) => progress?.isDone);
   }
 
@@ -170,9 +167,12 @@ export const getRoadblockResolution = (event, choice, now) => {
   if (choice === 'detour') return 'detour';
   if (event.status !== 'challenge') return null;
 
-  const deadline = Number(event.challengeStartedAt) + (Number(event.challenge?.durationSeconds) || 15) * 1000;
-  if (choice === 'timeout' && now >= deadline) return 'detour';
-  if (choice === 'completed' && now < deadline) return 'endTurn';
+  if (choice === 'completed') return 'endTurn';
+  const durationSeconds = Number(event.challenge?.durationSeconds);
+  if (durationSeconds > 0 && choice === 'timeout') {
+    const deadline = Number(event.challengeStartedAt) + durationSeconds * 1000;
+    if (now >= deadline) return 'detour';
+  }
   return null;
 };
 
@@ -288,21 +288,28 @@ export const createRoadblockEvent = ({
   action,
   allowFallbackDetour = false,
   christmas = false,
+  gameplay = null,
+  lead = null,
   routeModel,
   timerPace = 'relaxed',
   turnNumber,
 }) => {
   const fromStop = routeModel.countryStops[action.fromLeg];
-  const obstacleLeg = Math.min(action.fromLeg + 1, action.targetLeg);
+  const obstacleLeg = christmas
+    ? Math.min(CHRISTMAS_ROADBLOCK_LEG, routeModel.finalStopIndex)
+    : Math.min(action.fromLeg + 1, action.targetLeg);
   const targetStop = routeModel.countryStops[obstacleLeg];
+  const resolvedLead = lead !== null && lead !== undefined && Number.isFinite(Number(lead))
+    ? Number(lead)
+    : (gameplay ? getRoadblockLeaderGap(gameplay, action.teamId) : 0);
   const detourStops = christmas
-    ? (CHRISTMAS_DETOUR_COORDINATES[fromStop?.id] || []).map(([svgX, svgY], index) => {
+    ? getChristmasDetourCoordinates(resolvedLead).map(([svgX, svgY], index) => {
       const { x, y } = svgPoint(svgX, svgY);
       return stripStopForGameplay({
-        id: `christmas-detour-${fromStop.id}-${index + 1}`,
+        id: `christmas-detour-${targetStop?.id || 'roadblock'}-${index + 1}`,
         name: `Checkpoint ${index + 1}`,
         position: { x, y },
-        challenges: [CHRISTMAS_CARDS[index + 2]],
+        challenges: [CHRISTMAS_CARDS[(index + 2) % CHRISTMAS_CARDS.length]],
       });
     })
     : selectDetourStops({
@@ -312,7 +319,7 @@ export const createRoadblockEvent = ({
       routeStops: routeModel.countryStops,
       targetStop,
     });
-  if (detourStops.length !== 2) return null;
+  if (christmas ? detourStops.length < 1 : detourStops.length !== 2) return null;
   const challenge = ROADBLOCK_CHALLENGES[
     hashSeed(`${action.id}:challenge`) % ROADBLOCK_CHALLENGES.length
   ];
@@ -328,10 +335,12 @@ export const createRoadblockEvent = ({
     choice: null,
     progressAlongLeg: selectRoadblockProgress({ detourStops, obstacleLeg, routeModel }),
     detourStops,
-    challenge: {
-      ...challenge,
-      durationSeconds: resolveTimerSeconds(challenge.durationSeconds, timerPace),
-    },
+    challenge: challenge.durationSeconds
+      ? {
+          ...challenge,
+          durationSeconds: resolveTimerSeconds(challenge.durationSeconds, timerPace),
+        }
+      : { ...challenge },
   };
 };
 
