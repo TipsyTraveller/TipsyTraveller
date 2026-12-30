@@ -96,7 +96,7 @@ export const getChallengeCardSize = ({ width, height, insets }) => {
 
 const PERFORATION_DASHES = Array.from({ length: 14 });
 
-export const Perforation = () => (
+const Perforation = () => (
   <View style={styles.perforation} pointerEvents="none">
     {PERFORATION_DASHES.map((_, index) => (
       <View key={`dash-${index}`} style={styles.perforationDash} />
@@ -104,7 +104,7 @@ export const Perforation = () => (
   </View>
 );
 
-export const FlagStrip = ({ country }) => {
+const FlagStrip = ({ country }) => {
   const flag = getCountryFlag(country);
 
   return (
@@ -1003,8 +1003,7 @@ const ChallengePopup = ({
   );
 };
 
-// Exported so the bet card stays the same card as the question card.
-export const styles = StyleSheet.create({
+const styles = StyleSheet.create({
   overlay: {
     position: 'absolute',
     top: 0,

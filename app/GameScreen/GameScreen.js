@@ -2332,7 +2332,6 @@ const GameScreen = ({ navigation, route }) => {
           activeTeamColor={activePiece?.color}
           activeTeamLabel={activePiece?.label || 'Team'}
           bet={hasOwnBet ? ownBet : null}
-          challenge={currentChallenge}
           challengeTitle={(currentChallenge?.title || 'Opdracht')
             .replace(/\{targetPlayerName\}/g, currentChallenge?.selectedPlayerName || 'Speler')}
           onBet={(success, sips) => partyActions.bet({ teamId: multiplayer.localTeamId, success, sips })}
