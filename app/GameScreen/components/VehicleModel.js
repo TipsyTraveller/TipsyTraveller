@@ -66,6 +66,10 @@ const cloneTexturedMaterial = (material) => {
     return new THREE.MeshBasicMaterial({
       color: sharedMap ? 0xffffff : material.color,
       map: sharedMap || null,
+      // Models without textures carry their baked colors per vertex.
+      vertexColors: material.vertexColors,
+      transparent: material.transparent,
+      depthWrite: material.depthWrite,
       side: THREE.DoubleSide,
       toneMapped: false,
     });

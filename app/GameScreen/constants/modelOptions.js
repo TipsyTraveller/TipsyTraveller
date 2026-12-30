@@ -39,6 +39,22 @@ export const MODEL_OPTIONS = [
     preserveMaterials: true,
     yaw: Math.PI / 2,
   },
+  {
+    id: 'reindeer_quad',
+    label: 'Reindeer Quad',
+    source: require('../../../assets/models/reindeer_quad.glb'),
+    image: require('../../../assets/images/vehicles/reindeer_quad.png'),
+    preserveMaterials: true,
+    yaw: Math.PI / 2,
+  },
+  {
+    id: 'sleigh_hotrod',
+    label: 'Sleigh Hot Rod',
+    source: require('../../../assets/models/sleigh_hotrod.glb'),
+    image: require('../../../assets/images/vehicles/sleigh_hotrod.png'),
+    preserveMaterials: true,
+    yaw: Math.PI / 2,
+  },
 ];
 
 export const getModelOption = (modelId) => (
