@@ -1,15 +1,43 @@
 import { DEFAULT_COUNTRY_STOPS } from './countryStops';
+import { svgPoint } from './mapCoordinates';
 
 export const CHRISTMAS_EVENT_ID = 'christmas';
 
-// Fixed party route of 25 stops: with a die of 1-3 that is about twelve rounds,
-// one for every gift. Gifts left over are opened at the finish.
-export const CHRISTMAS_ROUTE_IDS = [
-  'iceland', 'ireland', 'luxembourg', 'andorra', 'monaco', 'italy', 'montenegro', 'hungary',
-  'slovenia', 'liechtenstein', 'netherlands', 'denmark', 'norway', 'sweden', 'estonia',
-  'belarus', 'germany', 'czechia', 'slovakia', 'poland', 'ukraine', 'moldova', 'romania',
-  'albania', 'greece',
+// Positions in assets/map.svg. The route runs through western Europe, around
+// Scandinavia and down the east. 25 stops leave about twelve rounds for gifts.
+const CHRISTMAS_STOPS = [
+  ['iceland', 460, 238],
+  ['ireland', 492, 291],
+  ['united-kingdom', 510, 292.5],
+  ['france', 516, 310],
+  ['andorra', 522.6, 330.6],
+  ['monaco', 538.9, 324.6],
+  ['italy', 552, 329],
+  ['slovenia', 557.8, 318.5],
+  ['liechtenstein', 545.4, 315.6],
+  ['luxembourg', 533.7, 303.9],
+  ['netherlands', 530.2, 293],
+  ['germany', 541.7, 289.8],
+  ['denmark', 545, 277.6],
+  ['norway', 547.5, 259.5],
+  ['sweden', 561.5, 256],
+  ['finland', 586, 252],
+  ['estonia', 592.5, 266.5],
+  ['latvia', 584.5, 275],
+  ['belarus', 594, 288],
+  ['ukraine', 608, 303],
+  ['moldova', 597.8, 314.6],
+  ['romania', 588.5, 321.1],
+  ['bulgaria', 586, 332.2],
+  ['albania', 573.5, 339],
+  ['greece', 579, 350],
 ];
+
+export const CHRISTMAS_CITY_COORDINATES = {
+  sweden: { city: 'Falun', longitude: 15.63, latitude: 60.60 },
+  finland: { city: 'Tampere', longitude: 23.76, latitude: 61.50 },
+  estonia: { city: 'Rakvere', longitude: 26.36, latitude: 59.35 },
+};
 
 const card = (id, title, prompt, role) => ({
   id: `christmas-${id}`,
@@ -32,8 +60,15 @@ const CHRISTMAS_CARDS = [
 // A party event only needs a marker: the cards are part of the route snapshot.
 export const buildChristmasScenario = () => ({ schemaVersion: 1, eventId: CHRISTMAS_EVENT_ID });
 
-export const buildChristmasRoute = () => CHRISTMAS_ROUTE_IDS.map((id, order) => {
+export const buildChristmasRoute = () => CHRISTMAS_STOPS.map(([id, svgX, svgY], order) => {
   const stop = DEFAULT_COUNTRY_STOPS.find((candidate) => candidate.id === id);
+  const { x, y } = svgPoint(svgX, svgY);
   const extra = order % 3 === 1 ? CHRISTMAS_CARDS[Math.floor(order / 3) % CHRISTMAS_CARDS.length] : null;
-  return { ...stop, order, challenges: extra ? [extra, ...stop.challenges] : stop.challenges };
+  return {
+    ...stop,
+    city: CHRISTMAS_CITY_COORDINATES[id]?.city ?? stop.city,
+    order,
+    position: { x, y },
+    challenges: extra ? [extra, ...stop.challenges] : stop.challenges,
+  };
 });

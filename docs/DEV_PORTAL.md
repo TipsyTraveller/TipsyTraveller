@@ -39,6 +39,8 @@ without that flag is never overwritten. Production bundles ignore the variable.
 - **Screens / Quick Start:** open mock two- or three-team GameScreen, quick-host a live
   multiplayer room directly on CharacterSelection with rival teams already ready, open
   mock character selection, create a live test lobby, or navigate to setup screens.
+  **Christmas Board** opens the 25-stop Christmas itinerary locally during the
+  seasonal edition.
 - **Multiplayer:** quick-host a live test room, choose your ride, and play your
   first turn on the board. When a rival team is active, open this tab to pick
   its roll, resolve a roadblock, or skip a challenge and end the turn. The tab

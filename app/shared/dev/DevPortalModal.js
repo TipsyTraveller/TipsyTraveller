@@ -36,6 +36,7 @@ import BetaTestTab from './BetaTestTab';
 import { DICE_MAX_RESULT } from '../../GameScreen/constants/diceBounds';
 import { resolveGameRouteStops } from '../../GameScreen/constants/countryStops';
 import { subscribeCountryStops } from '../../GameScreen/services/countryStopsService';
+import { CHRISTMAS_ENABLED } from '../christmas/christmas';
 
 const TABS = [
   { id: 'screens', icon: '🚀', label: 'Screens' },
@@ -129,11 +130,11 @@ export default function DevPortalModal({ visible, onClose }) {
   };
 
   // --- Handlers: Screens ---
-  const handleStartInstantGame = async (teamCount) => {
+  const handleStartInstantGame = async (teamCount, christmas = false) => {
     setLoadingAction('instantGame');
     try {
-      await startInstantGameScreen({ teamCount });
-      showStatus(`Started instant ${teamCount}-team GameScreen`);
+      await startInstantGameScreen({ teamCount, christmas });
+      showStatus(christmas ? 'Opened Christmas board' : `Started instant ${teamCount}-team GameScreen`);
       onClose();
     } catch (error) {
       Alert.alert('Error', error.message);
@@ -501,6 +502,15 @@ export default function DevPortalModal({ visible, onClose }) {
                     <Text style={styles.actionButtonText}>🎮 GameScreen (3 Teams)</Text>
                   </TouchableOpacity>
                 </View>
+                {CHRISTMAS_ENABLED && (
+                  <TouchableOpacity
+                    style={[styles.actionButton, styles.primaryButton]}
+                    onPress={() => handleStartInstantGame(3, true)}
+                    disabled={loadingAction === 'instantGame'}
+                  >
+                    <Text style={styles.actionButtonText}>🎄 Christmas Board</Text>
+                  </TouchableOpacity>
+                )}
 
                 <Text style={styles.sectionHeading}>Quick Host Multiplayer (Vehicle Selection)</Text>
                 <Text style={styles.sectionDescription}>

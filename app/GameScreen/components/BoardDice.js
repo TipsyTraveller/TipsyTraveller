@@ -7,7 +7,9 @@ import {
   DICE_MAX_RESULT,
   DICE_RESULT_DURATION,
   DICE_THROW_DURATION,
+  getSyncedDicePhase,
 } from '../constants/diceBounds';
+import { FAST_DICE_TIMING_MULTIPLIER } from '../constants/roomRules';
 import { MAP_CY, MAP_H, MAP_RELIEF_DEPTH, MAP_W, MAP_Z } from '../constants/mapCoordinates';
 
 const DICE_SIZE = 0.48;
@@ -300,19 +302,28 @@ const ThrowMeLabel = ({ labelRef }) => (
 const BoardDice = memo(({
   enabled = true,
   fastAnimations = false,
+  getNow = Date.now,
   hostThrow = false,
   onRollComplete,
   onRollStart,
   rollAction,
+  submitOnThrow = false,
   visible = true,
 }) => {
   const { camera } = useThree();
   const diceRef = useRef();
   const faceRefs = useRef({});
   const labelRef = useRef();
+  const enabledRef = useRef(enabled);
+  enabledRef.current = enabled;
+  const getNowRef = useRef(getNow);
+  getNowRef.current = getNow;
   const stateRef = useRef({
     mode: 'idle',
     startTime: 0,
+    syncStartedAt: null,
+    isRemoteReplay: false,
+    submitted: false,
     idleBasePosition: IDLE_POSITION.clone(),
     holdTarget: LAND_POSITION.clone().setZ(IDLE_POSITION.z + HOLD_Z_OFFSET),
     startPosition: LAND_POSITION.clone(),
@@ -327,6 +338,7 @@ const BoardDice = memo(({
   });
   const resultAnimationRef = useRef({
     active: false,
+    initialElapsed: 0,
     startTime: 0,
     startPosition: LAND_POSITION.clone(),
     startQuaternion: new THREE.Quaternion(),
@@ -406,12 +418,16 @@ const BoardDice = memo(({
 
     lastPresentedActionIdRef.current = rollAction.id;
 
-    // The device that physically threw the die is already presenting this result.
-    // Observing devices enter the same result animation from a stable board position.
-    if (stateRef.current.mode === 'result' && stateRef.current.result === rollAction.value) {
+    // The device that physically threw the die is already throwing or presenting this result.
+    // Observing devices sync to the throw start or enter the result animation.
+    if (
+      (stateRef.current.mode === 'throwing' || stateRef.current.mode === 'result')
+      && stateRef.current.result === rollAction.value
+    ) {
       return;
     }
 
+    resultAnimationRef.current.active = false;
     diceRef.current.visible = true;
     diceRef.current.scale.setScalar(1);
     diceMaterialsRef.current.forEach((material) => {
@@ -420,6 +436,35 @@ const BoardDice = memo(({
     setVisibleFaces();
 
     if (hostThrow) {
+      const startedAt = Number(rollAction.startedAt);
+      const elapsedSeconds = Number.isFinite(startedAt)
+        ? (getNowRef.current() - startedAt) / 1000
+        : 0;
+      const resultDuration = DICE_RESULT_DURATION * (fastAnimations ? FAST_DICE_TIMING_MULTIPLIER : 1);
+      const phase = getSyncedDicePhase({ elapsedSeconds, resultDuration });
+
+      if (phase.mode === 'hidden') {
+        diceRef.current.visible = false;
+        stateRef.current.mode = 'hidden';
+        return;
+      }
+
+      if (phase.mode === 'result') {
+        stateRef.current.result = rollAction.value;
+        stateRef.current.mode = 'result';
+        diceRef.current.position.copy(LAND_POSITION);
+        diceRef.current.quaternion.copy(FACE_QUATERNIONS[rollAction.value]);
+        resultAnimationRef.current = {
+          active: true,
+          initialElapsed: phase.elapsed,
+          startTime: null,
+          startPosition: LAND_POSITION.clone(),
+          startQuaternion: diceRef.current.quaternion.clone(),
+          facesIsolated: false,
+        };
+        return;
+      }
+
       const { idleBasePosition, holdTarget, dragVelocity } = stateRef.current;
       idleBasePosition
         .set(0, 0, -IDLE_SCREEN_DISTANCE)
@@ -429,7 +474,11 @@ const BoardDice = memo(({
       dragVelocity.copy(HOST_FLICK);
       diceRef.current.position.copy(idleBasePosition);
       diceRef.current.quaternion.copy(idleQuaternion);
-      throwDice(rollAction.value);
+      throwDice(rollAction.value, {
+        isRemoteReplay: true,
+        startedAt: Number.isFinite(startedAt) ? startedAt : null,
+        submitted: true,
+      });
       return;
     }
 
@@ -439,12 +488,13 @@ const BoardDice = memo(({
     diceRef.current.quaternion.copy(FACE_QUATERNIONS[rollAction.value]);
     resultAnimationRef.current = {
       active: true,
+      initialElapsed: 0,
       startTime: null,
       startPosition: LAND_POSITION.clone(),
       startQuaternion: diceRef.current.quaternion.clone(),
       facesIsolated: false,
     };
-  }, [camera, hostThrow, idleQuaternion, rollAction?.id, rollAction?.value]);
+  }, [camera, fastAnimations, hostThrow, idleQuaternion, rollAction?.id, rollAction?.startedAt, rollAction?.value]);
 
   const beginPickup = (event) => {
     if (!visible || !enabled || !diceRef.current || stateRef.current.mode === 'throwing' || stateRef.current.mode === 'result') return;
@@ -502,11 +552,12 @@ const BoardDice = memo(({
       updateHeldPosition(event);
     }
 
-    throwDice(randomFace());
-    onRollStart?.();
+    const result = randomFace();
+    throwDice(result, { isRemoteReplay: false, startedAt: null, submitted: submitOnThrow });
+    onRollStart?.(result);
   };
 
-  const throwDice = (result) => {
+  const throwDice = (result, { isRemoteReplay = false, startedAt = null, submitted = false } = {}) => {
     const finalRotation = FACE_ROTATIONS[result];
     const throwDirection = stateRef.current.dragVelocity.clone();
 
@@ -545,6 +596,9 @@ const BoardDice = memo(({
       ...stateRef.current,
       mode: 'throwing',
       startTime: null,
+      syncStartedAt: startedAt,
+      isRemoteReplay,
+      submitted,
       startPosition: diceRef.current.position.clone(),
       impactPosition,
       endPosition,
@@ -555,15 +609,34 @@ const BoardDice = memo(({
     };
   };
 
+  const finishDicePresentation = () => {
+    resultAnimationRef.current.active = false;
+    diceRef.current.position.copy(IDLE_POSITION);
+    diceRef.current.quaternion.copy(idleQuaternion);
+    diceRef.current.scale.setScalar(1);
+    diceMaterialsRef.current.forEach((material) => {
+      material.opacity = 1;
+    });
+    setVisibleFaces();
+    stateRef.current.idleBasePosition.copy(IDLE_POSITION);
+    if (enabledRef.current) {
+      diceRef.current.visible = true;
+      stateRef.current.mode = 'idle';
+    } else {
+      diceRef.current.visible = false;
+      stateRef.current.mode = 'hidden';
+    }
+  };
+
   const animateResultDice = (clock, camera) => {
     if (!diceRef.current || !resultAnimationRef.current.active) return;
 
     if (resultAnimationRef.current.startTime === null) {
-      resultAnimationRef.current.startTime = clock.elapsedTime;
+      resultAnimationRef.current.startTime = clock.elapsedTime - (resultAnimationRef.current.initialElapsed || 0);
     }
 
     const elapsed = clock.elapsedTime - resultAnimationRef.current.startTime;
-    const resultDuration = DICE_RESULT_DURATION * (fastAnimations && !hostThrow ? 0.55 : 1);
+    const resultDuration = DICE_RESULT_DURATION * (fastAnimations ? FAST_DICE_TIMING_MULTIPLIER : 1);
     const progress = Math.min(elapsed / resultDuration, 1);
 
     resultTargetPosition
@@ -615,20 +688,7 @@ const BoardDice = memo(({
     }
 
     if (progress >= 1) {
-      resultAnimationRef.current.active = false;
-      diceRef.current.visible = false;
-      diceRef.current.position.copy(IDLE_POSITION);
-      diceRef.current.quaternion.copy(idleQuaternion);
-      diceRef.current.scale.setScalar(1);
-      diceMaterialsRef.current.forEach((material) => {
-        material.opacity = 1;
-      });
-      setVisibleFaces();
-
-      if (stateRef.current.mode === 'result') {
-        stateRef.current.idleBasePosition.copy(IDLE_POSITION);
-        stateRef.current.mode = 'hidden';
-      }
+      finishDicePresentation();
     }
   };
 
@@ -694,7 +754,10 @@ const BoardDice = memo(({
     if (stateRef.current.mode !== 'throwing') return;
 
     if (stateRef.current.startTime === null) {
-      stateRef.current.startTime = clock.elapsedTime;
+      const syncElapsed = Number.isFinite(stateRef.current.syncStartedAt)
+        ? Math.max(0, (getNowRef.current() - stateRef.current.syncStartedAt) / 1000)
+        : 0;
+      stateRef.current.startTime = clock.elapsedTime - syncElapsed;
     }
 
     const elapsed = clock.elapsedTime - stateRef.current.startTime;
@@ -759,17 +822,30 @@ const BoardDice = memo(({
     if (progress >= 1) {
       diceRef.current.position.copy(stateRef.current.endPosition);
       diceRef.current.rotation.copy(stateRef.current.endRotation);
-      stateRef.current.mode = 'result';
-      // The host screen only replays a roll that a phone already submitted.
-      if (!hostThrow) onRollComplete?.(stateRef.current.result);
+      if (!stateRef.current.submitted && !stateRef.current.isRemoteReplay) {
+        stateRef.current.submitted = true;
+        onRollComplete?.(stateRef.current.result);
+      }
 
+      const overshoot = Math.max(0, elapsed - DICE_THROW_DURATION);
+      const resultDuration = DICE_RESULT_DURATION * (fastAnimations ? FAST_DICE_TIMING_MULTIPLIER : 1);
+      if (overshoot >= resultDuration) {
+        finishDicePresentation();
+        return;
+      }
+
+      stateRef.current.mode = 'result';
       resultAnimationRef.current = {
         active: true,
-        startTime: null,
+        initialElapsed: 0,
+        startTime: clock.elapsedTime - overshoot,
         startPosition: stateRef.current.endPosition.clone(),
         startQuaternion: diceRef.current.quaternion.clone(),
         facesIsolated: false,
       };
+      if (overshoot > 0) {
+        animateResultDice(clock, camera);
+      }
     }
   });
 
