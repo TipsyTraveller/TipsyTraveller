@@ -5,11 +5,12 @@ import {
   CHRISTMAS_CHALLENGE_POINTS,
   HIVE_MIND,
   HIVE_MIND_MAX_SCORED_ATTEMPTS,
+  PARTY_ACTIVITIES,
   SYNCHRONIZED_SIP,
   WEATHER_SIPS,
 } from '../constants/partyActivities';
 import { fitText, LINE_HEIGHT } from '../fitText';
-import { getActivityDeadline, getHiveCategoryPicker } from '../partyActivity';
+import { getHiveCategoryPicker } from '../partyActivity';
 import { getCurrentTemperature } from '../services/weather';
 
 function Action({ label, onPress, disabled }) {
@@ -19,29 +20,6 @@ function Action({ label, onPress, disabled }) {
       <Text style={styles.buttonText}>{label}</Text>
     </Pressable>
   );
-}
-
-function ActivityClock({ deadline, getNow, onTimeUp }) {
-  const readClock = () => Math.max(0, Math.ceil((deadline - getNow()) / 1000));
-  const [seconds, setSeconds] = useState(readClock);
-  const onTimeUpRef = useRef(onTimeUp);
-  onTimeUpRef.current = onTimeUp;
-
-  useEffect(() => {
-    const tick = () => {
-      const remaining = Math.max(0, Math.ceil((deadline - getNow()) / 1000));
-      setSeconds(remaining);
-      if (remaining === 0) {
-        clearInterval(interval);
-        onTimeUpRef.current?.();
-      }
-    };
-    const interval = setInterval(tick, 150);
-    tick();
-    return () => clearInterval(interval);
-  }, [deadline, getNow]);
-
-  return <Text accessibilityLabel={`${seconds} seconden`} style={styles.clock}>{String(seconds).padStart(2, '0')}</Text>;
 }
 
 function WeatherActivity({ challenge, canComplete, send, players }) {
@@ -544,32 +522,117 @@ function HiveMindActivity({
   );
 }
 
+function SynchronizedSipActivity({ canAct, canComplete, challenge, compact, isHostScreen, remainingSeconds, send }) {
+  const [pending, setPending] = useState(false);
+  const [actionFailed, setActionFailed] = useState(false);
+  const { stage } = challenge;
+  const duration = Number(challenge.durationSeconds) || PARTY_ACTIVITIES[SYNCHRONIZED_SIP].durationSeconds;
+  const points = challenge.activitySuccessPoints || CHRISTMAS_CHALLENGE_POINTS;
+  const waitingToStart = stage === 'ready';
+  const judging = !waitingToStart && remainingSeconds === 0;
+  const showClock = isHostScreen || (!canComplete && !waitingToStart);
+  const seconds = waitingToStart ? duration : remainingSeconds;
+  const disabled = !canAct || pending;
+
+  const submit = async (action) => {
+    if (disabled) return;
+    setPending(true);
+    setActionFailed(false);
+    try {
+      setActionFailed(!await send(action));
+    } finally {
+      setPending(false);
+    }
+  };
+
+  let instruction;
+  if (waitingToStart) {
+    instruction = `De teamleider start de timer en geeft het startsein. Sluit je ogen, tel zelf in stilte tot ${duration}, neem één slok en zet je glas meteen neer.`;
+  } else if (judging) {
+    instruction = 'Zat er maximaal 1 seconde tussen het eerste en het laatste glas dat neerkwam?';
+  } else {
+    instruction = canComplete && !isHostScreen
+      ? `Ogen dicht. Tel zelf tot ${duration}, neem één slok en zet je glas neer.`
+      : 'Kijk wanneer het eerste en het laatste glas neerkomen. Laat het team in stilte tellen.';
+  }
+
+  return (
+    <View style={[styles.sipContainer, compact && styles.sipContainerCompact]}>
+      <View>
+        <Text style={styles.charadesEyebrow}>{waitingToStart ? 'ZO SPEEL JE' : judging ? 'BESLIS AAN TAFEL' : 'RONDE BEZIG'}</Text>
+        <Text style={[styles.charadesTitle, compact && styles.charadesTitleCompact]}>
+          {judging ? 'Was het synchroon?' : challenge.title}
+        </Text>
+      </View>
+      <View style={[styles.sipPanel, compact && styles.sipPanelCompact]}>
+        {showClock && (
+          <Text
+            accessibilityLabel={`${seconds} seconden`}
+            style={[styles.sipClock, compact && styles.sipClockCompact, isHostScreen && !compact && styles.sipClockHost]}
+          >
+            {`00:${String(seconds).padStart(2, '0')}`}
+          </Text>
+        )}
+        <Text style={[styles.sipInstructions, compact && styles.sipInstructionsCompact]}>{instruction}</Text>
+        {waitingToStart && (
+          <Text style={[styles.sipRules, compact && styles.sipInstructionsCompact]}>
+            {`Beslis met je team of laat de andere teams oordelen. Maximaal 1 seconde verschil = ${points} punten. Anders neemt elke speler één extra slok.`}
+          </Text>
+        )}
+      </View>
+      {canComplete && (waitingToStart || judging) ? (
+        <View style={styles.hiveActionRow}>
+          {judging && (
+            <Pressable
+              accessibilityRole="button"
+              disabled={disabled}
+              onPress={() => submit({ type: 'judgeActivity', success: false })}
+              style={[styles.hiveActionButton, styles.hiveFailButton, disabled && styles.disabled]}
+            >
+              <Text style={styles.hiveButtonLightText}>Meer dan 1 seconde</Text>
+            </Pressable>
+          )}
+          <Pressable
+            accessibilityRole="button"
+            disabled={disabled}
+            onPress={() => submit(judging ? { type: 'judgeActivity', success: true } : { type: 'startActivity' })}
+            style={[styles.hiveActionButton, styles.hiveSuccessButton, disabled && styles.disabled]}
+          >
+            <Text style={styles.hiveButtonDarkText}>{judging ? 'Maximaal 1 seconde' : `Start ${duration} seconden`}</Text>
+          </Pressable>
+        </View>
+      ) : judging ? (
+        <Text style={styles.charadesStatusText}>De teamleider legt de uitslag vast op de telefoon</Text>
+      ) : null}
+      {actionFailed && (
+        <Text accessibilityLiveRegion="polite" style={styles.charadesEyebrow}>Kon niet opslaan. Probeer opnieuw.</Text>
+      )}
+    </View>
+  );
+}
+
 export default function PartyActivityView({
   activeTeamId,
   challenge,
   canComplete,
   ready = true,
-  canFinalizeTimeout,
   compact = false,
   gamePieces = [],
   isHostScreen,
-  getNow,
   onAction,
   players,
   remainingSeconds,
   teamMembers,
 }) {
-  const { stage, activityKind: kind, activityRoundId } = challenge;
-  const [syncReady, setSyncReady] = useState(false);
-  const charades = kind === CHARADES;
-  const syncSip = kind === SYNCHRONIZED_SIP;
-  const hiveMind = kind === HIVE_MIND;
+  const { activityKind: kind, activityRoundId } = challenge;
   const canAct = canComplete && ready;
-  const timed = syncSip && stage === 'playing';
-  const send = (action) => onAction({ ...action, roundId: activityRoundId, ...(hiveMind ? { misses: challenge.hiveMisses || 0 } : {}) });
-  const judge = (success) => send({ type: 'judgeActivity', success });
+  const send = (action) => onAction({
+    ...action,
+    roundId: activityRoundId,
+    ...(kind === HIVE_MIND ? { misses: challenge.hiveMisses || 0 } : {}),
+  });
 
-  if (charades) {
+  if (kind === CHARADES) {
     const resolvedRemaining = Number.isFinite(remainingSeconds)
       ? remainingSeconds
       : Number(challenge.durationSeconds) || 30;
@@ -586,7 +649,21 @@ export default function PartyActivityView({
     );
   }
 
-  if (hiveMind) {
+  if (kind === SYNCHRONIZED_SIP) {
+    return (
+      <SynchronizedSipActivity
+        canAct={canAct}
+        canComplete={canComplete}
+        challenge={challenge}
+        compact={compact}
+        isHostScreen={isHostScreen}
+        remainingSeconds={remainingSeconds}
+        send={send}
+      />
+    );
+  }
+
+  if (kind === HIVE_MIND) {
     return (
       <HiveMindActivity
         activeTeamId={activeTeamId}
@@ -605,35 +682,7 @@ export default function PartyActivityView({
   return (
     <ScrollView style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <Text style={styles.title}>{challenge.title}</Text>
-      {kind === WEATHER_SIPS ? (
-        <WeatherActivity challenge={challenge} canComplete={canAct} players={players} send={send} />
-      ) : stage === 'result' ? (
-        <>
-          <Text style={styles.copy}>{challenge.result === 'completed' ? 'Gelukt!' : 'Niet gelukt.'}</Text>
-          {Number.isFinite(challenge.pointsAwarded) && (
-            <Text style={styles.copy}>{challenge.pointsAwarded > 0 ? '+' : ''}{challenge.pointsAwarded} punten</Text>
-          )}
-          {syncSip && <Text style={styles.copy}>
-            {challenge.result === 'failed' ? 'Iedereen van het spelende team neemt nog één slok.' : 'Dat was tegelijk.'}
-          </Text>}
-        </>
-      ) : (
-        <>
-          <Text style={styles.copy}>{challenge.prompt}</Text>
-          {timed && <ActivityClock key={challenge.startedAt}
-            deadline={getActivityDeadline(challenge)} getNow={getNow}
-            onTimeUp={syncSip ? () => setSyncReady(true) : null} />}
-          {canAct && stage === 'ready' && (
-            <Action label="Start 15 seconden" onPress={() => send({ type: 'startActivity' })} />
-          )}
-          {canAct && stage === 'playing' && (!syncSip || syncReady) && (
-            <View style={styles.row}>
-              <Action label="Tegelijk" onPress={() => judge(true)} />
-              <Action label="Meer dan 1 seconde verschil" onPress={() => judge(false)} />
-            </View>
-          )}
-        </>
-      )}
+      {kind === WEATHER_SIPS && <WeatherActivity challenge={challenge} canComplete={canAct} players={players} send={send} />}
     </ScrollView>
   );
 }
@@ -644,7 +693,6 @@ const styles = StyleSheet.create({
   title: { color: '#20272b', fontSize: 19, fontWeight: '700' },
   copy: { color: '#20272b', fontSize: 15 },
   credit: { color: '#58504c', fontSize: 11 },
-  clock: { color: '#20272b', fontSize: 38, fontWeight: '800', fontVariant: ['tabular-nums'] },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' },
   button: { alignSelf: 'flex-start', borderRadius: 6, backgroundColor: '#22372f', paddingHorizontal: 10, paddingVertical: 9 },
   buttonText: { color: '#fff8e6', fontSize: 14, fontWeight: '600' },
@@ -843,6 +891,61 @@ const styles = StyleSheet.create({
   charadesPressed: {
     opacity: 0.86,
     transform: [{ translateY: 2 }],
+  },
+  sipContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    gap: 12,
+  },
+  sipContainerCompact: {
+    gap: 6,
+  },
+  sipPanel: {
+    alignItems: 'center',
+    backgroundColor: '#2C3E50',
+    borderColor: '#111111',
+    borderRadius: 9,
+    borderWidth: 3,
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  sipPanelCompact: {
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  sipClock: {
+    color: '#FFD166',
+    fontFamily: 'dogicapixelbold',
+    fontSize: 32,
+    lineHeight: 40,
+  },
+  sipClockCompact: {
+    fontSize: 23,
+    lineHeight: 28,
+  },
+  sipClockHost: {
+    fontSize: 52,
+    lineHeight: 64,
+  },
+  sipInstructions: {
+    color: '#FFF1CD',
+    fontFamily: 'dogicapixel',
+    fontSize: 11,
+    lineHeight: 18,
+    textAlign: 'center',
+  },
+  sipRules: {
+    color: '#FFD166',
+    fontFamily: 'dogicapixel',
+    fontSize: 10,
+    lineHeight: 17,
+    textAlign: 'center',
+  },
+  sipInstructionsCompact: {
+    fontSize: 8,
+    lineHeight: 13,
   },
   hiveCentered: {
     flex: 1,

@@ -22,7 +22,7 @@ import { fitText, LINE_HEIGHT } from '../fitText';
 import WordResult from './WordResult';
 import { getDrinkRecipientNames } from '../drinkLedger';
 import PartyActivityView from './PartyActivityView';
-import { CHARADES, HIVE_MIND, PARTY_ACTIVITY_TYPE } from '../constants/partyActivities';
+import { CHARADES, HIVE_MIND, PARTY_ACTIVITIES, PARTY_ACTIVITY_TYPE, SYNCHRONIZED_SIP } from '../constants/partyActivities';
 import { QUIZ_CHALLENGE_TYPE } from '../constants/quiz';
 import {
   getGeoPhotoDeadline,
@@ -187,8 +187,8 @@ const CardBack = ({ compact, style }) => (
 const ChallengePopup = ({
   activeTeamId,
   autoAdvance = false,
-  canComplete = true,
-  canFinalizeTimeout = canComplete,
+  canComplete: canControlChallenge = true,
+  canFinalizeTimeout = canControlChallenge,
   challenge,
   difficulty = 'easy',
   gamePieces = [],
@@ -299,10 +299,15 @@ const ChallengePopup = ({
   const isPartyActivity = challenge?.type === PARTY_ACTIVITY_TYPE;
   const isCharadesActivity = isPartyActivity && challenge?.activityKind === CHARADES;
   const isHiveMindActivity = isPartyActivity && challenge?.activityKind === HIVE_MIND;
+  const isSynchronizedSip = isPartyActivity && challenge?.activityKind === SYNCHRONIZED_SIP;
+  const isHostDisplay = Boolean(isHostScreen ?? party?.large);
+  const isSipHostDisplay = isSynchronizedSip && isHostDisplay;
+  const canComplete = canControlChallenge && !isSipHostDisplay;
   const sharedStage = challenge?.stage || (
     isGeoGuessrChallenge ? 'photo' : (isCountryWordChallenge || isPersonalMatchChallenge) ? 'result' : 'playing'
   );
-  const challengeDuration = Number(challenge?.durationSeconds) || 30;
+  const challengeDuration = Number(challenge?.durationSeconds)
+    || (isSynchronizedSip ? PARTY_ACTIVITIES[SYNCHRONIZED_SIP].durationSeconds : 30);
   const photoDuration = Number(challenge?.photoDurationSeconds) || GEO_GUESSR_PHOTO_SECONDS;
   const pinDuration = Number(challenge?.pinDurationSeconds) || GEO_GUESSR_PIN_SECONDS;
   const geoRoundId = isGeoGuessrChallenge ? challenge?.geoRoundId : null;
@@ -407,18 +412,18 @@ const ChallengePopup = ({
       return () => clearInterval(interval);
     }
 
-    if (isCharadesActivity && challengeStage === 'playing') {
+    if ((isCharadesActivity || isSynchronizedSip) && challengeStage === 'playing') {
       const startedAt = Number(challenge?.startedAt) || getNow();
       const deadline = startedAt + challengeDuration * 1000;
       let pending = false;
-      const updateCharadesTimer = () => {
+      const updateActivityTimer = () => {
         const now = getNow();
         const nextRemaining = Math.min(
           challengeDuration,
           Math.max(0, Math.ceil((deadline - now) / 1000))
         );
         setRemainingSeconds(nextRemaining);
-        if (now >= deadline && canFinalizeTimeout && !pending) {
+        if (isCharadesActivity && now >= deadline && canFinalizeTimeout && !pending) {
           pending = true;
           Promise.resolve(challengeActionRef.current?.({
             type: 'timeoutCharades',
@@ -426,8 +431,8 @@ const ChallengePopup = ({
           })).finally(() => { pending = false; });
         }
       };
-      updateCharadesTimer();
-      const interval = setInterval(updateCharadesTimer, 150);
+      updateActivityTimer();
+      const interval = setInterval(updateActivityTimer, 150);
       return () => clearInterval(interval);
     }
 
@@ -482,6 +487,7 @@ const ChallengePopup = ({
     isGeoGuessrChallenge,
     isPersonalMatchChallenge,
     isSizeItUpChallenge,
+    isSynchronizedSip,
     photoDuration,
     pinDuration,
     visible,
@@ -534,7 +540,6 @@ const ChallengePopup = ({
     visible,
   ]);
 
-  const isHostDisplay = Boolean(isHostScreen ?? party?.large);
   const activeWordPerformer = canComplete && !isHostDisplay;
   const canDismissExplanation = activeWordPerformer || (isHostDisplay && isHost);
 
@@ -682,7 +687,7 @@ const ChallengePopup = ({
   };
   const skippedPhoneHandoff = (isPersonalMatchChallenge || isCountryWordChallenge)
     && challengeStage === 'result' && !challenge.result;
-  let timer = isQuizChallenge || isPersonalMatchChallenge || skippedPhoneHandoff ? null : getChallengeTimer(challenge);
+  let timer = isQuizChallenge || isPersonalMatchChallenge || isSynchronizedSip || skippedPhoneHandoff ? null : getChallengeTimer(challenge);
   if (hasPersonalGeoTimer) {
     timer = challengeStage === 'waiting' ? null : `${String(geoRemainingSeconds).padStart(2, '0')} SEC`;
   } else if (
@@ -774,7 +779,7 @@ const ChallengePopup = ({
   const usesWordResult = isResultCard
     && !isGeoGuessrChallenge
     && !isSizeItUpChallenge
-    && (!isPartyActivity || isCharadesActivity || isHiveMindActivity);
+    && (!isPartyActivity || isCharadesActivity || isHiveMindActivity || isSynchronizedSip);
   const resultBand = isResultCard ? {
     height: cardHeight - CARD_SHADOW - CARD_BORDER * 2,
     width: cardWidth - CARD_SHADOW - CARD_BORDER - (compact ? STUB_WIDTH_COMPACT : STUB_WIDTH),
@@ -820,6 +825,16 @@ const ChallengePopup = ({
         points: success ? Number(challenge.pointsAwarded) || 0 : 0,
         drinkers: [],
         sips: resolvedPenaltySips,
+      };
+    } else if (isSynchronizedSip) {
+      const success = challenge.result === 'completed';
+      result = {
+        success,
+        title: success ? 'SYNCHROON!' : 'NIET SYNCHROON',
+        detail: success ? 'Maximaal 1 seconde verschil' : 'Neem elk nog één slok',
+        points: challenge.pointsAwarded ?? 0,
+        drinkers: getDrinkers('wholeTeam'),
+        drinkHeading: success ? '1 SLOK PER SPELER, AL GENOMEN' : '2 SLOKKEN TOTAAL PER SPELER',
       };
     } else if (isHiveMindActivity) {
       const success = challenge.result === 'completed';
@@ -1088,7 +1103,7 @@ const ChallengePopup = ({
                             ? 'Beeld uit'
                             : isHiveMindActivity
                               ? 'Hive Mind'
-                              : 'Country Challenge'}
+                              : isSynchronizedSip ? 'Synchroon-Slok' : 'Country Challenge'}
                 </Text>
                 {challenge.landmark ? (
                   <View style={styles.landmark}>
@@ -1111,56 +1126,58 @@ const ChallengePopup = ({
                   <BetResults lines={party.betResultLines} results={party.betResults} />
                 ) : null}
               </ScrollView>
-              <View style={styles.buttonWrap}>
-                {autoAdvanceSeconds !== null ? (
-                  <View style={styles.autoAdvanceRow}>
-                    <Text style={styles.autoAdvanceText}>{`NEXT TURN IN ${autoAdvanceSeconds}`}</Text>
-                    {canComplete ? (
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel="Cancel automatic turn advance"
-                        onPress={onCancelAutoAdvance}
-                        style={({ pressed }) => [
-                          styles.cancelAutoAdvanceButton,
-                          pressed && styles.completeButtonPressed,
-                        ]}
-                      >
-                        <Text style={styles.cancelAutoAdvanceText}>CANCEL</Text>
-                      </Pressable>
-                    ) : null}
-                  </View>
-                ) : null}
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={canFinishChallenge
-                    ? (party?.onShowResultSign
-                      ? 'Show result sign and drinks'
-                      : (challenge.isDetour
-                        ? 'Complete challenge and continue detour'
-                        : 'Complete challenge and start next turn'))
-                    : canComplete
-                      ? 'Complete the challenge before starting the next turn'
-                      : `Waiting for ${teamLabel} to complete the challenge`}
-                  disabled={!canFinishChallenge || tearing || !ready}
-                  onPress={handleComplete}
-                  style={({ pressed }) => [
-                    styles.completeButton,
-                    !canFinishChallenge && styles.completeButtonDisabled,
-                    pressed && styles.completeButtonPressed,
-                  ]}
-                >
-                  <Text style={styles.completeButtonText}>
-                    {canFinishChallenge
+              {!isSipHostDisplay && (
+                <View style={styles.buttonWrap}>
+                  {autoAdvanceSeconds !== null ? (
+                    <View style={styles.autoAdvanceRow}>
+                      <Text style={styles.autoAdvanceText}>{`NEXT TURN IN ${autoAdvanceSeconds}`}</Text>
+                      {canComplete ? (
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel="Cancel automatic turn advance"
+                          onPress={onCancelAutoAdvance}
+                          style={({ pressed }) => [
+                            styles.cancelAutoAdvanceButton,
+                            pressed && styles.completeButtonPressed,
+                          ]}
+                        >
+                          <Text style={styles.cancelAutoAdvanceText}>CANCEL</Text>
+                        </Pressable>
+                      ) : null}
+                    </View>
+                  ) : null}
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={canFinishChallenge
                       ? (party?.onShowResultSign
-                        ? 'Show Result'
-                        : (challenge.isDetour ? 'Continue Detour' : 'Next Turn'))
-                      : canComplete && (isPersonalMatchChallenge || isCharadesActivity || isHiveMindActivity) ? 'In Progress' : 'Watching'}
-                  </Text>
-                  {canFinishChallenge ? null : (
-                    <Text style={styles.completeButtonSubText}>{canComplete ? 'Finish the challenge' : `Waiting for ${teamLabel}`}</Text>
-                  )}
-                </Pressable>
-              </View>
+                        ? 'Show result sign and drinks'
+                        : (challenge.isDetour
+                          ? 'Complete challenge and continue detour'
+                          : 'Complete challenge and start next turn'))
+                      : canComplete
+                        ? 'Complete the challenge before starting the next turn'
+                        : `Waiting for ${teamLabel} to complete the challenge`}
+                    disabled={!canFinishChallenge || tearing || !ready}
+                    onPress={handleComplete}
+                    style={({ pressed }) => [
+                      styles.completeButton,
+                      !canFinishChallenge && styles.completeButtonDisabled,
+                      pressed && styles.completeButtonPressed,
+                    ]}
+                  >
+                    <Text style={styles.completeButtonText}>
+                      {canFinishChallenge
+                        ? (party?.onShowResultSign
+                          ? 'Show Result'
+                          : (challenge.isDetour ? 'Continue Detour' : 'Next Turn'))
+                        : canComplete && (isPersonalMatchChallenge || isCharadesActivity || isHiveMindActivity || isSynchronizedSip) ? 'In Progress' : 'Watching'}
+                    </Text>
+                    {canFinishChallenge ? null : (
+                      <Text style={styles.completeButtonSubText}>{canComplete ? 'Finish the challenge' : `Waiting for ${teamLabel}`}</Text>
+                    )}
+                  </Pressable>
+                </View>
+              )}
               </View>
               <SantaHat width={52} rotate={-22} style={{ left: -18, top: -20 }} />
             </Animated.View>
@@ -1233,8 +1250,8 @@ const ChallengePopup = ({
                   gamePieces={gamePieces} onChallengeAction={onChallengeAction} teamLabel={teamLabel} />
               ) : isPartyActivity ? (
                 <PartyActivityView key={challenge.activityRoundId} activeTeamId={activeTeamId} challenge={challenge}
-                  canComplete={canComplete} ready={ready} canFinalizeTimeout={canFinalizeTimeout}
-                  compact={compact} gamePieces={gamePieces} isHostScreen={isHostDisplay} getNow={getNow}
+                  canComplete={canComplete} ready={ready}
+                  compact={compact} gamePieces={gamePieces} isHostScreen={isHostDisplay}
                   onAction={onChallengeAction} players={teamPlayers} remainingSeconds={remainingSeconds}
                   teamMembers={teamMembers} />
               ) : isCountryWordChallenge ? renderCountryWordContent() : (

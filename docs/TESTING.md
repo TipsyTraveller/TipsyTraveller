@@ -139,14 +139,16 @@ Assign a quiz and test both outcomes. A wrong answer adds 3 sips to each active
 teammate and zero quiz points. A correct answer prompts the active leader to
 choose a different team, then adds 10 points and 3 sips to each recipient.
 Check the phone and TV results and verify that repeating a submission has no effect.
-For the party activities, check the 15-second jury clock on the TV, charades
+For Blinde Synchroon-Slok, start the 15-second clock from the active phone and
+check that the TV displays the round without controls. Record the decision on
+the active phone after the countdown. For the other activities, check charades
 word visibility and synchronized 30-second countdown, a missed charades stop
 caught at the finish, Hive Mind retries, and weather distribution adding the
 confirmed total across the team.
-On the Christmas board, roll in the final five legs with every opponent outside
-that stretch and at least four legs behind. Verify the barrier appears once per
-game. Try both outcomes. Clearing the timed challenge gives up the triggering turn,
-while accepting the detour or timing out opens the checkpoint route next turn.
+On the Christmas board, roll across the Ukraine–Moldova border. Verify the barrier
+appears once per game and either choice ends the triggering turn. On the detour,
+verify checkpoint challenges award zero points. In Moldova, verify the team's
+regular landing challenge opens and a successful result can earn points.
 At the finish, check that the standings order teams by points and display their
 arrival positions separately.
 

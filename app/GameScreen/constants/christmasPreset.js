@@ -20,7 +20,11 @@ export const CHRISTMAS_PRESET = {
       0,
     ),
     sizeItUp('cross-dog-guitar'),
-    activity(SYNCHRONIZED_SIP, 'Blinde Synchroon-Slok', 'Sluit allemaal je ogen en tel in stilte tot 15. Probeer op hetzelfde moment één slok te nemen en je glas neer te zetten. De andere teams zijn jury. Zit er meer dan één seconde tussen, dan neemt iedereen van jullie team nog één slok.'),
+    activity(
+      SYNCHRONIZED_SIP,
+      'Blinde Synchroon-Slok',
+      'De teamleider start de timer en geeft het startsein. Sluit je ogen, tel in stilte tot 15, neem één slok en zet je glas meteen neer. Beslis met je team of laat de andere teams oordelen. Maximaal 1 seconde verschil levert 10 punten op. Anders neemt elke speler één extra slok.',
+    ),
   ],
   'united-kingdom': [
     charades('sneeuwengel'),
@@ -68,7 +72,11 @@ export const CHRISTMAS_PRESET = {
   ],
   netherlands: [
     sizeItUp('cross-palm-bus'),
-    activity(SYNCHRONIZED_SIP, 'Blinde Synchroon-Slok', 'Sluit allemaal je ogen en tel in stilte tot 15. Probeer op hetzelfde moment één slok te nemen en je glas neer te zetten. De andere teams beoordelen of er hoogstens één seconde tussen zit.'),
+    activity(
+      SYNCHRONIZED_SIP,
+      'Blinde Synchroon-Slok',
+      'Zodra de teamleider start zegt, sluit iedereen de ogen en telt zelf in stilte tot 15. Neem één slok en zet je glas meteen neer. Vergelijk het eerste en laatste glas met je team, of vraag de andere teams om te oordelen. Maximaal 1 seconde verschil is 10 punten waard. Bij meer verschil neemt iedereen één extra slok.',
+    ),
     charades('glühweinkraam'),
   ],
   germany: [

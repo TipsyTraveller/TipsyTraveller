@@ -95,7 +95,8 @@ games follow the same sequence without Firebase.
 ## Size It Up
 
 Every bundled country includes `size-it-up` (`type: sizeItUp`) as a normal
-single-team landing challenge. It is never selected for a Roadside Duel or detour.
+single-team landing challenge. It can be played on rejoining the main route in
+Moldova after the Christmas detour.
 The active team sees one deterministic cross-category comparison from a versioned
 32-round travel pool pairing different item types across animals, vehicles, objects,
 and landmarks. Previously used comparisons are excluded until the pool is exhausted.
@@ -165,10 +166,13 @@ runs out, the round fails automatically and awards zero. If a team misses the
 scheduled stop, its charades card is played at the finish, including when a
 detour ends there.
 
-For Blinde Synchroon-Slok the TV shows 15 seconds. The other teams judge whether
-everyone sipped and set down their glasses within one second of each other. The
-leader records the verdict. The ledger records one sip per player, plus one if
-the team missed, awarding 10 points for success and zero for failure.
+For Blinde Synchroon-Slok the active leader starts a shared 15-second countdown.
+The TV displays the countdown while the active team counts silently with eyes
+closed, takes one sip, and sets down their glasses. The team can decide for itself
+or ask the other teams whether at most one second passed between the first and
+last glass touching down. After the countdown the active leader records that
+decision on the phone. The ledger records one sip per player, plus one if the
+team missed, awarding 10 points for success and zero for failure.
 
 Hive Mind names a player from another team on the phone and TV to supply a
 category while the active team tries to say a matching word (at least two

@@ -73,7 +73,7 @@ export function ResultBand({ detail, height, points = null, shrink = 1, success,
  * End of a judged card: the verdict in a coloured band, then everyone who drinks.
  * `detail` is the line under the verdict; leave `points` out for cards without a score.
  */
-export default function WordResult({ detail, drinkers, height, points = null, sips, success, title, width }) {
+export default function WordResult({ detail, drinkers, drinkHeading, height, points = null, sips, success, title, width }) {
   const scale = Math.max(0.75, Math.min(1.6, height / DESIGN_HEIGHT));
   const size = (value) => value * scale;
   const innerWidth = width - size(PADDING) * 2;
@@ -89,7 +89,7 @@ export default function WordResult({ detail, drinkers, height, points = null, si
       <ResultBand detail={detail} height={height} points={points} success={success} title={title} width={width} />
       <View style={[styles.drinks, { paddingHorizontal: size(PADDING), gap: size(14) }]}>
         <FittedText max={size(16)} width={innerWidth} style={styles.heading}>
-          {nobodyDrinks ? 'NOBODY DRINKS' : `${amount} ${drinkers.length > 1 ? 'EACH FOR' : 'FOR'}`}
+          {drinkHeading ?? (nobodyDrinks ? 'NOBODY DRINKS' : `${amount} ${drinkers.length > 1 ? 'EACH FOR' : 'FOR'}`)}
         </FittedText>
         {nobodyDrinks ? null : (
           <View style={[styles.names, { gap: size(GAP) }]}>

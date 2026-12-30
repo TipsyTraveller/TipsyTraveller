@@ -867,7 +867,7 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
 
       if (isDetourMovement && action.detourSegmentType === 'waypoint') {
         // Schema 6 stored zero-based waypoint indexes. Schema 7 stores the
-        // current detour node, where 0 is the branch and 1/2 are waypoints.
+        // current detour node, where 0 is the branch and waypoints are one-based.
         const detourStep = action.detourStartStep === undefined
           ? (Number(action.detourStep) || 0) + 1
           : (Number(action.detourStep) || 0);
@@ -935,7 +935,9 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
           challengeStop: null,
           challengeStopData: stop,
           challengeId,
-          challengeRound,
+          challengeRound: challengeRound || (betaScenario?.eventId === CHRISTMAS_EVENT_ID
+            ? { stage: 'playing', drinkRules: { ...detourChallenge.drinkRules } }
+            : null),
           targetCursors,
           usedChallengeKeys: challengeKey
             ? [...new Set([...(current.usedChallengeKeys || []), challengeKey])]
@@ -977,7 +979,8 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
           )
         : current.careerCounters;
 
-      if (action.roadblockChoice && !hasPartyActivityLanding(
+      const isChristmasDetourArrival = isDetourMovement && betaScenario?.eventId === CHRISTMAS_EVENT_ID;
+      if (action.roadblockChoice && !isChristmasDetourArrival && !hasPartyActivityLanding(
         betaScenario, routeModel.countryStops, targetLeg, action.teamId, previousProgress
       )) {
         const nextTeamId = getNextActiveTeamId(teamIds, teamProgress, action.teamId);
@@ -1319,6 +1322,9 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
           trueRatio: round.trueRatio,
         });
         const resultActionId = `${current.sessionId}:${current.turnNumber}:size-it-up`;
+        const pointsAwarded = current.currentAction?.detourSegmentType === 'destination'
+          ? getOrdinaryChristmasPoints(betaScenarioRef.current, evaluation.passed, false)
+          : null;
         const drinkRule = evaluation.passed
           ? (challenge.drinkRules?.success || 'none')
           : (challenge.drinkRules?.failure || 'wholeTeam');
@@ -1336,11 +1342,12 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
         return {
           ...current,
           revision: (current.revision || 0) + 1,
-          teamProgress: nextTeamProgress,
+          teamProgress: awardChallengePoints(nextTeamProgress, current.activeTeamId, pointsAwarded),
           challengeRound: {
             ...round,
             stage: 'result',
             result: evaluation.passed ? 'passed' : 'failed',
+            ...(pointsAwarded !== null ? { pointsAwarded } : {}),
             estimatedRatio: evaluation.estimatedRatio,
             errorPercent: evaluation.errorPercent,
             timedOut: isTimeout,
@@ -1514,8 +1521,8 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
         if (current.sessionId !== gameplay?.sessionId || current.turnNumber !== gameplay?.turnNumber
           || current.challengeId !== gameplay?.challengeId || current.challengeStop !== gameplay?.challengeStop) return undefined;
         const succeeded = ordinaryResult === 'completed';
-        const pointsAwarded = getOrdinaryChristmasPoints(betaScenarioRef.current, succeeded,
-          current.challengeStopData && !current.challengeStopData.betaSourceStopId);
+        const isDetour = current.roadblock?.choice === 'detour' && current.roadblock.status === 'detourChallenge';
+        const pointsAwarded = getOrdinaryChristmasPoints(betaScenarioRef.current, succeeded, isDetour);
         const resultActionId = `${current.sessionId}:${current.turnNumber}:${ordinaryResult}`;
         const drinkRule = succeeded ? round.drinkRules?.success : round.drinkRules?.failure;
         const nextTeamProgress = addDrinksByRule({

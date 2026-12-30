@@ -19,6 +19,7 @@ import {
   HOST_THROW_BUFFER,
 } from '../app/GameScreen/constants/diceBounds.js';
 import { DEFAULT_COUNTRY_STOPS, resolveGameRouteStops, validateGeneratedRoute } from '../app/GameScreen/constants/countryStops.js';
+import { SYNCHRONIZED_SIP } from '../app/GameScreen/constants/partyActivities.js';
 import { createRouteModel } from '../app/GameScreen/constants/route.js';
 import { FAST_DICE_TIMING_MULTIPLIER } from '../app/GameScreen/constants/roomRules.js';
 import { compareTeamStandings, getRollTiming, getTeamScore } from '../app/GameScreen/gameplayState.js';
@@ -147,7 +148,15 @@ test('every playable Christmas stop has three different fixed assignments and pl
   assert.equal(Object.keys(snapshot.eventScenario.stops).length, stops.length - 2);
   const assignments = Object.values(plan.stops).flatMap(Object.values);
   assert.equal(assignments.length, 69);
-  assert.equal(new Set(assignments.map(getChristmasAssignmentKey)).size, assignments.length);
+  const irelandSip = plan.stops.ireland.team3;
+  const netherlandsSip = plan.stops.netherlands.team2;
+  assert.equal(irelandSip.kind, SYNCHRONIZED_SIP);
+  assert.equal(netherlandsSip.kind, SYNCHRONIZED_SIP);
+  const otherAssignments = assignments.filter((assignment) => assignment !== irelandSip && assignment !== netherlandsSip);
+  const otherKeys = new Set(otherAssignments.map(getChristmasAssignmentKey));
+  assert.equal(otherKeys.size, otherAssignments.length);
+  assert.ok(!otherKeys.has(getChristmasAssignmentKey(irelandSip)));
+  assert.ok(!otherKeys.has(getChristmasAssignmentKey(netherlandsSip)));
   assert.equal(assignments.filter(({ title, type }) => title && !type).length, 12);
 
   const typesByTeam = Object.fromEntries(teamIds.map((teamId) => [teamId, new Set()]));
@@ -370,84 +379,131 @@ test('Christmas drink adjustments update personal and team totals without changi
   assert.equal(progress().challengePoints, 10);
 });
 
-test('each Christmas finish approach has a detour that rejoins at its next stop', () => {
+const moldovaLeg = routeStops.findIndex(({ id }) => id === 'moldova');
+
+test('Christmas detour length scales with the lead and rejoins in Moldova', () => {
   const routeModel = createRouteModel(routeStops);
-  for (let fromLeg = routeModel.finalStopIndex - 5; fromLeg < routeModel.finalStopIndex; fromLeg += 1) {
-    const targetLeg = fromLeg + 1;
+  const fromLeg = moldovaLeg - 1;
+  for (const [lead, checkpoints] of [[0, 1], [1, 1], [2, 2], [3, 2], [4, 3], [5, 3], [6, 4]]) {
     const event = createRoadblockEvent({
-      action: { id: `test-${fromLeg}`, teamId: 'team1', fromLeg, targetLeg },
-      routeModel, christmas: true, turnNumber: 10,
+      action: { id: 'moldova-roll', teamId: 'team1', fromLeg, targetLeg: moldovaLeg },
+      routeModel, christmas: true, turnNumber: 10, lead,
     });
     const path = createRoadblockRouteModel(createRoadblockMovementPath({ event, routeModel, type: 'detour' }));
-    assert.equal(path.finalStopIndex, 3);
-    assert.equal(path.countryStops[0].id, routeStops[fromLeg].id);
-    assert.equal(path.countryStops[3].id, routeStops[targetLeg].id);
-    assert.ok(path.length > routeModel.stopDistances[targetLeg] - routeModel.stopDistances[fromLeg]);
+    assert.equal(event.detourStops.length, checkpoints);
+    assert.equal(path.finalStopIndex, checkpoints + 1);
+    assert.equal(path.countryStops[0].id, 'ukraine');
+    assert.equal(path.countryStops[path.finalStopIndex].id, 'moldova');
   }
 });
 
-for (const resolution of ['completed', 'timeout']) {
-  test(`Christmas uses only one late barrier after ${resolution}`, async () => {
-    const h = createMultiplayerHarness({ christmasPlan: createChristmasPlan() });
-    const finalLeg = h.routeModel.finalStopIndex;
-    const setLegs = (first, second, third) => {
-      [first, second, third].forEach((currentLeg, index) => {
-        Object.assign(h.room.gameplay.teamProgress[teamIds[index]], { currentLeg, score: getTeamScore({ currentLeg }) });
-      });
-    };
-    const roll = () => h.client().submitRoll(1);
-    const reachWaiting = () => {
-      h.room.gameplay.phase = 'waiting';
-      h.room.gameplay.activeTeamId = 'team1';
-      h.room.gameplay.turnNumber += 3;
-    };
-    setLegs(finalLeg - 6, 8, 8);
-    assert.equal(await roll(), true);
-    assert.equal(h.room.gameplay.phase, 'moving');
-    reachWaiting();
-    setLegs(finalLeg - 1, finalLeg - 5, finalLeg - 8);
-    assert.equal(await roll(), true);
-    assert.equal(h.room.gameplay.phase, 'moving');
-    reachWaiting();
-    setLegs(finalLeg - 1, finalLeg - 6, finalLeg - 8);
-    const before = structuredClone(h.room.gameplay.teamProgress);
-    assert.equal(await roll(), true);
-    assert.equal(h.room.gameplay.phase, 'roadblock');
-    assert.ok(h.room.gameplay.roadblock.detourStops.length === 2);
-    assert.equal(await h.client('team2').resolveRoadblock('challenge'), false);
-    assert.equal(await h.client().resolveRoadblock('challenge'), true);
-    const event = h.room.gameplay.roadblock;
-    assert.equal(await h.client('team2').resolveRoadblock('timeout'), false);
-    if (resolution === 'timeout') {
-      h.setTime(event.challengeStartedAt + event.challenge.durationSeconds * 1000);
-      assert.equal(await h.client().resolveRoadblock('completed'), false);
-    }
-    assert.equal(await h.client(resolution === 'timeout' ? 'team2' : 'team1').resolveRoadblock(resolution), true);
-    assert.equal(h.room.gameplay.activeTeamId, 'team2');
-    assert.equal(h.room.gameplay.teamProgress.team1.score, before.team1.score);
-    assert.deepEqual(h.room.gameplay.teamProgress.team1.playerDrinks, before.team1.playerDrinks);
+const setupChristmasRoadblock = (lead, activeTeamId = 'team1') => {
+  const h = createMultiplayerHarness({ christmasPlan: createChristmasPlan() });
+  const fromLeg = moldovaLeg - 1;
+  const teamLegs = [fromLeg, fromLeg - lead, fromLeg - lead - 1];
+  h.room.gameplay.activeTeamId = activeTeamId;
+  [activeTeamId, ...teamIds.filter((teamId) => teamId !== activeTeamId)].forEach((teamId, index) => {
+    const currentLeg = teamLegs[index];
+    Object.assign(h.room.gameplay.teamProgress[teamId], { currentLeg, score: getTeamScore({ currentLeg }) });
+  });
+  return h;
+};
 
-    reachWaiting();
-    if (resolution === 'timeout') {
-      assert.equal(await roll(), true);
-      const checkpoint = h.room.gameplay.currentAction;
-      assert.equal(checkpoint.detourSegmentType, 'waypoint');
-      h.setTime(checkpoint.movementEndsAt + 1000);
-      assert.equal(await h.client().completeMovement(checkpoint.id), true);
-      assert.equal(h.room.gameplay.challengeRound.stage, 'playing');
-      assert.equal(h.room.gameplay.teamProgress.team1.score, before.team1.score);
-      assert.equal(await h.client().updateChallenge('COMPLETED'), true);
+test('completing the Christmas roadblock challenge ends the turn and the barrier only appears once', async () => {
+  const h = setupChristmasRoadblock(4);
+  const before = structuredClone(h.room.gameplay.teamProgress);
+  assert.equal(await h.client().submitRoll(1), true);
+  assert.equal(h.room.gameplay.phase, 'roadblock');
+  assert.equal(await h.client('team2').resolveRoadblock('challenge'), false);
+  assert.equal(await h.client().resolveRoadblock('challenge'), true);
+  assert.equal(await h.client('team2').resolveRoadblock('timeout'), false);
+  assert.equal(await h.client().resolveRoadblock('completed'), true);
+  assert.equal(h.room.gameplay.activeTeamId, 'team2');
+  assert.deepEqual(h.room.gameplay.teamProgress, before);
+
+  h.room.gameplay.activeTeamId = 'team1';
+  assert.equal(await h.client().submitRoll(1), true);
+  assert.equal(h.room.gameplay.phase, 'moving');
+  assert.equal(h.room.gameplay.roadblockHistory.length, 1);
+});
+
+for (const [lead, checkpoints] of [[1, 1], [2, 2], [4, 3], [6, 4]]) {
+  test(`Christmas detour tier ${checkpoints} requires a result at each landing and awards zero challenge points`, async () => {
+    const h = setupChristmasRoadblock(lead);
+    const getProgress = () => h.room.gameplay.teamProgress.team1;
+    getProgress().challengePoints = 20;
+    getProgress().score = getTeamScore(getProgress());
+    const before = structuredClone(getProgress());
+    const rollDetour = async () => {
+      h.room.gameplay.activeTeamId = 'team1';
+      assert.equal(await h.client().submitRoll(1), true);
+      const action = h.room.gameplay.currentAction;
+      h.setTime(action.movementEndsAt + 1000);
+      assert.equal(await h.client().completeMovement(action.id), true);
+    };
+
+    assert.equal(await h.client().submitRoll(1), true);
+    assert.equal(h.room.gameplay.phase, 'roadblock');
+    assert.equal(await h.client().resolveRoadblock('detour'), true);
+    assert.equal(h.room.gameplay.activeTeamId, 'team2');
+    assert.equal(getProgress().detour.detourStops.length, checkpoints);
+
+    for (let step = 1; step <= checkpoints; step += 1) {
+      await rollDetour();
+      const gameplay = h.room.gameplay;
+      assert.equal(gameplay.phase, 'challenge');
+      assert.equal(gameplay.roadblock.detourStep, step);
+      assert.equal(gameplay.challengeRound.stage, 'playing');
+      assert.equal(await h.client().completeChallenge(), false);
+      const result = step === 2 ? 'FAILED' : 'COMPLETED';
+      assert.equal(await h.client().updateChallenge(result), true);
+      assert.equal(h.room.gameplay.challengeRound.result, result.toLowerCase());
+      assert.equal(h.room.gameplay.challengeRound.pointsAwarded, 0);
+      assert.equal(getProgress().challengePoints, before.challengePoints);
+      assert.equal(getProgress().score, before.score);
       assert.equal(await h.client().completeChallenge(), true);
-      reachWaiting();
-      assert.equal(await h.client().submitRoll(2), true);
-    } else {
-      assert.equal(await roll(), true);
+      assert.equal(h.room.gameplay.activeTeamId, 'team2');
     }
-    const finish = h.room.gameplay.currentAction;
-    h.setTime(finish.movementEndsAt + 1000);
-    assert.equal(await h.client().completeMovement(finish.id), true);
-    assert.equal(h.room.gameplay.teamProgress.team1.score, getTeamScore({ currentLeg: finalLeg, finishPosition: 1 }));
-    assert.equal(h.room.gameplay.roadblockHistory.length, 1);
+
+    await rollDetour();
+    assert.equal(h.room.gameplay.phase, 'challenge');
+    assert.equal(h.room.gameplay.challengeStop, moldovaLeg);
+    assert.equal(h.room.gameplay.challengeId, h.room.eventScenario.stops.moldova.team1.challengeId);
+    assert.equal(h.room.gameplay.activeTeamId, 'team1');
+    assert.equal(getProgress().currentLeg, moldovaLeg);
+    assert.equal(getProgress().detour, undefined);
+    assert.equal(getProgress().challengePoints, before.challengePoints);
+    assert.equal(getProgress().score, getTeamScore({ currentLeg: moldovaLeg, challengePoints: before.challengePoints }));
+  });
+}
+
+for (const teamId of ['team2', 'team3']) {
+  test(`${teamId} earns points for winning its Moldova challenge after the Christmas detour`, async () => {
+    const h = setupChristmasRoadblock(1, teamId);
+    h.room.gameplay.teamProgress[teamId].hiveMindPlayed = true;
+    assert.equal(await h.client().submitRoll(1), true);
+    assert.equal(await h.client().resolveRoadblock('detour'), true);
+
+    h.room.gameplay.activeTeamId = teamId;
+    assert.equal(await h.client().submitRoll(2), true);
+    const action = h.room.gameplay.currentAction;
+    assert.equal(action.detourSegmentType, 'destination');
+    h.setTime(action.movementEndsAt + 1000);
+    assert.equal(await h.client().completeMovement(action.id), true);
+    assert.equal(h.room.gameplay.challengeId, h.room.eventScenario.stops.moldova[teamId].challengeId);
+    assert.equal(await h.client().completeChallenge(), false);
+
+    const round = h.room.gameplay.challengeRound;
+    const success = teamId === 'team2'
+      ? { type: 'submitSizeEstimate', estimatedRatio: round.trueRatio }
+      : 'COMPLETED';
+    assert.equal(await h.client().updateChallenge(success), true);
+    assert.equal(await h.client().updateChallenge(success), false);
+    assert.equal(h.room.gameplay.challengeRound.pointsAwarded, 10);
+    assert.equal(h.room.gameplay.teamProgress[teamId].challengePoints, 10);
+    assert.equal(h.room.gameplay.teamProgress[teamId].score, getTeamScore({ currentLeg: moldovaLeg, challengePoints: 10 }));
+    assert.equal(await h.client().completeChallenge(), true);
+    assert.notEqual(h.room.gameplay.activeTeamId, teamId);
   });
 }
 

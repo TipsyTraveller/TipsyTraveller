@@ -12,8 +12,8 @@ import { CHRISTMAS_EVENT_ID } from './constants/christmasEvent';
 import { awardChallengePoints } from './gameplayState';
 
 export const getOrdinaryChristmasPoints = (scenario, succeeded, isDetour) => (
-  scenario?.eventId === CHRISTMAS_EVENT_ID && !isDetour
-    ? (succeeded ? CHRISTMAS_CHALLENGE_POINTS : 0)
+  scenario?.eventId === CHRISTMAS_EVENT_ID
+    ? (succeeded && !isDetour ? CHRISTMAS_CHALLENGE_POINTS : 0)
     : null
 );
 

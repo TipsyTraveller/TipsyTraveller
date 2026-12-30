@@ -849,6 +849,8 @@ const GameScreen = ({ navigation, route }) => {
     }
 
     if (localRoadblock?.choice === 'detour' && localRoadblock.status === 'detourChallenge') {
+      if (isChristmas && currentChallenge?.stage !== 'result') return;
+
       const activeProgressForDetour = teamProgress[activePiece.id] || {};
       const nextTeamProgress = {
         ...teamProgress,
@@ -1130,20 +1132,24 @@ const GameScreen = ({ navigation, route }) => {
         trueRatio: currentChallenge.trueRatio,
       });
       const resultActionId = `local:${localTurnNumber}:size-it-up`;
+      const pointsAwarded = currentChallenge.isChristmasDetourArrival
+        ? getOrdinaryChristmasPoints(plannedScenario, evaluation.passed, false)
+        : null;
       const drinkRule = evaluation.passed
         ? (currentChallenge.drinkRules?.success || 'none')
         : (currentChallenge.drinkRules?.failure || 'wholeTeam');
-      setTeamProgress((progress) => addDrinksByRule({
+      setTeamProgress((progress) => awardChallengePoints(addDrinksByRule({
         amount: getResolvedPenaltySips(currentChallenge, gameData?.difficulty),
         rule: drinkRule,
         teamId: activePiece.id,
         teamMembers: currentTeamMembers,
         teamProgress: progress,
-      }));
+      }), activePiece.id, pointsAwarded));
       setCurrentChallenge({
         ...currentChallenge,
         stage: 'result',
         result: evaluation.passed ? 'passed' : 'failed',
+        ...(pointsAwarded !== null ? { pointsAwarded } : {}),
         estimatedRatio: evaluation.estimatedRatio,
         errorPercent: evaluation.errorPercent,
         timedOut: actionType === 'timeoutSizeEstimate',
@@ -1754,7 +1760,7 @@ const GameScreen = ({ navigation, route }) => {
       setLocalRoadblock({ ...localRoadblock, status: 'detourChallenge', detourStep });
       setCurrentChallenge({
         ...detourChallenge,
-        ...(detourRound || {}),
+        ...(detourRound || (isChristmas ? { stage: 'playing' } : {})),
         markerPosition: stop.position,
         isDetour: true,
       });
@@ -1764,6 +1770,7 @@ const GameScreen = ({ navigation, route }) => {
 
     const hasFinishedRoute = landedLeg >= routeModel.finalStopIndex;
     const completedRoadblock = Boolean(localPendingAction?.roadblockChoice);
+    const isChristmasDetourArrival = isChristmas && localPendingAction?.detourSegmentType === 'destination';
     const finishPosition = hasFinishedRoute ? getFinishPosition(teamProgress) : null;
     const previousProgress = teamProgress[pieceId] || {};
     const { detour: _completedDetour, ...progressWithoutDetour } = previousProgress;
@@ -1795,7 +1802,8 @@ const GameScreen = ({ navigation, route }) => {
       ? getPendingCharadesIndex(plannedScenario, routeStops, pieceId, previousProgress)
       : -1;
     const detourActivity = completedRoadblock && hasPartyActivityLanding(plannedScenario, routeStops, landedLeg, pieceId, previousProgress);
-    if ((hasFinishedRoute || completedRoadblock) && !requiredLanding && pendingCharadesIndex < 0 && !detourActivity && !activeDevDrive) {
+    if ((hasFinishedRoute || (completedRoadblock && !isChristmasDetourArrival))
+      && !requiredLanding && pendingCharadesIndex < 0 && !detourActivity && !activeDevDrive) {
       if (nextActiveTeamIndex === null) {
         setState('done');
         return;
@@ -1808,13 +1816,14 @@ const GameScreen = ({ navigation, route }) => {
     }
 
     const challengeSeed = `local-${Date.now()}-${Math.random()}`;
-    setCurrentChallenge(
-      createLocalChallenge(pendingCharadesIndex >= 0 ? pendingCharadesIndex : landedLeg, pieceId, challengeSeed, {
+    setCurrentChallenge({
+      ...createLocalChallenge(pendingCharadesIndex >= 0 ? pendingCharadesIndex : landedLeg, pieceId, challengeSeed, {
         fromLeg: moveStartLeg,
         currentTeamProgress: teamProgress,
         forceType: forcedChallengeType,
-      })
-    );
+      }),
+      ...(isChristmasDetourArrival ? { isChristmasDetourArrival } : {}),
+    });
     setState('challenge');
   };
 
