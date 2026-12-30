@@ -26,6 +26,11 @@ export default function Home ({ navigation }) {
         navigation.navigate( optionType );
     }
 
+    // A Chromecast or other Android TV only ever serves as the big screen.
+    useFocusEffect(useCallback(() => {
+        if (Platform.isTV) navigation.navigate('Tv');
+    }, [navigation]));
+
     // The TV's QR code opens `/?pin=1234`; `/?tv=1234` goes straight to the TV view.
     useEffect(() => {
         if (Platform.OS !== 'web') return;

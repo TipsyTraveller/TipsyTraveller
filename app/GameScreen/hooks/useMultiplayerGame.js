@@ -151,7 +151,10 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
     disconnectedAt: gameData?.disconnectedAt || null,
     hostDeviceID: gameData?.hostDeviceID || null,
     status: gameData?.status || null,
+    tvHost: Boolean(gameData?.tvHost),
   }));
+  const hasTvRef = useRef(false);
+  hasTvRef.current = roomMeta.tvHost;
   const [expiryClock, setExpiryClock] = useState(Date.now());
   const presenceRegistrationRef = useRef(null);
   const normalizationInFlightRef = useRef(false);
@@ -213,6 +216,10 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
     const unsubscribeStatus = onValue(statusRef, (snapshot) => {
       setRoomMeta((current) => ({ ...current, status: snapshot.val() || null }));
     });
+    // A TV can join or leave a room that is already playing.
+    const unsubscribeTv = onValue(ref(db, `games/${gameID}/tvHost`), (snapshot) => {
+      setRoomMeta((current) => ({ ...current, tvHost: Boolean(snapshot.val()) }));
+    });
 
     return () => {
       unsubscribeGameplay();
@@ -223,6 +230,7 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
       unsubscribeHost();
       unsubscribeDisconnectedAt();
       unsubscribeStatus();
+      unsubscribeTv();
     };
   }, [enabled, gameID]);
 
@@ -559,7 +567,7 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
     const action = buildRollAction({
       deviceID,
       gameplay,
-      hostScreen: Boolean(gameDataRef.current?.tvHost),
+      hostScreen: hasTvRef.current,
       inputMethod,
       now: now(),
       roomRules: getRoomRules(gameDataRef.current),

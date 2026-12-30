@@ -13,7 +13,7 @@ export default function BetResults({ large, lines }) {
 }
 
 const styles = StyleSheet.create({
-  wrapper: { position: 'absolute', left: 0, right: 0, bottom: 14, zIndex: 850, alignItems: 'center' },
+  wrapper: { position: 'absolute', left: 0, right: 0, bottom: 14, zIndex: 850, elevation: 85, alignItems: 'center' },
   box: {
     maxWidth: '90%', alignItems: 'center', gap: 6, paddingVertical: 10, paddingHorizontal: 18,
     backgroundColor: '#FFF1CD', borderColor: '#111111', borderWidth: 3, borderRadius: 14,

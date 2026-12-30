@@ -30,8 +30,9 @@ Secret Santa-cadeaus uitdelen. De tv toont het spel, de gsm's dienen om te spele
 - **Pakje per ronde:** heeft elk team gespeeld, dan wijst de tv één speler aan die nog
   niets kreeg. Titels wisselen af: meeste slokken, laatste mislukking, laatste succes,
   laatste verloren gok, loting. Wat overblijft gaat open aan de finish.
-- **Tv:** kamercode en QR-code, spelregels niet op de gsm's maar het routeoverzicht alleen op de tv,
-  bord, kaarten, kamercode, de uitslag van de gokken.
+- **Tv:** kamercode, de regels en de route als slides die vanzelf doorlopen, bord, kaarten en
+  de uitslag van de gokken. De gsm's tonen de regels en de route niet.
+- **Casten:** cast-icoon op de host-gsm, in de lobby en tijdens het spel.
 - Geen wegversperringen of Roadside Duels. Subtiele kerststijl; gsm's spelen liggend.
 
 Kerstkaarten staan in `app/GameScreen/constants/christmasEvent.js`, de titels voor de
@@ -39,36 +40,38 @@ pakjes in `app/GameScreen/party.js`.
 
 ## Op het feest
 
-Spelers gebruiken de app op hun gsm (apk op Android). De laptop (HDMI op de tv) toont
-de webversie als tv-scherm en speelt niet mee. App en laptop vinden elkaar via Firebase:
-ze hebben internet nodig, maar hoeven niet op dezelfde wifi te zitten.
+Alles draait op dezelfde apk: op de Android-gsm van elke teamleider en op de Chromecast met
+Google TV. Eén gsm is host en speelt gewoon mee; het cast-icoon stuurt de kamer naar de tv.
+De toestellen vinden elkaar via Firebase: ze hebben internet nodig, maar hoeven niet op
+dezelfde wifi te zitten. Er is geen laptop nodig.
 
-Een apk werkt niet op een iPhone. Een iPhone speelt mee via de browser (QR-code op de tv).
+1. Open TipsyTraveller op de Chromecast. De tv toont een nummer, bijvoorbeeld `TV 482`.
+2. Tik op de host-gsm op **Kersteditie** en typ je naam.
+3. Tik bovenaan op het cast-icoon en kies het nummer van de tv. De tv toont nu de kamercode.
+4. De twee andere leiders openen de app, tikken op **Join game** en typen de kamercode en een naam.
+5. Typ op de host-gsm de andere spelers bij en tik op **Start**. Kies per gsm een voertuig.
+6. De tv toont vanzelf de regels en de route (ongeveer een minuut). De host-gsm kan dat overslaan.
 
-1. Op de laptop, in de projectmap:
+Tijdens het spel tikt de host-gsm na elk pakje op **Uitgepakt**. De naam staat alleen op de tv.
 
-```bash
-npm run party
-```
+- **Tv opnieuw gestart:** open de app op de tv en cast opnieuw vanaf de host-gsm; het spel loopt door.
+- **Tv valt weg:** cast-icoon, **Zonder tv verder**. Het spel gaat door op de gsm's.
+- **Casten lukt niet:** typ de kamercode met de afstandsbediening op de tv.
+- De app moet openblijven op de host-gsm; die houdt het scherm zelf aan.
 
-Later opnieuw starten zonder te bouwen: `npm run party:serve`.
+Een apk werkt niet op een iPhone. Zet op een iPhone dus geen teamleider, of gebruik de laptop hieronder.
 
-2. Open op de laptop het getoonde adres en klik **Kersteditie**.
-   De laptop wordt host en tv-scherm, speelt niet mee en toont de kamercode.
-3. Per team opent de leider de app, tikt op **Join game** en typt de kamercode en een naam.
-   Zonder app: scan de QR-code op de tv.
-4. Typ op de laptop de andere spelers bij; de app verdeelt ze over de teams.
-5. Klik op de laptop **Start**, kies per gsm een voertuig en speel. Gsm's liggend.
+### Reserve: laptop aan de tv
 
-Herladen of gesloten tabblad: open hetzelfde adres met `/?tv=KAMERCODE`.
+`npm run party` in de projectmap, het getoonde adres openen en **Kersteditie** klikken. De laptop
+is dan host en tv-scherm zonder mee te spelen; spelers zonder app scannen de QR-code (zelfde wifi).
+Later opnieuw starten zonder te bouwen: `npm run party:serve`. Herladen: `/?tv=KAMERCODE`.
 
 Controlelijst:
 
-- De apk vooraf op elke Android-gsm van een teamleider zetten.
-- Enkel voor spelers in de browser: laptop en gsm op hetzelfde wifinetwerk, en inkomende
-  verbindingen toestaan als macOS erom vraagt.
-- `caffeinate -d` laten lopen en de laptop aan de lader.
-- Schermvergrendeling op de gsm's ruimer zetten.
+- De apk vooraf op elke gsm van een teamleider en op de Chromecast zetten.
+- Op de Chromecast een volledige beurt testen: het 3D-bord is zwaar voor dat toestel.
+- Host-gsm aan de lader.
 
 ## Testen met de Expo-app
 
@@ -76,9 +79,9 @@ Controlelijst:
 
 ## Nog te doen
 
-- De apk bouwen en op een echte gsm testen.
+- De apk bouwen (Dev Portal uit) en testen op een echte gsm en op de Chromecast.
 - Test met echte gsm's, de tv en de echte Firebase (ten laatste 30 december 's avonds).
-- Controleren dat de Realtime Database-regels het veld `eventScenario` toelaten.
+- Controleren dat de Realtime Database-regels het veld `eventScenario` en het pad `tvs` toelaten.
 - Eventueel: eigen kaarten en inside jokes, controllermodus zonder 3D-bord,
   kerstgeluiden, oudjaarsmoment om middernacht.
 
@@ -98,7 +101,7 @@ Controlelijst:
 
 ## Beslist
 
-- De laptop gaat via HDMI op de tv.
+- De tv draait de app op de Chromecast met Google TV; de laptop is reserve.
 - 12 spelers (nog te bevestigen), 3 teams van 4.
 - Finish in Griekenland.
 

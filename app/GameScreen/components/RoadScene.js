@@ -71,7 +71,7 @@ export default function RoadScene({ children, vehicleImage, vehicleStyle }) {
 }
 
 const styles = StyleSheet.create({
-  overlay: { ...StyleSheet.absoluteFillObject, zIndex: 850, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', backgroundColor: 'rgba(10,16,26,0.72)' },
+  overlay: { ...StyleSheet.absoluteFillObject, zIndex: 850, elevation: 85, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', backgroundColor: 'rgba(10,16,26,0.72)' },
   // Drawn at the size of the design and scaled to the screen; the road runs on past its edges.
   stage: { ...STAGE, flexShrink: 0 },
   lamp: { position: 'absolute', width: 46, height: 46, borderRadius: 23, backgroundColor: '#FFC845', borderColor: '#111111', borderWidth: 5 },

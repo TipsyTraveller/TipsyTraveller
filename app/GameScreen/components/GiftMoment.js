@@ -10,8 +10,9 @@ const tween = (value, toValue, duration) => (
 );
 
 /**
- * End of a round. The host screen draws a name with some suspense; phones only
- * see a wiggling present until the host has closed it.
+ * End of a round. The big screen draws a name with some suspense; phones only
+ * see a wiggling present until the host has closed it. A host phone next to a TV
+ * gets the closing button without the name.
  */
 export default function GiftMoment({ canConfirm, gift, names, onDone, showName, teamColor, teamLabel }) {
   const shake = useRef(new Animated.Value(0)).current;
@@ -24,7 +25,13 @@ export default function GiftMoment({ canConfirm, gift, names, onDone, showName, 
       tween(shake, 1, 90), tween(shake, -1, 180), tween(shake, 0, 90), Animated.delay(showName ? 0 : 500),
     ]));
     wiggle.start();
-    if (!showName) return () => wiggle.stop();
+    if (!showName) {
+      const reveal = setTimeout(() => setRevealed(true), SUSPENSE_MS);
+      return () => {
+        wiggle.stop();
+        clearTimeout(reveal);
+      };
+    }
 
     const roll = setInterval(() => setRolling((value) => value + 1), 110);
     const reveal = setTimeout(() => {
@@ -55,7 +62,11 @@ export default function GiftMoment({ canConfirm, gift, names, onDone, showName, 
         {!showName ? (
           <>
             <Text style={styles.heading}>CADEAUTIJD!</Text>
-            <Text style={styles.copy}>Even niets doen. Kijk naar het grote scherm.</Text>
+            <Text style={styles.copy}>
+              {canConfirm
+                ? 'Kijk naar het grote scherm. Tik hier pas als het pakje open is.'
+                : 'Even niets doen. Kijk naar het grote scherm.'}
+            </Text>
           </>
         ) : !revealed ? (
           <>
@@ -72,20 +83,20 @@ export default function GiftMoment({ canConfirm, gift, names, onDone, showName, 
               </View>
             </Animated.View>
             <Text style={styles.copy}>{`${gift.title}: ${gift.copy.toLowerCase()}. Pak je pakje, maak het open en raad wie het gaf.`}</Text>
-            {canConfirm ? (
-              <Pressable accessibilityRole="button" onPress={() => onDone(gift.number)} style={styles.button}>
-                <Text style={styles.buttonText}>UITGEPAKT</Text>
-              </Pressable>
-            ) : null}
           </>
         )}
+        {canConfirm && revealed ? (
+          <Pressable accessibilityRole="button" onPress={() => onDone(gift.number)} style={styles.button}>
+            <Text style={styles.buttonText}>UITGEPAKT</Text>
+          </Pressable>
+        ) : null}
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  overlay: { ...StyleSheet.absoluteFillObject, zIndex: 900, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(10,16,26,0.82)' },
+  overlay: { ...StyleSheet.absoluteFillObject, zIndex: 900, elevation: 90, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(10,16,26,0.82)' },
   card: { width: '80%', maxWidth: 620, backgroundColor: '#FFF1CD', borderColor: '#111111', borderWidth: 4, borderRadius: 18, padding: 18, gap: 10, alignItems: 'center' },
   eyebrow: { fontFamily: 'dogicapixelbold', fontSize: 11, color: '#C8243B' },
   heading: { fontFamily: 'dogicapixelbold', fontSize: 18, color: '#2C3E50', textAlign: 'center' },

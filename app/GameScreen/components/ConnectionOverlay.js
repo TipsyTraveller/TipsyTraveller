@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 const ConnectionOverlay = ({
   activeLeader,
   canClaimHost = false,
+  castButton = null,
   isConnected,
   isHost,
   isLoading,
@@ -83,6 +84,7 @@ const ConnectionOverlay = ({
             <Text style={styles.statusText}>{status.label}</Text>
           </View>
         )}
+        {castButton}
         <Pressable
           accessibilityLabel="Open game connection menu"
           accessibilityRole="button"

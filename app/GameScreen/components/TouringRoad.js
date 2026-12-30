@@ -11,6 +11,7 @@ const HIGHLIGHT_TEAL = '#66CFC2';
 const ROAD_STYLES = {
   main: { edge: 0.034, road: 0.028, dash: 0.007, fill: TOURING_TEAL, lift: 0, opacity: 0.84 },
   detour: { edge: 0.031, road: 0.025, dash: 0.007, fill: TOURING_GOLD, lift: 0.001, opacity: 0.84 },
+  flight: { edge: 0.062, road: 0.05, dash: 0.011, fill: TOURING_TEAL, lift: 0 },
   highlight: { edge: 0.024, road: 0.020, dash: 0.007, fill: HIGHLIGHT_TEAL, lift: 0.002 },
 };
 

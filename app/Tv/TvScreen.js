@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useKeepAwake } from 'expo-keep-awake';
+import * as ScreenOrientation from 'expo-screen-orientation';
 import { onValue, ref } from 'firebase/database';
 import { db } from '../../firebaseConfig';
 import Header from '../shared/components/Header/Header';
@@ -8,16 +10,35 @@ import NumberInput from '../shared/components/NumberInput/NumberInput';
 import Button from '../shared/components/Button/Button';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import JoinPanel from './JoinPanel';
+import { announceTv, createTvCode, setRoomTv } from './tvCast';
+import { getPlannedScenario, isPartyEvent } from '../GameScreen/plannedScenario';
 import { restoreHostConnection } from '../Lobby/lobbyService';
 import Snowfall from '../shared/christmas/Snowfall';
 import { ALL_TEAM_KEYS, getRequiredTeamKeys, getTeamEntries } from '../Lobby/lobbyState';
 
-/** Spectator screen for the laptop on the TV: QR code first, the board once the game runs. */
+/** Big screen on the Chromecast or a laptop: waits for a cast, shows the room code, then the board. */
 export default function TvScreen({ navigation, route }) {
   const [gamePin, setGamePin] = useState('');
   const [gameData, setGameData] = useState(undefined);
   const [players, setPlayers] = useState({});
+  const [castFailed, setCastFailed] = useState(false);
+  const tvCode = useRef(createTvCode()).current;
+  const markedRoomRef = useRef(null);
   const gameID = route.params?.gameID;
+  useKeepAwake(undefined, { suppressDeactivateWarnings: true });
+
+  useEffect(() => {
+    // The Android activity starts in portrait, which a TV cannot show.
+    if (Platform.isTV) ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (gameID) return undefined;
+    return announceTv(tvCode, {
+      onError: () => setCastFailed(true),
+      onRoom: (room) => navigation.setParams({ gameID: room }),
+    });
+  }, [gameID, navigation, tvCode]);
 
   useEffect(() => {
     if (!gameID) return undefined;
@@ -26,6 +47,14 @@ export default function TvScreen({ navigation, route }) {
     const stopPlayers = onValue(ref(db, `players/${gameID}`), (snapshot) => setPlayers(snapshot.val() || {}));
     return () => { stopGame(); stopPlayers(); };
   }, [gameID]);
+
+  // Written by the TV itself, so phones never wait for a screen that did not open the room.
+  // Once per room: afterwards the host may choose to go on without the TV.
+  useEffect(() => {
+    if (!gameData || markedRoomRef.current === gameID || !isPartyEvent(getPlannedScenario(gameData))) return;
+    markedRoomRef.current = gameID;
+    setRoomTv(gameID, true).catch((error) => console.log('Unable to report the TV to the room', error));
+  }, [gameData, gameID]);
 
   useEffect(() => {
     if (!gameData) return undefined;
@@ -49,12 +78,20 @@ export default function TvScreen({ navigation, route }) {
   return (
     <SafeAreaView style={styles.screen}>
       <Snowfall color="#A9C3D6" />
-      <Header showBackButton navigation={navigation} />
+      {Platform.isTV ? null : <Header showBackButton navigation={navigation} />}
       <ScrollView contentContainerStyle={styles.content}>
         {!gameID ? (
           <View style={styles.entry}>
-            <Text style={styles.title}>TV-SCHERM</Text>
-            <Text style={styles.copy}>Maak de kamer op je gsm en typ hier de code.</Text>
+            <Text style={styles.title}>TV KLAAR</Text>
+            {castFailed ? (
+              <Text style={[styles.copy, styles.centered]}>Casten lukt nu niet. Typ de code van de kamer.</Text>
+            ) : (
+              <>
+                <Text style={[styles.copy, styles.centered]}>Tik op je gsm op het cast-icoon en kies:</Text>
+                <Text style={styles.code}>{`TV ${tvCode}`}</Text>
+                <Text style={[styles.copy, styles.centered]}>Of typ hier de code van de kamer.</Text>
+              </>
+            )}
             <NumberInput placeholder="GAME PIN" value={gamePin} setValue={setGamePin} />
             <Button
               buttonCopy="Toon op tv"
@@ -95,5 +132,7 @@ const styles = StyleSheet.create({
   team: { backgroundColor: '#FFFFFF', borderColor: '#2C3E50', borderWidth: 2, borderRadius: 12, padding: 14 },
   teamName: { fontFamily: 'dogicapixelbold', fontSize: 14, color: '#2C3E50', marginBottom: 8 },
   title: { fontFamily: 'dogicapixelbold', fontSize: 22, color: '#2C3E50', textAlign: 'center' },
+  code: { fontFamily: 'dogicapixelbold', fontSize: 52, color: '#1BA39C', textAlign: 'center' },
+  centered: { textAlign: 'center' },
   copy: { fontFamily: 'dogicapixel', fontSize: 12, lineHeight: 20, color: '#2C3E50' },
 });

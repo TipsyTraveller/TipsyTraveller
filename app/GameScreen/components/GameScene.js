@@ -1,4 +1,4 @@
-import { memo, Suspense, useMemo } from 'react';
+import { memo, Suspense, useMemo, useRef } from 'react';
 import GameCanvas from '../../shared/components/GameCanvas';
 import { DONE_POS } from '../constants/camera';
 import CameraController from './CameraController';
@@ -7,6 +7,7 @@ import CountryMarkers, { DestinationLabel } from './CountryMarkers';
 import DottedRouteLine from './DottedRouteLine';
 import GamePieces from './GamePieces';
 import MapPlane, { OCEAN_COLOR } from './MapPlane';
+import RouteFlight from './RouteFlight';
 import RoadblockFigure from './RoadblockFigure';
 import DetourRouteLine from './DetourRouteLine';
 import { MAP_CY, MAP_Z } from '../constants/mapCoordinates';
@@ -76,6 +77,7 @@ const GameScene = memo(({
   detourPreviewModel = null,
   detourPreviewSelected = false,
   showDetourPreview = false,
+  showRouteFlight = false,
   detourCurrentLeg = 0,
   detourTargetLeg = 1,
   isRoadblockState = false,
@@ -85,6 +87,7 @@ const GameScene = memo(({
   routeModel,
   vehicleInMotion,
 }) => {
+  const flightTimeRef = useRef(0);
   const occupiedMarkerIndexes = useMemo(() => new Set(
     gamePieces
       .filter((piece) => !(vehicleInMotion && piece.id === movingPieceId))
@@ -137,6 +140,9 @@ const GameScene = memo(({
     <Suspense fallback={<MapFallback />}>
       <MapPlane onMapFrame={onMapFrame} placementActive={placementActive} onMapPointSelected={onMapPointSelected} />
     </Suspense>
+    {showRouteFlight ? <RouteFlight flightTimeRef={flightTimeRef} routeModel={routeModel} /> : null}
+    {/* Only hidden during the route flight, so the board is ready as soon as it ends. */}
+    <group visible={!showRouteFlight}>
     <DottedRouteLine
       activeCarProgressRef={activeCarProgressRef}
       driving={driving}
@@ -229,7 +235,10 @@ const GameScene = memo(({
     {destinationStop?.name && (
       <DestinationLabel stop={destinationStop} position={destinationModel.markers[destinationIndex]} />
     )}
+    </group>
     <CameraController
+      flightRoute={showRouteFlight ? routeModel.route : null}
+      flightTimeRef={flightTimeRef}
       mode={cameraMode}
       overviewFocusOffset={isRoadblockState ? 0.62 : 0}
       overviewPositions={showDetourPreview ? (detourPreviewModel?.route || []) : []}
@@ -252,7 +261,7 @@ const GameScene = memo(({
       onRollComplete={onDiceRoll}
       onRollStart={onDiceRollStart}
       rollAction={rollAction}
-      visible={diceVisible}
+      visible={diceVisible && !showRouteFlight}
     />
     </GameCanvas>
   );

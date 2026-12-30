@@ -24,13 +24,17 @@ Development may start on `GameScreen` when `START_ON_DEV_GAME_SCREEN` in
 - On a laptop-sized browser `KERSTEDITIE` creates the room with that device as host
   but not as player; its lobby adds the room code for the app, a QR code for the browser version, and keeps the TV view through
   vehicle selection and the game. Phone browsers do not show the button.
-- `Tv` (web): spectator screen for the party laptop, opened from `TV-SCHERM` or
-  `/?tv=PIN`. Shows the room code, a QR code (`/?pin=PIN`, not on localhost) and the roster, then opens the board
+- `Tv`: spectator screen, opened from `TV-SCHERM`, `/?tv=PIN`, or directly on Android TV
+  (`Platform.isTV`; the same APK has a leanback launcher entry, which `expo prebuild` would drop).
+  Without a room it shows a `TV nnn` number until the host phone picks it with `CastButton`.
+  Shows the room code, a QR code (`/?pin=PIN`, not on localhost) and the roster, then opens the board
   as a non-player with room code. Portrait browsers are asked to
   rotate on the board.
 - Party rooms: waiting team leaders see a betting panel instead of the challenge
   card (except Place Duel), and each completed round opens a gift overlay for one
-  player. With a TV host (`tvHost`), phones skip the tutorial and route overview.
+  player. With a TV (`tvHost`), phones skip the tutorial and route overview; the
+  TV runs `IntroDeck`, slides that advance by themselves and then set `introDone`. Its last
+  slide is see-through: `RouteFlight` draws the route of that game on the 3D board behind it.
   In the party event the TV opens each turn with a road sign (`TurnSign`) and replays the
   phone's roll with the same dice throw. `movementStartsAt` is later in a `tvHost` room, so
   every device waits for that replay. A judged challenge ends on the TV with a second road

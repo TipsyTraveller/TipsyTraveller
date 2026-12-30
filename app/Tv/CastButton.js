@@ -1,0 +1,125 @@
+import { useEffect, useState } from 'react';
+import {
+  ActivityIndicator, Modal, Pressable, StyleSheet, Text, View,
+} from 'react-native';
+import Svg, { Path } from 'react-native-svg';
+import { castRoomToTv, setRoomTv, watchTvs } from './tvCast';
+
+const CAST_PATH = 'M1 18v3h3c0-1.66-1.34-3-3-3zm0-4v2c2.76 0 5 2.24 5 5h2c0-3.87-3.13-7-7-7zm0-4v2'
+  + 'c4.97 0 9 4.03 9 9h2c0-6.08-4.93-11-11-11zM21 3H3c-1.1 0-2 .9-2 2v3h2V5h18v14h-7v2h7'
+  + 'c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2z';
+
+/** Cast icon for the host phone: sends the room to a TV that runs the app. */
+export default function CastButton({ connected, gameID, size = 24 }) {
+  const [open, setOpen] = useState(false);
+  const [tvs, setTvs] = useState([]);
+  const [sentTo, setSentTo] = useState(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    setSentTo(null);
+    setFailed(false);
+    return watchTvs(setTvs, () => setFailed(true));
+  }, [open]);
+
+  // The TV itself reports that it shows the room.
+  useEffect(() => {
+    if (connected && sentTo) setOpen(false);
+  }, [connected, sentTo]);
+
+  const cast = (code) => {
+    setSentTo(code);
+    setFailed(false);
+    castRoomToTv(code, gameID).catch(() => {
+      setSentTo(null);
+      setFailed(true);
+    });
+  };
+
+  const disconnect = () => {
+    setRoomTv(gameID, false).then(() => setOpen(false), () => setFailed(true));
+  };
+
+  return (
+    <>
+      <Pressable
+        accessibilityLabel={connected ? 'Tv is verbonden' : 'Casten naar tv'}
+        accessibilityRole="button"
+        hitSlop={8}
+        onPress={() => setOpen(true)}
+        style={({ pressed }) => [styles.icon, connected && styles.iconConnected, pressed && styles.pressed]}
+      >
+        <Svg width={size} height={size} viewBox="0 0 24 24">
+          <Path d={CAST_PATH} fill={connected ? '#FFFFFF' : '#2C3E50'} />
+        </Svg>
+      </Pressable>
+      <Modal
+        animationType="fade"
+        onRequestClose={() => setOpen(false)}
+        supportedOrientations={['portrait', 'landscape']}
+        transparent
+        visible={open}
+      >
+        <View style={styles.backdrop}>
+          <View accessibilityViewIsModal style={styles.card}>
+            <Text style={styles.title}>CASTEN NAAR TV</Text>
+            {connected ? <Text style={styles.copy}>De tv toont deze kamer.</Text> : null}
+            {tvs.length ? (
+              <>
+                <Text style={styles.copy}>Kies het nummer dat op de tv staat.</Text>
+                {tvs.map((code) => (
+                  <Pressable
+                    key={code}
+                    accessibilityRole="button"
+                    disabled={Boolean(sentTo)}
+                    onPress={() => cast(code)}
+                    style={({ pressed }) => [styles.button, styles.tv, pressed && styles.pressed]}
+                  >
+                    <Text style={styles.tvText}>{`TV ${code}`}</Text>
+                    {sentTo === code ? <ActivityIndicator color="#FFFFFF" size="small" /> : null}
+                  </Pressable>
+                ))}
+              </>
+            ) : !connected ? (
+              <Text style={styles.copy}>Open TipsyTraveller op de Chromecast. De tv verschijnt hier vanzelf.</Text>
+            ) : null}
+            {failed ? <Text style={styles.error}>Dat lukte niet. Controleer het internet en probeer opnieuw.</Text> : null}
+            {connected ? (
+              <Pressable accessibilityRole="button" onPress={disconnect} style={({ pressed }) => [styles.button, pressed && styles.pressed]}>
+                <Text style={styles.buttonText}>ZONDER TV VERDER</Text>
+              </Pressable>
+            ) : null}
+            <Pressable accessibilityRole="button" onPress={() => setOpen(false)} style={({ pressed }) => [styles.button, pressed && styles.pressed]}>
+              <Text style={styles.buttonText}>SLUITEN</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  icon: {
+    minWidth: 40, minHeight: 32, alignSelf: 'center', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8,
+    borderWidth: 1, borderColor: '#2C3E50', borderRadius: 8, backgroundColor: '#FFF1CD',
+  },
+  iconConnected: { backgroundColor: '#1BA39C' },
+  pressed: { opacity: 0.8 },
+  backdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 20, backgroundColor: 'rgba(20, 38, 56, 0.85)' },
+  card: {
+    width: '100%', maxWidth: 360, gap: 12, padding: 18,
+    borderWidth: 3, borderColor: '#111111', borderRadius: 18, backgroundColor: '#FFF1CD',
+  },
+  title: { fontFamily: 'dogicapixelbold', fontSize: 14, color: '#2C3E50', textAlign: 'center' },
+  copy: { fontFamily: 'dogicapixel', fontSize: 10, lineHeight: 18, color: '#2C3E50', textAlign: 'center' },
+  error: { fontFamily: 'dogicapixelbold', fontSize: 9, lineHeight: 16, color: '#C8243B', textAlign: 'center' },
+  button: {
+    minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10,
+    borderWidth: 2, borderColor: '#111111', borderRadius: 10, backgroundColor: '#FFFFFF',
+  },
+  tv: { backgroundColor: '#1BA39C' },
+  tvText: { fontFamily: 'dogicapixelbold', fontSize: 14, color: '#FFFFFF' },
+  buttonText: { fontFamily: 'dogicapixelbold', fontSize: 10, color: '#2C3E50' },
+});

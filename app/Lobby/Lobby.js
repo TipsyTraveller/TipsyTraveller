@@ -19,6 +19,8 @@ import {
 import { mutateLobbyRoster, startCharacterSelection } from './lobbyService';
 import { saveActiveGameId } from '../shared/storage/userSettings';
 import JoinPanel from '../Tv/JoinPanel';
+import CastButton from '../Tv/CastButton';
+import { getPlannedScenario, isPartyEvent } from '../GameScreen/plannedScenario';
 
 const asTeamObject = (players, teamKey) => Object.fromEntries(getTeamEntries(players, teamKey));
 
@@ -237,6 +239,9 @@ export default function Lobby({ navigation, route }) {
       >
         <View style={styles.upperContainer}>
           <BackButton navigation={navigation} onPress={handleBack} />
+          {host && !isTv && isPartyEvent(getPlannedScenario(gameData)) ? (
+            <CastButton connected={Boolean(gameData.tvHost)} gameID={gameID} />
+          ) : null}
           <View style={styles.gamePinContainer}>
             <Text style={styles.gamePinText}>GAME ID</Text>
             <Text style={styles.gamePinText}>{gameID}</Text>

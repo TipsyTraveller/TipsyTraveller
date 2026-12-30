@@ -5,7 +5,9 @@ import {
   DONE_LOOK,
   DONE_POS,
   FOLLOW_OFFSET,
+  createRouteFlight,
   setOverviewCameraPose,
+  setRouteFlightPose,
 } from '../constants/camera';
 
 const FOLLOW_DAMPING = 4.5;
@@ -14,6 +16,8 @@ const PARAMS_DAMPING = 2.2;
 const MAX_FRAME_DELTA = 0.033; // 30fps floor to prevent delta spikes from causing sudden jumps
 
 const CameraController = ({
+  flightRoute = null,
+  flightTimeRef,
   mode,
   overviewFocusOffset = 0,
   overviewPositions = [],
@@ -27,12 +31,30 @@ const CameraController = ({
   const desiredCameraPosition = useMemo(() => new THREE.Vector3(), []);
   const desiredLookAt = useMemo(() => new THREE.Vector3(), []);
 
+  const flight = useMemo(
+    () => (flightRoute ? createRouteFlight(flightRoute, size?.height ? size.width / size.height : undefined) : null),
+    [flightRoute, size?.height, size?.width]
+  );
+
   // Smoothly interpolated camera parameters to prevent sudden 1-step snaps
   const smoothFocusOffset = useRef(0);
   const smoothScaleMultiplier = useRef(1);
   const smoothMaxScale = useRef(0.82);
 
   useFrame((_state, delta) => {
+    // The route flight sets the pose itself; afterwards the damping below takes over from there.
+    camera.up.set(0, flight ? 0 : 1, flight ? 1 : 0);
+    if (flight) {
+      setRouteFlightPose({
+        cameraPosition: camera.position,
+        flight,
+        lookAt: lookAt.current,
+        seconds: flightTimeRef.current,
+      });
+      camera.lookAt(lookAt.current);
+      return;
+    }
+
     // Clamp delta to prevent frame stutters / GC hitches from causing sudden teleports
     const safeDelta = Math.min(delta, MAX_FRAME_DELTA);
 

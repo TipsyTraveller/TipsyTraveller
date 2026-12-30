@@ -16,6 +16,9 @@ identifies the Firebase project; it is not a secret or an authorization boundary
 ## Realtime Database shape
 
 ```text
+tvs/{code}: openedAt, gameID?
+  one entry per TV that waits for a cast; removed once it opens the room or disconnects
+
 games/{gameID}
   difficulty, duration, nrOfPlayers, persons
   roomRules/{challengeTimerPace, fastDiceAnimations, autoAdvance}
@@ -25,7 +28,7 @@ games/{gameID}
   routeStops[]: ordered snapshot, immutable during one session and replaced on rematch
   betaScenario?: schemaVersion 1, presetId, playerCount 9, stops/{countryId}
     challenge, contentByTeam/{team1|team2|team3}
-  tvHost?: the host device is a spectator screen, not a player
+  tvHost?: a TV shows this room; set by the TV itself, cleared by the host phone
   eventScenario?: schemaVersion 1, eventId (party event; no beta roster rules)
   gameplay
     schemaVersion: 12

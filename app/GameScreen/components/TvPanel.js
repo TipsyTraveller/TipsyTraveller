@@ -12,7 +12,7 @@ export default function TvPanel({ betTeams = [], roomCode }) {
 
 const styles = StyleSheet.create({
   panel: {
-    position: 'absolute', left: 10, bottom: 10, padding: 12, gap: 8, zIndex: 800,
+    position: 'absolute', left: 10, bottom: 10, padding: 12, gap: 8, zIndex: 800, elevation: 80,
     backgroundColor: '#FFF1CD', borderColor: '#223144', borderWidth: 2, borderRadius: 12,
   },
   label: { fontFamily: 'dogicapixelbold', fontSize: 14, color: '#223144' },
