@@ -1,4 +1,5 @@
 import {
+  ScrollView,
   Animated,
   Easing,
   Image,
@@ -29,6 +30,9 @@ import {
   SIZE_IT_UP_CHALLENGE_TYPE,
 } from '../constants/challenges';
 import { AUTO_ADVANCE_COUNTDOWN_SECONDS } from '../constants/roomRules';
+import SantaHat from '../../shared/christmas/SantaHat';
+import CardTimer from './CardTimer';
+import SnowCap from '../../shared/christmas/SnowCap';
 
 const CARD_BACK_LOGO = require('../../../assets/icons/splash-icon-light.png');
 // Reference phone (landscape 844 x 390): card is 75% wide and 85% tall.
@@ -76,9 +80,23 @@ const getMarkerScreenOffset = (routeModel, stopIndex, markerPosition, pieceRefs,
   };
 };
 
+// Card size: on a phone it takes 75% of the screen width and 85% of its height.
+// Larger screens keep that same landscape rectangle (the phone's aspect ratio)
+// instead of stretching, scaled to fit inside the same 75% x 90% box.
+export const getChallengeCardSize = ({ width, height, insets }) => {
+  if (Math.min(width, height) < 600) {
+    return {
+      cardWidth: width * PHONE_CARD_WIDTH,
+      cardHeight: Math.min(height * PHONE_CARD_HEIGHT, height - insets.top - insets.bottom - 8),
+    };
+  }
+  const cardHeight = Math.min(height * PHONE_CARD_HEIGHT, (width * PHONE_CARD_WIDTH) / PHONE_CARD_RATIO, 520);
+  return { cardWidth: cardHeight * PHONE_CARD_RATIO, cardHeight };
+};
+
 const PERFORATION_DASHES = Array.from({ length: 14 });
 
-const Perforation = () => (
+export const Perforation = () => (
   <View style={styles.perforation} pointerEvents="none">
     {PERFORATION_DASHES.map((_, index) => (
       <View key={`dash-${index}`} style={styles.perforationDash} />
@@ -86,7 +104,7 @@ const Perforation = () => (
   </View>
 );
 
-const FlagStrip = ({ country }) => {
+export const FlagStrip = ({ country }) => {
   const flag = getCountryFlag(country);
 
   return (
@@ -153,6 +171,7 @@ const ChallengePopup = ({
   onChallengeAction,
   onCancelAutoAdvance,
   onComplete,
+  party = null,
   pieceRefs,
   routeModel,
   teamLabel,
@@ -523,6 +542,9 @@ const ChallengePopup = ({
     : (isGeoGuessrChallenge || isSizeItUpChallenge) && challengeStage === 'result'
       ? 'REVEALED'
       : getChallengeTimer(challenge);
+  const partySeconds = party ? parseInt(timer, 10) || 0 : 0;
+  // A timed party card gets its verdict buttons once the team has started the clock.
+  const waitsForStart = partySeconds > 0 && !party.timerStarted;
   const resolvedPenaltySips = getResolvedPenaltySips(challenge, difficulty);
   const replaceTargetName = (value) => String(value || '').replace(
     /\{targetPlayerName\}/g,
@@ -546,19 +568,7 @@ const ChallengePopup = ({
     : 'MISSION';
   const expandedInteractive = (isGeoGuessrChallenge && challengeStage === 'pinning')
     || (isSizeItUpChallenge && challengeStage === 'playing');
-  // Card size: on a phone it takes 75% of the screen width and 85% of its height.
-  // Larger screens keep that same landscape rectangle (the phone's aspect ratio)
-  // instead of stretching, scaled to fit inside the same 75% x 90% box.
-  const isPhone = Math.min(width, height) < 600;
-  let cardWidth;
-  let cardHeight;
-  if (isPhone) {
-    cardWidth = width * PHONE_CARD_WIDTH;
-    cardHeight = Math.min(height * PHONE_CARD_HEIGHT, height - insets.top - insets.bottom - 8);
-  } else {
-    cardHeight = Math.min(height * PHONE_CARD_HEIGHT, (width * PHONE_CARD_WIDTH) / PHONE_CARD_RATIO, 520);
-    cardWidth = cardHeight * PHONE_CARD_RATIO;
-  }
+  let { cardWidth, cardHeight } = getChallengeCardSize({ width, height, insets });
   if (expandedInteractive) {
     cardWidth = Math.max(320, width - insets.left - insets.right - 12);
     cardHeight = Math.max(220, height - insets.top - insets.bottom - 8);
@@ -710,6 +720,7 @@ const ChallengePopup = ({
               <View style={[styles.stub, compact && styles.stubCompact]}>
               <FlagStrip country={challenge.country} />
               <Perforation />
+              <SnowCap />
               <Text numberOfLines={1} style={styles.stubLabel}>
                 {isGeoGuessrChallenge && challenge.roadsideDuel
                   ? 'Roadside Duel'
@@ -782,6 +793,7 @@ const ChallengePopup = ({
                 </Pressable>
               </View>
               </View>
+              <SantaHat width={52} rotate={-22} style={{ left: -18, top: -20 }} />
             </Animated.View>
 
             <Animated.View
@@ -790,6 +802,7 @@ const ChallengePopup = ({
             >
               <View pointerEvents="none" style={[styles.bodyShadow, expandedInteractive && styles.bodyShadowExpanded]} />
               <View style={[styles.body, compact && styles.bodyCompact, expandedInteractive && styles.bodyExpanded]}>
+              <SnowCap />
               <View style={styles.bodyHeader}>
                 <Text style={styles.missionCode}>{missionCode}</Text>
                 {resolvedPenaltySips > 0 ? (
@@ -840,17 +853,24 @@ const ChallengePopup = ({
               ) : isCountryWordChallenge ? renderCountryWordContent() : challengeStage === 'result' ? (
                 <View style={styles.wordCenteredContent}>
                   <Text style={[styles.title, compact && styles.titleCompact, roomy && styles.titleRoomy]}>
-                    {challenge.result === 'completed' ? 'COMPLETED!' : 'CHALLENGE FAILED'}
+                    {challenge.result === 'completed'
+                      ? 'COMPLETED!'
+                      : 'CHALLENGE FAILED'}
                   </Text>
                   <Text style={[styles.prompt, compact && styles.promptCompact, roomy && styles.promptRoomy]}>
                     {challenge.result === 'completed'
-                      ? `Challenge complete. ${getDrinkRuleCopy(challenge.drinkRules?.success)}`
+                      // Bet drinks are shown separately, so do not claim that nobody drinks.
+                      ? `Challenge complete. ${party?.hasBetResults && !['target', 'teamExceptTarget', 'opponents', 'wholeTeam'].includes(challenge.drinkRules?.success) ? '' : getDrinkRuleCopy(challenge.drinkRules?.success)}`
                       : getDrinkRuleCopy(challenge.drinkRules?.failure || 'wholeTeam')}
                   </Text>
                 </View>
               ) : (
                 <>
-                  {challenge.selectedPlayerName && canComplete ? (
+                  {/* Only the text scrolls, so the outcome buttons stay on screen on a small phone. */}
+                  <ScrollView style={styles.textScroll} showsVerticalScrollIndicator>
+                  {challenge.selectedPlayerName && party ? (
+                    <Text style={styles.missionCode}>{`PERFORMER: ${challenge.selectedPlayerName}`}</Text>
+                  ) : challenge.selectedPlayerName && canComplete ? (
                     <View style={styles.phoneHandoff}>
                       <Text style={styles.phoneHandoffLabel}>PASS THE PHONE TO</Text>
                       <Text style={styles.phoneHandoffName}>{challenge.selectedPlayerName.toUpperCase()}</Text>
@@ -861,16 +881,29 @@ const ChallengePopup = ({
                   ) : null}
                   <Text style={[styles.title, compact && styles.titleCompact, roomy && styles.titleRoomy]}>{challengeTitle}</Text>
                   <Text style={[styles.prompt, compact && styles.promptCompact, roomy && styles.promptRoomy]}>{challengePrompt}</Text>
-                  <View style={styles.bodySpacer} />
-                  <View style={styles.penaltyBox}>
-                    <View style={styles.penaltyTag}>
-                      <Text style={styles.penaltyTagText}>{getPenaltyTag(challenge, difficulty)}</Text>
+                  </ScrollView>
+                  {partySeconds > 0 ? (
+                    <CardTimer
+                      key={party.turnNumber}
+                      canStart={canComplete}
+                      large={party.large}
+                      onStart={party.onStartTimer}
+                      seconds={partySeconds}
+                      started={party.timerStarted}
+                    />
+                  ) : null}
+                  {/* On a phone the penalty is in the header; the instructions need the room. */}
+                  {!party || party.large ? (
+                    <View style={styles.penaltyBox}>
+                      <View style={styles.penaltyTag}>
+                        <Text style={styles.penaltyTagText}>{getPenaltyTag(challenge, difficulty)}</Text>
+                      </View>
+                      <Text style={styles.penaltyText}>
+                        {`Failure: ${getDrinkRuleCopy(challenge.drinkRules?.failure || 'wholeTeam')}`}
+                      </Text>
                     </View>
-                    <Text style={styles.penaltyText}>
-                      {`Failure: ${getDrinkRuleCopy(challenge.drinkRules?.failure || 'wholeTeam')}`}
-                    </Text>
-                  </View>
-                  {challenge?.stage ? (
+                  ) : null}
+                  {challenge?.stage && !waitsForStart ? (
                     <View style={styles.wordResultActions}>
                       <Pressable
                         accessibilityRole="button"
@@ -970,7 +1003,8 @@ const ChallengePopup = ({
   );
 };
 
-const styles = StyleSheet.create({
+// Exported so the bet card stays the same card as the question card.
+export const styles = StyleSheet.create({
   overlay: {
     position: 'absolute',
     top: 0,
@@ -1429,6 +1463,7 @@ const styles = StyleSheet.create({
     fontSize: 11,
     lineHeight: 17,
   },
+  textScroll: { flex: 1, minHeight: 0 },
   bodySpacer: {
     flex: 1,
     minHeight: 12,

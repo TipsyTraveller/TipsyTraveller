@@ -13,16 +13,21 @@ import MainAnimation from "../shared/components/MainAnimation/MainAnimation";
 import InputField from "../shared/components/InputField/InputField";
 import { getRouteSnapshotForDuration } from "../GameScreen/services/countryStopsService";
 import { reserveRoomCode } from "../Lobby/lobbyService";
+import { buildChristmasRoute, buildChristmasScenario, CHRISTMAS_EVENT_ID } from "../GameScreen/constants/christmasEvent";
 
 export default function HostName ({ navigation, route }) {
     const [userName, setUserName] = useState('');
     const [isCreating, setIsCreating] = useState(false);
-    const gameSettings = route.params;
+    const { tvHost = false, ...gameSettings } = route.params;
+    const autoCreatedRef = useRef(false);
     const isHost = true;
     const routeStopsPromiseRef = useRef(null);
 
     useEffect(() => {
-        routeStopsPromiseRef.current = getRouteSnapshotForDuration(gameSettings.duration);
+        // A party event brings its own route, so it does not wait for Firestore.
+        routeStopsPromiseRef.current = gameSettings.event === CHRISTMAS_EVENT_ID
+            ? Promise.resolve(buildChristmasRoute())
+            : getRouteSnapshotForDuration(gameSettings.duration);
         getProfile().then((profile) => {
             if (profile?.name) {
                 setUserName(profile.name);
@@ -30,7 +35,8 @@ export default function HostName ({ navigation, route }) {
         });
     }, [gameSettings.duration]);
     const handleCreate = async () => {
-        const trimmedUserName = userName.trim();
+        // A laptop host runs the room without being a player.
+        const trimmedUserName = tvHost ? 'TV' : userName.trim();
         if (!trimmedUserName || isCreating){
             if (!trimmedUserName) Alert.alert("Username required", "Enter a username to create the game.");
             return;
@@ -60,12 +66,18 @@ export default function HostName ({ navigation, route }) {
                 createGame: () => ({
                     ...synchronizedSettings,
                     routeStops,
+                    ...(gameSettings.event === CHRISTMAS_EVENT_ID
+                        ? { eventScenario: buildChristmasScenario() }
+                        : {}),
+                    ...(tvHost ? { tvHost: true } : {}),
                     HostName: trimmedUserName,
                     createdAt: Date.now(),
                     hostDeviceID: deviceID,
                     status: "lobby"
                 }),
-                createPlayers: () => ({
+                createPlayers: () => (tvHost ? {
+                    playerCounter: 0, team1: "", team2: "", team3: "",
+                } : {
                     playerCounter: 1,
                     team1: {
                         [hostPlayerId]: {
@@ -95,6 +107,7 @@ export default function HostName ({ navigation, route }) {
                             isHost: isHost,
                             hostName: trimmedUserName,
                             gameSettings: synchronizedSettings,
+                            tv: tvHost,
                         },
                     },
                 ],
@@ -106,6 +119,24 @@ export default function HostName ({ navigation, route }) {
             setIsCreating(false);
         }
     }
+    useEffect(() => {
+        if (!tvHost || autoCreatedRef.current) return;
+        autoCreatedRef.current = true;
+        handleCreate();
+    }, [tvHost]);
+
+    if (tvHost) {
+        return (
+            <SafeAreaView style={style.mainContainer}>
+                <Header showBackButton={ true } navigation={ navigation } />
+                <View style={style.content}>
+                    <Text style={style.inputLabel}>{isCreating ? 'Kamer maken…' : 'Kamer niet gemaakt'}</Text>
+                    {isCreating ? null : <Button buttonCopy="Opnieuw" handlePress={ handleCreate } />}
+                </View>
+            </SafeAreaView>
+        );
+    }
+
     return(
         <SafeAreaView style={style.mainContainer}>
             <Header

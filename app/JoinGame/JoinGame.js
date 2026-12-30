@@ -23,8 +23,8 @@ import NumberInput from "../shared/components/NumberInput/NumberInput";
 import { joinRoomTransaction, restoreHostConnection } from "../Lobby/lobbyService";
 import { getRoomRoute } from "../shared/roomNavigation";
 
-export default function JoinGame ({ navigation }) {
-    const [gamePin, setGamePin] = useState('');
+export default function JoinGame ({ navigation, route }) {
+    const [gamePin, setGamePin] = useState(route?.params?.pin || '');
     const [userName, setUserName] = useState('');
     const [isJoining, setIsJoining] = useState(false);
     const userNameInputRef = useRef(null);

@@ -3,6 +3,8 @@ import {
   DICE_MAX_RESULT,
   DICE_RESULT_DURATION,
   DICE_RESULT_EXIT_BUFFER,
+  DICE_THROW_DURATION,
+  HOST_THROW_BUFFER,
 } from './constants/diceBounds';
 import { DRIVE_SPEED_UNITS_PER_SECOND } from './constants/movement';
 import { getPathRevealDuration } from './constants/route';
@@ -75,10 +77,12 @@ export const getNextActiveTeamId = (teamIds, teamProgress, currentTeamId) => {
   return null;
 };
 
-export const getRollTiming = ({ fromLeg, roomRules, routeModel, targetLeg, now }) => {
+export const getRollTiming = ({ fromLeg, hostScreen = false, roomRules, routeModel, targetLeg, now }) => {
   const moveCount = Math.max(targetLeg - fromLeg, 0);
   const timingMultiplier = getDiceTimingMultiplier(roomRules);
-  const resultDuration = (DICE_RESULT_DURATION + DICE_RESULT_EXIT_BUFFER) * timingMultiplier * 1000;
+  const resultDuration = hostScreen
+    ? (DICE_THROW_DURATION + DICE_RESULT_DURATION + HOST_THROW_BUFFER) * 1000
+    : (DICE_RESULT_DURATION + DICE_RESULT_EXIT_BUFFER) * timingMultiplier * 1000;
   const revealDuration = getPathRevealDuration(moveCount) * timingMultiplier * 1000 + 80;
   const movementDuration = Math.max(
     0,
@@ -93,7 +97,7 @@ export const getRollTiming = ({ fromLeg, roomRules, routeModel, targetLeg, now }
   };
 };
 
-export const buildRollAction = ({ deviceID, gameplay, inputMethod, now, roomRules, routeModel, value }) => {
+export const buildRollAction = ({ deviceID, gameplay, hostScreen, inputMethod, now, roomRules, routeModel, value }) => {
   const activeProgress = gameplay?.teamProgress?.[gameplay.activeTeamId];
   const fromLeg = activeProgress?.currentLeg ?? 0;
   const safeValue = Math.max(1, Math.min(Math.round(Number(value) || 1), DICE_MAX_RESULT));
@@ -108,6 +112,6 @@ export const buildRollAction = ({ deviceID, gameplay, inputMethod, now, roomRule
     targetLeg,
     finalStopIndex: routeModel.finalStopIndex,
     inputMethod,
-    ...getRollTiming({ fromLeg, roomRules, routeModel, targetLeg, now }),
+    ...getRollTiming({ fromLeg, hostScreen, roomRules, routeModel, targetLeg, now }),
   };
 };

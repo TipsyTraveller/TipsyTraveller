@@ -65,6 +65,7 @@ import { getProfile, syncCareerStats } from '../../shared/storage/userSettings';
 import { getFreshRouteSnapshotForDuration } from '../services/countryStopsService';
 import { isBetaScenario, getBetaRequiredLanding } from '../betaPlannedContent';
 import { resolveLandingChallenge } from '../landingChallenge';
+import { getPlannedScenario, isPartyEvent } from '../plannedScenario';
 
 const findLocalPlayer = (teamMembers, deviceID) => {
   if (!deviceID) return { localTeamId: null, localPlayerId: null, isTeamLeader: false };
@@ -158,8 +159,8 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
   gameDataRef.current = gameData;
   // Optional beta room snapshot. It is immutable for the life of a room (a rematch keeps
   // it), so one read is enough; transactions never start without knowing whether it exists.
-  const betaScenarioRef = useRef(gameData?.betaScenario || null);
-  const betaScenarioLoadedRef = useRef(Boolean(gameData?.betaScenario));
+  const betaScenarioRef = useRef(getPlannedScenario(gameData) || null);
+  const betaScenarioLoadedRef = useRef(Boolean(getPlannedScenario(gameData)));
   const betaScenarioLoadRef = useRef(null);
   const teamMembersRef = useRef(liveTeamMembers);
   teamMembersRef.current = liveTeamMembers;
@@ -232,9 +233,12 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
   const ensureBetaScenario = useCallback(async () => {
     if (betaScenarioLoadedRef.current) return true;
     if (!betaScenarioLoadRef.current) {
-      betaScenarioLoadRef.current = get(ref(db, `games/${gameID}/betaScenario`))
-        .then((snapshot) => {
-          betaScenarioRef.current = snapshot.exists() ? snapshot.val() : null;
+      betaScenarioLoadRef.current = Promise.all([
+        get(ref(db, `games/${gameID}/betaScenario`)),
+        get(ref(db, `games/${gameID}/eventScenario`)),
+      ])
+        .then(([beta, event]) => {
+          betaScenarioRef.current = beta.exists() ? beta.val() : event.exists() ? event.val() : null;
           betaScenarioLoadedRef.current = true;
           return true;
         })
@@ -245,8 +249,8 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
   }, [gameID]);
 
   useEffect(() => {
-    betaScenarioRef.current = gameDataRef.current?.betaScenario || null;
-    betaScenarioLoadedRef.current = Boolean(gameDataRef.current?.betaScenario);
+    betaScenarioRef.current = getPlannedScenario(gameDataRef.current) || null;
+    betaScenarioLoadedRef.current = Boolean(getPlannedScenario(gameDataRef.current));
     betaScenarioLoadRef.current = null;
     if (enabled && gameID) ensureBetaScenario();
   }, [enabled, ensureBetaScenario, gameID]);
@@ -555,6 +559,7 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
     const action = buildRollAction({
       deviceID,
       gameplay,
+      hostScreen: Boolean(gameDataRef.current?.tvHost),
       inputMethod,
       now: now(),
       roomRules: getRoomRules(gameDataRef.current),
@@ -628,6 +633,7 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
 
       const roomRules = getRoomRules(gameDataRef.current);
       const roadblock = !getBetaRequiredLanding(betaScenario, routeModel.countryStops, action.targetLeg, current.playedBetaStopIdsByTeam?.[actingTeamId])
+        && !isPartyEvent(betaScenario)
         && shouldTriggerRoadblock({ action, gameplay: current })
         ? createRoadblockEvent({
             action,

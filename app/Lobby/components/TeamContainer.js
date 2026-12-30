@@ -23,7 +23,8 @@ export default function TeamContainer ({
                 <View style={ style.line }></View>
             </View>
             <View style={ style.teamMemberContainer }>
-                {team && Object.entries(team).map(([playerKey, player]) => (
+                {/* Firebase stores an empty team as '', which a View cannot render. */}
+                {Object.entries(team || {}).map(([playerKey, player]) => (
                     <PlayerBox
                         canManage={canManage}
                         name={player.name}

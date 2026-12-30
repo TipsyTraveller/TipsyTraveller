@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Platform, StyleSheet, View } from 'react-native';
+import { Alert, Platform, StyleSheet, Text, View } from 'react-native';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { useIsFocused } from '@react-navigation/native';
 import { onValue, ref } from 'firebase/database';
@@ -12,6 +12,7 @@ import RaceProgressTracker from './components/RaceProgressTracker';
 import RoadblockOverlay from './components/RoadblockOverlay';
 import RoutePreview from './components/RoutePreview';
 import TurnHandoff from './components/TurnHandoff';
+import TurnSign from './components/TurnSign';
 import {
   COUNTRY_WORD_CHALLENGE_TYPE,
   didTriggerRoadsideDuel,
@@ -46,7 +47,17 @@ import { getDefaultModelOption, getModelOption } from './constants/modelOptions'
 import { devEventBus } from '../shared/dev/devEventBus';
 import { isDevPortalEnabled } from '../shared/dev/devConfig';
 import useMultiplayerGame from './hooks/useMultiplayerGame';
+import Snowfall from '../shared/christmas/Snowfall';
 import { getBetaLandingPlan, getBetaRequiredLanding, isBetaScenario } from './betaPlannedContent';
+import { getPlannedScenario, isPartyEvent } from './plannedScenario';
+import TvPanel from './components/TvPanel';
+import RotateHint from '../shared/components/RotateHint';
+import BetPanel from './components/BetPanel';
+import BetResults from './components/BetResults';
+import GiftMoment from './components/GiftMoment';
+import useHostThrow from './hooks/useHostThrow';
+import useParty from './hooks/useParty';
+import { canBet } from './party';
 import { resolveLandingChallenge } from './landingChallenge';
 import useRouteOverview, { getOverviewRouteSignature } from './hooks/useRouteOverview';
 import {
@@ -238,6 +249,8 @@ const GameScreen = ({ navigation, route }) => {
   const currentTeamMembers = multiplayerEnabled ? multiplayer.teamMembers : teamMembers;
   const canPresentRouteOverview = isFocused && showOnboarding === false
     && state === 'waiting' && !placementRequest && !connectionMenuOpen
+    // With a host screen the route is shown once, before the first roll.
+    && !(gameData?.tvHost && (multiplayer.gameplay?.introDone || (multiplayer.gameplay?.turnNumber || 1) > 1))
     && (!multiplayerEnabled || (
       multiplayer.gameplay?.phase === 'waiting'
       && !multiplayer.gameplay?.currentAction
@@ -245,7 +258,7 @@ const GameScreen = ({ navigation, route }) => {
       && multiplayer.presenceLoaded && multiplayer.isActiveLeaderConnected
       && !multiplayer.isRoomExpired && !multiplayer.roomMeta.disconnectedAt
     ));
-  const routeOverview = useRouteOverview({
+  const overview = useRouteOverview({
     canPresent: canPresentRouteOverview,
     connected: multiplayer.isConnected,
     gameData,
@@ -255,6 +268,8 @@ const GameScreen = ({ navigation, route }) => {
     routeSignature,
     sessionId: multiplayer.gameplay?.sessionId,
   });
+  const hideOverview = Boolean(gameData?.tvHost) && !route?.params?.tv;
+  const routeOverview = hideOverview ? { ...overview, visible: false, blocksRoll: false } : overview;
 
   gamePieces.forEach((piece) => {
     if (!pieceRefs.current[piece.id]) pieceRefs.current[piece.id] = React.createRef();
@@ -265,7 +280,8 @@ const GameScreen = ({ navigation, route }) => {
     Promise.all([getSettings(), hasCompletedGameplayOnboarding()]).then(([settings, completed]) => {
       if (!active) return;
       setLocalSettings(settings);
-      setShowOnboarding(!completed);
+      // With a host screen the rules and the route belong there, not on the phones.
+      setShowOnboarding(route?.params?.tv ? true : !gameData?.tvHost && !completed);
     });
     return () => { active = false; };
   }, []);
@@ -517,9 +533,9 @@ const GameScreen = ({ navigation, route }) => {
   ) => {
     const stop = routeStops[stopIndex];
     const players = getTeamPlayers(currentTeamMembers, pieceId);
-    if (getBetaRequiredLanding(gameData?.betaScenario, routeStops, stopIndex, playedBetaStopIdsByTeamRef.current[pieceId])) {
+    if (getBetaRequiredLanding(getPlannedScenario(gameData), routeStops, stopIndex, playedBetaStopIdsByTeamRef.current[pieceId])) {
       const landing = resolveLandingChallenge({
-        betaScenario: gameData?.betaScenario, actionId: seed,
+        betaScenario: getPlannedScenario(gameData), actionId: seed,
         current: { teamProgress: currentTeamProgress, usedChallengeKeys: usedChallengeKeysRef.current,
           usedMonumentIds: usedMonumentIdsRef.current, usedSizeRoundIds: usedSizeRoundIdsRef.current,
           usedPersonalQuestionIds: usedPersonalQuestionIdsRef.current, targetCursors: targetCursorsRef.current,
@@ -545,7 +561,7 @@ const GameScreen = ({ navigation, route }) => {
     });
     const effectiveForceType = forceType || (isRoadsideDuel ? GEO_GUESSR_CHALLENGE_TYPE : null);
     const landingPlan = getBetaLandingPlan({
-      betaScenario: gameData?.betaScenario,
+      betaScenario: getPlannedScenario(gameData),
       stop,
       stopIndex,
       teamId: pieceId,
@@ -702,7 +718,7 @@ const GameScreen = ({ navigation, route }) => {
       return;
     }
     // A beta scenario repeats exactly; ordinary games draw a fresh route.
-    const nextStops = isBetaScenario(gameData?.betaScenario)
+    const nextStops = isBetaScenario(getPlannedScenario(gameData))
       ? routeStops
       : await getFreshRouteSnapshotForDuration(
           gameData?.duration || 'long',
@@ -809,7 +825,7 @@ const GameScreen = ({ navigation, route }) => {
     }
 
     const stopIndex = teamProgress[activePiece.id]?.currentLeg;
-    if (getBetaRequiredLanding(gameData?.betaScenario, routeStops, stopIndex, playedBetaStopIdsByTeamRef.current[activePiece.id])) {
+    if (getBetaRequiredLanding(getPlannedScenario(gameData), routeStops, stopIndex, playedBetaStopIdsByTeamRef.current[activePiece.id])) {
       setCurrentChallenge(createLocalChallenge(stopIndex, activePiece.id, `local-required-${Date.now()}`, { fromLeg: stopIndex }));
       return;
     }
@@ -1372,7 +1388,8 @@ const GameScreen = ({ navigation, route }) => {
       turnNumber: localTurnNumber,
       roadblockHistory: localRoadblockHistoryRef.current,
     };
-    if (!getBetaRequiredLanding(gameData?.betaScenario, routeStops, targetLeg, playedBetaStopIdsByTeamRef.current[activePiece.id])
+    if (!getBetaRequiredLanding(getPlannedScenario(gameData), routeStops, targetLeg, playedBetaStopIdsByTeamRef.current[activePiece.id])
+      && !isPartyEvent(getPlannedScenario(gameData))
       && shouldTriggerRoadblock({ action, gameplay: localGameplay })) {
       const event = createRoadblockEvent({
         action,
@@ -1662,7 +1679,7 @@ const GameScreen = ({ navigation, route }) => {
     setLocalRoadblock(null);
 
     const nextActiveTeamIndex = getNextActiveTeamIndex(gamePieces, nextTeamProgress, activeTeamIndex);
-    const requiredLanding = getBetaRequiredLanding(gameData?.betaScenario, routeStops, landedLeg, playedBetaStopIdsByTeamRef.current[pieceId]);
+    const requiredLanding = getBetaRequiredLanding(getPlannedScenario(gameData), routeStops, landedLeg, playedBetaStopIdsByTeamRef.current[pieceId]);
     if ((hasFinishedRoute || completedRoadblock) && !requiredLanding && !activeDevDrive) {
       if (nextActiveTeamIndex === null) {
         setState('done');
@@ -1793,7 +1810,7 @@ const GameScreen = ({ navigation, route }) => {
 
   useEffect(() => {
     // A beta scenario is a frozen snapshot: live catalogue edits must not alter it.
-    if (Platform.OS !== 'web' || multiplayerEnabled || isBetaScenario(gameData?.betaScenario)) {
+    if (Platform.OS !== 'web' || multiplayerEnabled || isBetaScenario(getPlannedScenario(gameData))) {
       return undefined;
     }
     return subscribeCountryStops(
@@ -1815,7 +1832,7 @@ const GameScreen = ({ navigation, route }) => {
         console.warn('Unable to subscribe to authored country stops:', error);
       }
     );
-  }, [gameData?.betaScenario, gameData?.duration, multiplayerEnabled]);
+  }, [getPlannedScenario(gameData), gameData?.duration, multiplayerEnabled]);
 
   useEffect(() => {
     const unsubRoll = devEventBus.on('dev:forceRoll', ({ value }) => {
@@ -2039,7 +2056,35 @@ const GameScreen = ({ navigation, route }) => {
     routeModel.stopNames.length - 1
   )];
   const progress = `${currentLeg + 1} / ${routeModel.finalStopIndex + 1}`;
+  const isPartyRoom = multiplayerEnabled && isPartyEvent(getPlannedScenario(gameData));
+  const partyActions = useParty({
+    enabled: isPartyRoom, gameID, gameplay: multiplayer.gameplay,
+    isHost: multiplayer.isHost, teamMembers: currentTeamMembers,
+  });
+  const party = isPartyRoom ? multiplayer.gameplay?.party : null;
+  const gift = party?.gift || null;
+  const isPartyTv = isPartyRoom && Boolean(route?.params?.tv);
+  const [turnSignShowing, setTurnSignShowing] = useState(false);
+  const hostThrow = useHostThrow(isPartyTv ? multiplayer.gameplay?.currentAction : null, multiplayer.serverNow);
+  const turnNumber = multiplayer.gameplay?.turnNumber;
+  const betResult = party?.betResult?.turnNumber === turnNumber && state === 'challenge'
+    ? party.betResult.lines || []
+    : null;
+  const ownBet = multiplayer.gameplay?.bets?.[multiplayer.localTeamId];
+  const hasOwnBet = ownBet?.turnNumber === turnNumber;
+  // Waiting teams get the betting panel instead of the card. Place Duel is played by all.
+  const showBetPanel = isPartyRoom && !route?.params?.tv && state === 'challenge' && multiplayer.isTeamLeader
+    && multiplayer.localTeamId !== activePiece?.id
+    && currentChallenge?.type !== GEO_GUESSR_CHALLENGE_TYPE
+    && (hasOwnBet || betResult !== null || canBet(multiplayer.gameplay, multiplayer.localTeamId));
+  const betTeams = gamePieces
+    .filter((piece) => multiplayer.gameplay?.bets?.[piece.id]?.turnNumber === turnNumber)
+    .map((piece) => piece.label);
+  const waitingForHostIntro = isPartyRoom && Boolean(gameData?.tvHost) && !route?.params?.tv
+    && (turnNumber || 1) === 1 && !multiplayer.gameplay?.introDone;
   const canRoll = state === 'waiting'
+    && !gift
+    && !waitingForHostIntro
     && !routeOverview.blocksRoll
     && !activeProgress.isDone
     && (!multiplayerEnabled || (multiplayer.canControlTurn && multiplayer.isConnected));
@@ -2058,6 +2103,8 @@ const GameScreen = ({ navigation, route }) => {
         diceEnabled={canRoll && !placementRequest}
         fastDiceAnimations={roomRules.fastDiceAnimations}
         diceVisible={!placementRequest && state !== 'roadblock'}
+        holdCamera={hostThrow}
+        hostThrow={isPartyTv}
         detourRouteModels={detourRouteModels}
         activeDetourTeamId={activeDetour ? activePiece?.id : null}
         driving={state === 'moving'}
@@ -2097,29 +2144,33 @@ const GameScreen = ({ navigation, route }) => {
         vehicleInMotion={isCarDriving}
       />
 
-      <GameHud
-        activeTeamColor={activePiece?.color}
-        activeTeamId={activePiece?.id}
-        activeTeamLabel={activePiece?.label}
-        activeTeamScore={activeProgress.score || 0}
-        canRematch={!multiplayerEnabled || multiplayer.isHost}
-        fromName={fromName}
-        gamePieces={gamePieces}
-        isDetour={Boolean(activeDetour || (roadblockEvent && roadblockEvent.choice === 'detour'))}
-        lastRoll={lastRoll}
-        onAdjustDrinks={handleAdjustDrinks}
-        onLeaveGame={handleLeaveGame}
-        onRematch={handleRematch}
-        progress={progress}
-        remainingMoves={remainingMoves}
-        routeStopNames={routeModel.stopNames}
-        state={state}
-        teamMembers={currentTeamMembers}
-        teamProgress={teamProgress}
-        toName={toName}
-        totalStops={routeModel.finalStopIndex + 1}
-        turnNumber={multiplayerEnabled ? (multiplayer.gameplay?.turnNumber || 1) : localTurnNumber}
-      />
+      <Snowfall />
+      {/* The challenge card and road sign need the full screen; during a throw the menu would give away the roll. */}
+      {state !== 'challenge' && !hostThrow && !turnSignShowing ? (
+        <GameHud
+          activeTeamColor={activePiece?.color}
+          activeTeamId={activePiece?.id}
+          activeTeamLabel={activePiece?.label}
+          activeTeamScore={activeProgress.score || 0}
+          canRematch={!multiplayerEnabled || multiplayer.isHost}
+          fromName={fromName}
+          gamePieces={gamePieces}
+          isDetour={Boolean(activeDetour || (roadblockEvent && roadblockEvent.choice === 'detour'))}
+          lastRoll={lastRoll}
+          onAdjustDrinks={handleAdjustDrinks}
+          onLeaveGame={handleLeaveGame}
+          onRematch={handleRematch}
+          progress={progress}
+          remainingMoves={remainingMoves}
+          routeStopNames={routeModel.stopNames}
+          state={state}
+          teamMembers={currentTeamMembers}
+          teamProgress={teamProgress}
+          toName={toName}
+          totalStops={routeModel.finalStopIndex + 1}
+          turnNumber={multiplayerEnabled ? (multiplayer.gameplay?.turnNumber || 1) : localTurnNumber}
+        />
+      ) : null}
       <ConnectionOverlay
         activeLeader={multiplayerEnabled ? multiplayer.activeLeader : null}
         canClaimHost={multiplayerEnabled && multiplayer.canClaimHost}
@@ -2148,7 +2199,7 @@ const GameScreen = ({ navigation, route }) => {
         onRoll={() => requestRoll()}
         routeModel={routeModel}
         teamProgress={teamProgress}
-        visible={state === 'waiting' && (!multiplayerEnabled || !multiplayer.isLoading)}
+        visible={state === 'waiting' && !turnSignShowing && (!multiplayerEnabled || !multiplayer.isLoading)}
       />
       <TurnHandoff
         activeTeamColor={activePiece?.color}
@@ -2157,8 +2208,17 @@ const GameScreen = ({ navigation, route }) => {
         isConnected={!multiplayerEnabled || multiplayer.isConnected}
         localTeamId={multiplayer.localTeamId}
         multiplayerEnabled={multiplayerEnabled}
-        visible={state === 'waiting' && (!multiplayerEnabled || !multiplayer.isLoading) && !showOnboarding && !routeOverview.blocksRoll}
+        visible={state === 'waiting' && !isPartyTv && (!multiplayerEnabled || !multiplayer.isLoading) && !showOnboarding && !routeOverview.blocksRoll}
       />
+      {isPartyTv && state === 'waiting' && !multiplayer.isLoading && !gift && !showOnboarding && !routeOverview.blocksRoll ? (
+        <TurnSign
+          key={turnNumber}
+          onShowingChange={setTurnSignShowing}
+          teamColor={activePiece?.color}
+          teamLabel={activePiece?.label || 'Team'}
+          vehicleImage={activePiece?.model.image}
+        />
+      ) : null}
       <RoadblockOverlay
         canChoose={!multiplayerEnabled || multiplayer.canControlTurn}
         canFinalizeTimeout={!multiplayerEnabled || (
@@ -2184,7 +2244,14 @@ const GameScreen = ({ navigation, route }) => {
         localTeamId={multiplayerEnabled ? multiplayer.localTeamId : activePiece?.id}
         multiplayerEnabled={multiplayerEnabled}
         teamLabel={activePiece?.label}
-        visible={state === 'challenge'}
+        visible={state === 'challenge' && !showBetPanel}
+        party={isPartyRoom ? {
+          hasBetResults: Boolean(betResult?.length),
+          large: Boolean(route?.params?.tv),
+          onStartTimer: partyActions.startTimer,
+          timerStarted: multiplayer.gameplay?.cardTimer === turnNumber,
+          turnNumber,
+        } : null}
         onChallengeAction={handleCountryWordAction}
         onCancelAutoAdvance={handleCancelAutoAdvance}
         onComplete={handleChallengeComplete}
@@ -2195,7 +2262,10 @@ const GameScreen = ({ navigation, route }) => {
       <RoutePreview
         boardMapReady={boardMapReady}
         duration={gameData.duration}
-        onClose={routeOverview.dismiss}
+        onClose={() => {
+          routeOverview.dismiss();
+          if (route?.params?.tv && isPartyRoom) partyActions.endIntro();
+        }}
         routeModel={routeModel}
         visible={routeOverview.visible}
       />
@@ -2218,11 +2288,56 @@ const GameScreen = ({ navigation, route }) => {
           }}
         />
       )}
+      {waitingForHostIntro && state === 'waiting' ? (
+        <View pointerEvents="none" style={styles.hostIntro}>
+          <Text style={styles.hostIntroText}>Kijk naar het grote scherm: eerst de regels en de route.</Text>
+        </View>
+      ) : null}
+      {betResult?.length && !showBetPanel ? (
+        <BetResults large={Boolean(route?.params?.tv)} lines={betResult} />
+      ) : null}
+      {showBetPanel ? (
+        <BetPanel
+          activeTeamColor={activePiece?.color}
+          activeTeamLabel={activePiece?.label || 'Team'}
+          bet={hasOwnBet ? ownBet : null}
+          challenge={currentChallenge}
+          challengeTitle={(currentChallenge?.title || 'Opdracht')
+            .replace(/\{targetPlayerName\}/g, currentChallenge?.selectedPlayerName || 'Speler')}
+          onBet={(success, sips) => partyActions.bet({ teamId: multiplayer.localTeamId, success, sips })}
+          performer={currentChallenge?.selectedPlayerName}
+          resultLines={betResult}
+        />
+      ) : null}
+      {route?.params?.tv ? (
+        <TvPanel
+          betTeams={betTeams}
+          roomCode={gameID}
+        />
+      ) : null}
+      {gift ? (
+        <GiftMoment
+          key={gift.number}
+          canConfirm={multiplayer.isHost}
+          gift={gift}
+          names={gamePieces.flatMap((piece) => getTeamPlayers(currentTeamMembers, piece.id)).map((player) => player.name)}
+          onDone={partyActions.confirmGift}
+          showName={multiplayer.isHost || Boolean(route?.params?.tv)}
+          teamColor={gamePieces.find((piece) => piece.id === gift.teamId)?.color}
+          teamLabel={gamePieces.find((piece) => piece.id === gift.teamId)?.label || gift.teamId}
+        />
+      ) : null}
+      <RotateHint />
     </View>
   );
 };
 
 const styles = StyleSheet.create({
+  hostIntro: {
+    position: 'absolute', alignSelf: 'center', top: '40%', maxWidth: '80%', padding: 14,
+    backgroundColor: '#FFF1CD', borderColor: '#142638', borderWidth: 2, borderRadius: 12,
+  },
+  hostIntroText: { fontFamily: 'dogicapixelbold', fontSize: 12, lineHeight: 20, color: '#142638', textAlign: 'center' },
   container: { flex: 1, backgroundColor: '#223144' },
   canvas: { flex: 1, backgroundColor: 'transparent' },
 });

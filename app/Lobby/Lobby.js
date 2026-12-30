@@ -1,9 +1,9 @@
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
-  Alert, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView,
+  Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView,
   StyleSheet, Text, View,
 } from 'react-native';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useIsFocused } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { off, onValue, push, ref } from 'firebase/database';
@@ -18,17 +18,19 @@ import {
 } from './lobbyState';
 import { mutateLobbyRoster, startCharacterSelection } from './lobbyService';
 import { saveActiveGameId } from '../shared/storage/userSettings';
+import JoinPanel from '../Tv/JoinPanel';
 
 const asTeamObject = (players, teamKey) => Object.fromEntries(getTeamEntries(players, teamKey));
 
 export default function Lobby({ navigation, route }) {
-  const { gameID, gameSettings } = route.params;
+  const { gameID, gameSettings, tv: isTv = false } = route.params;
   const isFocused = useIsFocused();
   const [gameData, setGameData] = useState(gameSettings || route.params || {});
   const [teamMembers, setTeamMembers] = useState();
   const [localDeviceID, setLocalDeviceID] = useState(null);
   const [userName, setUserName] = useState('');
   const [isAddingPlayer, setIsAddingPlayer] = useState(false);
+  const nameInputRef = useRef(null);
   const [isStarting, setIsStarting] = useState(false);
   const [pendingRosterAction, setPendingRosterAction] = useState(null);
 
@@ -70,9 +72,9 @@ export default function Lobby({ navigation, route }) {
   useEffect(() => {
     if (!teamMembers || !isFocused) return;
     if (gameData?.status === 'characterSelection') {
-      navigation.navigate('CharacterSelection', { gameID, gameData, teamMembers });
+      navigation.navigate('CharacterSelection', { gameID, gameData, teamMembers, tv: isTv });
     } else if (gameData?.status === 'game' && gameData?.gameplay) {
-      navigation.replace('GameScreen', { gameID, gameData, teamMembers });
+      navigation.replace('GameScreen', { gameID, gameData, teamMembers, tv: isTv });
     }
   }, [gameData, gameID, isFocused, navigation, teamMembers]);
 
@@ -99,7 +101,9 @@ export default function Lobby({ navigation, route }) {
   const handleAddPlayer = async () => {
     const trimmedName = userName.trim();
     if (!trimmedName || isAddingPlayer || localPlacesFull) return;
-    Keyboard.dismiss();
+    // Clear right away and keep the focus, so the next name can be typed while this one saves.
+    setUserName('');
+    nameInputRef.current?.focus();
     setIsAddingPlayer(true);
     const playerId = push(ref(db, `players/${gameID}/team1`)).key;
     try {
@@ -118,7 +122,7 @@ export default function Lobby({ navigation, route }) {
           },
         };
       });
-      if (added) setUserName('');
+      if (!added) setUserName((current) => current || trimmedName);
     } finally {
       setIsAddingPlayer(false);
     }
@@ -225,10 +229,11 @@ export default function Lobby({ navigation, route }) {
   };
 
   return (
-    <SafeAreaView style={styles.mainContainer}>
+    <SafeAreaView style={[styles.mainContainer, isTv && styles.tvContainer]}>
+      {isTv ? <JoinPanel gameID={gameID} /> : null}
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={styles.keyboardView}
+        style={[styles.keyboardView, isTv && styles.tvLobby]}
       >
         <View style={styles.upperContainer}>
           <BackButton navigation={navigation} onPress={handleBack} />
@@ -271,6 +276,8 @@ export default function Lobby({ navigation, route }) {
                 value={userName}
                 setValue={setUserName}
                 accessibilityLabel="Local player name"
+                inputRef={nameInputRef}
+                keepFocusOnSubmit
                 containerStyle={styles.inputField}
                 inputStyle={styles.inputFieldText}
                 onSubmitEditing={handleAddPlayer}
@@ -323,6 +330,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#FAF3E0', flex: 1, alignItems: 'center', paddingHorizontal: 20,
   },
   keyboardView: { flex: 1, width: '100%' },
+  tvContainer: { flexDirection: 'row', justifyContent: 'center', gap: 48 },
+  tvLobby: { width: 520, flexGrow: 0, flexBasis: 520 },
   upperContainer: { width: '100%', justifyContent: 'space-between', flexDirection: 'row' },
   gamePinContainer: { justifyContent: 'flex-end', marginTop: 4 },
   gamePinText: {

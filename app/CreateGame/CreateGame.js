@@ -57,7 +57,7 @@ export default function SelectionPages ({ navigation, route }) {
         setIsSaving(true);
         try {
             const existingGame = await get(ref(db, `games/${editingGameID}`));
-            if (existingGame.val()?.betaScenario) {
+            if (existingGame.val()?.betaScenario || existingGame.val()?.eventScenario) {
                 Alert.alert("Fixed beta scenario", "Create a new beta lobby to use another route or player setup.");
                 return;
             }
@@ -69,7 +69,7 @@ export default function SelectionPages ({ navigation, route }) {
                 (root) => {
                     const currentGame = root?.games?.[editingGameID];
                     if (!currentGame || currentGame.status !== "lobby") return;
-                    if (currentGame.betaScenario) {
+                    if (currentGame.betaScenario || currentGame.eventScenario) {
                         rejectionMessage = "Beta rooms keep their saved route and nine-player setup. Create a new beta lobby to use another scenario.";
                         return;
                     }

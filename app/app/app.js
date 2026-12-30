@@ -18,7 +18,10 @@ import Settings from '../Settings/Settings';
 import Rules from '../Rules/Rules';
 import { DEV_GAME_ROUTE_PARAMS, START_ON_DEV_GAME_SCREEN } from "./devGameRoute";
 import DevPortal from '../shared/dev/DevPortal';
+import TestRoom, { TEST_ROOM } from '../shared/dev/TestRoom';
 import { navigationRef } from '../shared/dev/devNavigation';
+import TvScreen from '../Tv/TvScreen';
+import '../shared/webAlert';
 
 const Stack = createStackNavigator();
 
@@ -87,6 +90,7 @@ export default function App() {
             component={ Settings }
             options={{ headerShown: false, gestureEnabled: false }}
           />
+          <Stack.Screen name='Tv' component={ TvScreen } />
           <Stack.Screen
             name='RulesScreen'
             component={ Rules }
@@ -95,6 +99,7 @@ export default function App() {
           </Stack.Navigator>
         </NavigationContainer>
         <DevPortal />
+        {TEST_ROOM ? <TestRoom /> : null}
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

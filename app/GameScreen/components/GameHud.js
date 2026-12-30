@@ -13,6 +13,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getTeamPlayers } from '../constants/challenges';
 import { getTeamDrinkTotal } from '../drinkLedger';
 import { BADGE_OPTIONS } from '../../shared/storage/userSettings';
+import SantaHat from '../../shared/christmas/SantaHat';
+import SnowCap from '../../shared/christmas/SnowCap';
 
 const getBadgeEmoji = (badgeId) => (
   BADGE_OPTIONS.find((badge) => badge.id === badgeId)?.emoji || '🙂'
@@ -239,6 +241,8 @@ const GameHud = ({
                     );
                   })}
                 </View>
+                <SnowCap inset={8} />
+                <SantaHat width={28} rotate={-10} style={{ left: '45%', top: -7 }} />
               </Pressable>
             ) : (
               <View

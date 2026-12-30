@@ -15,6 +15,7 @@ import {
   SIZE_IT_UP_CHALLENGE_TYPE,
 } from './constants/challenges';
 import { getBetaLandingPlan, getBetaRequiredLanding } from './betaPlannedContent';
+import { isPartyEvent } from './plannedScenario';
 
 /**
  * Pure challenge selection for a team that lands on a stop. It is the authoritative
@@ -41,13 +42,16 @@ export const resolveLandingChallenge = ({
   fromLeg,
   timerPace,
 }) => {
-  const landingStop = routeStops[stopIndex];
+  // At a party every card needs an outcome, otherwise there is nothing to bet on.
+  const landingStop = isPartyEvent(betaScenario) && routeStops[stopIndex]
+    ? { ...routeStops[stopIndex], challenges: routeStops[stopIndex].challenges.filter((item) => item.type || item.targeting?.role) }
+    : routeStops[stopIndex];
   const playedStopIds = current.playedBetaStopIdsByTeam?.[teamId] || [];
   const required = getBetaRequiredLanding(betaScenario, routeStops, stopIndex, playedStopIds);
   const stop = required ? {
     ...landingStop, challenges: [required.plan.challenge], betaSourceStopId: required.stop.id,
   } : landingStop;
-  const isRoadsideDuel = !required && didTriggerRoadsideDuel({
+  const isRoadsideDuel = !required && !isPartyEvent(betaScenario) && didTriggerRoadsideDuel({
     fromLeg,
     targetLeg: stopIndex,
     teamId,
@@ -61,7 +65,7 @@ export const resolveLandingChallenge = ({
     plannedChallengeId: landingPlan.plannedChallengeId,
   });
   const challenge = {
-    ...getChallengeForStop(required ? 0 : stopIndex, required ? [stop] : routeStops, challengeId),
+    ...getChallengeForStop(required || isPartyEvent(betaScenario) ? 0 : stopIndex, required || isPartyEvent(betaScenario) ? [stop] : routeStops, challengeId),
     stopIndex,
     ...(required ? { betaSourceStopId: required.stop.id } : {}),
   };

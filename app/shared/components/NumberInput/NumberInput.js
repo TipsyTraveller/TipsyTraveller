@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
     TextInput,
     StyleSheet,
@@ -7,6 +7,7 @@ import {
 } from 'react-native';
 
 export default function NumberInput({ placeholder, value, setValue, inputRef, onSubmitEditing }) {
+    const [isFocused, setIsFocused] = useState(false);
 
     const handleChange = (text) => {
         // Allow only digits
@@ -15,7 +16,7 @@ export default function NumberInput({ placeholder, value, setValue, inputRef, on
     };
 
     return (
-        <View style={styles.inputfieldContainer}>
+        <View style={[styles.inputfieldContainer, isFocused && styles.focused]}>
             <TextInput
                 style={styles.inputfield}
                 value={value}
@@ -25,6 +26,8 @@ export default function NumberInput({ placeholder, value, setValue, inputRef, on
                 onChangeText={handleChange}
                 returnKeyType={ "done" }
                 onSubmitEditing={onSubmitEditing}
+                onFocus={() => setIsFocused(true)}
+                onBlur={() => setIsFocused(false)}
                 maxLength={4}
                 textContentType="oneTimeCode"
             />
@@ -38,10 +41,16 @@ const styles = StyleSheet.create({
         minHeight: 56,
         marginTop: 14,
         borderRadius: 10,
+        borderWidth: 2,
+        borderColor: "transparent",
         alignItems: "center",
         justifyContent: "center",
     },
+    // Replaces the browser's own focus ring with the rounded field border.
+    focused: { borderColor: "#1BA39C" },
     inputfield: {
+        outlineStyle: "solid",
+        outlineWidth: 0,
         width: "100%",
         paddingHorizontal: 16,
         paddingVertical: 10,

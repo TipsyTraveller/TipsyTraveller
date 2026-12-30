@@ -138,6 +138,7 @@ export default function CharacterSelection({ navigation, route }) {
         gameID,
         gameData: gameDataToStart,
         teamMembers,
+        tv: route.params.tv,
       });
     });
 

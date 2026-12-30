@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
     TextInput,
     StyleSheet,
@@ -16,15 +16,16 @@ export default function InputField({
     containerStyle,
     inputStyle,
     accessibilityLabel,
+    keepFocusOnSubmit = false,
 }) {
-
+    const [isFocused, setIsFocused] = useState(false);
 
     const handleChange = (text) => {
         setValue(text);
     };
 
     return (
-        <View style={[styles.inputfieldContainer, containerStyle]}>
+        <View style={[styles.inputfieldContainer, containerStyle, isFocused && styles.focused]}>
             <TextInput
                 style={[styles.inputfield, inputStyle]}
                 value={value}
@@ -37,6 +38,9 @@ export default function InputField({
                 autoCorrect={false}
                 returnKeyType={returnKeyType}
                 onSubmitEditing={onSubmitEditing}
+                blurOnSubmit={!keepFocusOnSubmit}
+                onFocus={() => setIsFocused(true)}
+                onBlur={() => setIsFocused(false)}
             />
         </View>
     );
@@ -48,10 +52,16 @@ const styles = StyleSheet.create({
         minHeight: 56,
         marginTop: 14,
         borderRadius: 10,
+        borderWidth: 2,
+        borderColor: "transparent",
         alignItems: "center",
         justifyContent: "center",
     },
+    // Replaces the browser's own focus ring with the rounded field border.
+    focused: { borderColor: "#1BA39C" },
     inputfield: {
+        outlineStyle: "solid",
+        outlineWidth: 0,
         width: "100%",
         paddingHorizontal: 16,
         paddingVertical: 10,

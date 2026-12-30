@@ -2,7 +2,12 @@ import { memo, useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber/native';
 import { RoundedBox } from '@react-three/drei/native';
 import * as THREE from 'three';
-import { DICE_BOUNDS, DICE_MAX_RESULT, DICE_RESULT_DURATION } from '../constants/diceBounds';
+import {
+  DICE_BOUNDS,
+  DICE_MAX_RESULT,
+  DICE_RESULT_DURATION,
+  DICE_THROW_DURATION,
+} from '../constants/diceBounds';
 import { MAP_CY, MAP_H, MAP_RELIEF_DEPTH, MAP_W, MAP_Z } from '../constants/mapCoordinates';
 
 const DICE_SIZE = 0.48;
@@ -21,7 +26,8 @@ const HOLD_BOUNDS = {
   minY: -0.85,
   maxY: 2.15,
 };
-const THROW_DURATION = 1.75;
+// The host screen replays a phone's roll with this upward flick.
+const HOST_FLICK = new THREE.Vector3(0.04, 0.12, 0);
 const AIRBORNE_END = 0.42;
 const PIP_OFFSET = DICE_SIZE * 0.25;
 const PIP_RADIUS = DICE_SIZE * 0.085;
@@ -294,6 +300,7 @@ const ThrowMeLabel = ({ labelRef }) => (
 const BoardDice = memo(({
   enabled = true,
   fastAnimations = false,
+  hostThrow = false,
   onRollComplete,
   onRollStart,
   rollAction,
@@ -405,16 +412,31 @@ const BoardDice = memo(({
       return;
     }
 
-    stateRef.current.result = rollAction.value;
-    stateRef.current.mode = 'result';
     diceRef.current.visible = true;
-    diceRef.current.position.copy(LAND_POSITION);
-    diceRef.current.quaternion.copy(FACE_QUATERNIONS[rollAction.value]);
     diceRef.current.scale.setScalar(1);
     diceMaterialsRef.current.forEach((material) => {
       material.opacity = 1;
     });
     setVisibleFaces();
+
+    if (hostThrow) {
+      const { idleBasePosition, holdTarget, dragVelocity } = stateRef.current;
+      idleBasePosition
+        .set(0, 0, -IDLE_SCREEN_DISTANCE)
+        .applyQuaternion(camera.quaternion)
+        .add(camera.position);
+      holdTarget.copy(idleBasePosition).z += HOLD_Z_OFFSET;
+      dragVelocity.copy(HOST_FLICK);
+      diceRef.current.position.copy(idleBasePosition);
+      diceRef.current.quaternion.copy(idleQuaternion);
+      throwDice(rollAction.value);
+      return;
+    }
+
+    stateRef.current.result = rollAction.value;
+    stateRef.current.mode = 'result';
+    diceRef.current.position.copy(LAND_POSITION);
+    diceRef.current.quaternion.copy(FACE_QUATERNIONS[rollAction.value]);
     resultAnimationRef.current = {
       active: true,
       startTime: null,
@@ -422,7 +444,7 @@ const BoardDice = memo(({
       startQuaternion: diceRef.current.quaternion.clone(),
       facesIsolated: false,
     };
-  }, [rollAction?.id, rollAction?.value]);
+  }, [camera, hostThrow, idleQuaternion, rollAction?.id, rollAction?.value]);
 
   const beginPickup = (event) => {
     if (!visible || !enabled || !diceRef.current || stateRef.current.mode === 'throwing' || stateRef.current.mode === 'result') return;
@@ -480,7 +502,11 @@ const BoardDice = memo(({
       updateHeldPosition(event);
     }
 
-    const result = randomFace();
+    throwDice(randomFace());
+    onRollStart?.();
+  };
+
+  const throwDice = (result) => {
     const finalRotation = FACE_ROTATIONS[result];
     const throwDirection = stateRef.current.dragVelocity.clone();
 
@@ -527,7 +553,6 @@ const BoardDice = memo(({
       endRotation: nearestEquivalentEuler(finalRotation, spinRotation),
       result,
     };
-    onRollStart?.();
   };
 
   const animateResultDice = (clock, camera) => {
@@ -538,7 +563,7 @@ const BoardDice = memo(({
     }
 
     const elapsed = clock.elapsedTime - resultAnimationRef.current.startTime;
-    const resultDuration = DICE_RESULT_DURATION * (fastAnimations ? 0.55 : 1);
+    const resultDuration = DICE_RESULT_DURATION * (fastAnimations && !hostThrow ? 0.55 : 1);
     const progress = Math.min(elapsed / resultDuration, 1);
 
     resultTargetPosition
@@ -673,7 +698,7 @@ const BoardDice = memo(({
     }
 
     const elapsed = clock.elapsedTime - stateRef.current.startTime;
-    const progress = Math.min(elapsed / THROW_DURATION, 1);
+    const progress = Math.min(elapsed / DICE_THROW_DURATION, 1);
 
     if (progress < AIRBORNE_END) {
       const airProgress = progress / AIRBORNE_END;
@@ -735,7 +760,8 @@ const BoardDice = memo(({
       diceRef.current.position.copy(stateRef.current.endPosition);
       diceRef.current.rotation.copy(stateRef.current.endRotation);
       stateRef.current.mode = 'result';
-      onRollComplete?.(stateRef.current.result);
+      // The host screen only replays a roll that a phone already submitted.
+      if (!hostThrow) onRollComplete?.(stateRef.current.result);
 
       resultAnimationRef.current = {
         active: true,

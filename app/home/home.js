@@ -1,5 +1,5 @@
-import { useCallback, useState } from "react";
-import { Platform, ScrollView, Text, StyleSheet, View } from "react-native";
+import { useCallback, useEffect, useState } from "react";
+import { Platform, ScrollView, Text, StyleSheet, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect } from "@react-navigation/native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -12,14 +12,31 @@ import { findPlayerByDevice } from "../Lobby/lobbyState";
 import { restoreHostConnection } from "../Lobby/lobbyService";
 import { clearActiveGameId, getActiveGameId } from "../shared/storage/userSettings";
 import { getRoomRoute } from "../shared/roomNavigation";
+import { isLaptopScreen } from "../shared/isLaptopScreen";
+import Snowfall from "../shared/christmas/Snowfall";
+import GiftIcon from "../shared/christmas/GiftIcon";
+import { CHRISTMAS_ENABLED, CHRISTMAS_GAME_SETTINGS } from "../shared/christmas/christmas";
 //COMPONENTS
 
 export default function Home ({ navigation }) {
     const [activeRoom, setActiveRoom] = useState(null);
+    const isLaptop = isLaptopScreen(useWindowDimensions());
 
     const handleNavigaiton = ( optionType ) => {
         navigation.navigate( optionType );
     }
+
+    // The TV's QR code opens `/?pin=1234`; `/?tv=1234` goes straight to the TV view.
+    useEffect(() => {
+        if (Platform.OS !== 'web') return;
+        const query = new URLSearchParams(window.location.search);
+        const pin = query.get('pin');
+        const tv = query.get('tv');
+        if (!pin && !tv) return;
+        window.history.replaceState(null, '', window.location.pathname);
+        if (pin) navigation.navigate('JoinGameScreen', { pin: pin.slice(0, 4) });
+        else navigation.navigate('Tv', { gameID: tv.slice(0, 4) });
+    }, [navigation]);
 
     useFocusEffect(useCallback(() => {
         let isActive = true;
@@ -84,6 +101,7 @@ export default function Home ({ navigation }) {
 
     return(
         <SafeAreaView style={style.mainContainer}>
+            <Snowfall color="#A9C3D6" />
             <Header  navigation={navigation} showBackButton={false}/>
             <ScrollView
                 bounces={false}
@@ -111,6 +129,22 @@ export default function Home ({ navigation }) {
                         onPress={() => handleNavigaiton('JoinGameScreen')}
                         color={'white'}
                     />
+                    {/* In the browser only the laptop starts the party; phones join by QR code. */}
+                    {CHRISTMAS_ENABLED && (Platform.OS !== 'web' || isLaptop) && (
+                        <OptionButton
+                            ButtonCopy={ "KERSTEDITIE" }
+                            onPress={() => navigation.navigate('HostName', { ...CHRISTMAS_GAME_SETTINGS, tvHost: isLaptop })}
+                            color={'#FFF1CD'}
+                            icon={<GiftIcon />}
+                        />
+                    )}
+                    {CHRISTMAS_ENABLED && isLaptop && (
+                        <OptionButton
+                            ButtonCopy={ "TV-SCHERM" }
+                            onPress={() => handleNavigaiton('Tv')}
+                            color={'white'}
+                        />
+                    )}
                 </View>
             </ScrollView>
         </SafeAreaView>

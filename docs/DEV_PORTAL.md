@@ -5,6 +5,20 @@ visibility is set by `EXPO_PUBLIC_ENABLE_DEV_PORTAL`; when omitted, `__DEV__` is
 fallback. Position preference persists locally. The portal is development tooling,
 not a production authorization boundary.
 
+## Test room
+
+`npm run test:room` starts Metro with `EXPO_PUBLIC_TEST_ROOM=9999`. Every development
+client then returns to room 9999 by itself after a reload (`app/shared/dev/TestRoom.js`):
+
+- `http://localhost:8081/?host` is the host screen. It resumes its room, or creates one.
+- `http://localhost:8081/?host=new` starts a new game; the other screens follow.
+- Any other browser profile, simulator or phone joins as a player.
+- Once all three teams have a leader phone, the host leaves the lobby and every team
+  picks a vehicle automatically. Use Kersteditie on Home to test those screens by hand.
+
+The room lives in the configured Firebase project and carries `testRoom: true`; a room
+without that flag is never overwritten. Production bundles ignore the variable.
+
 ## Capabilities
 
 - **Beta Test:** edit the nine-player preset's countries, order, challenges and

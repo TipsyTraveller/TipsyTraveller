@@ -1,5 +1,6 @@
 import React from "react";
 import { Platform, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import SantaHat from "../../christmas/SantaHat";
 
 const LOTTIE_COMPOSITION_WIDTH = 2430;
 // The globe layers are positioned around x=1023 and the static foreground around x=1040.
@@ -44,6 +45,11 @@ export default function MainAnimationLayout({ children, compact = false }) {
             >
                 {children}
             </View>
+            <SantaHat
+                width={containerSize * 0.23}
+                rotate={16}
+                style={{ left: "50%", top: 0 }}
+            />
             <View
                 style={[
                     styles.titleContainer,

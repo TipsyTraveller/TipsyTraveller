@@ -1,8 +1,9 @@
 import React from 'react';
-import { TouchableOpacity, Text, StyleSheet } from 'react-native';
+import { TouchableOpacity, Text, StyleSheet, View } from 'react-native';
 import { useState } from 'react';
+import SnowCap from '../../../shared/christmas/SnowCap';
 
-export default function OptionButton ({ ButtonCopy, onPress, color}){
+export default function OptionButton ({ ButtonCopy, onPress, color, icon}){
 
   const [isPressed, setIsPressed] = useState(false);
 
@@ -19,6 +20,8 @@ export default function OptionButton ({ ButtonCopy, onPress, color}){
       onPressIn={() => setIsPressed(true)}
       onPressOut={() => setIsPressed(false)}      
       >
+      <SnowCap inset={14} />
+      {icon ? <View style={ style.icon }>{ icon }</View> : null}
       <Text style={ style.buttonCopy } >{ ButtonCopy}</Text>
     </TouchableOpacity>
   );
@@ -42,6 +45,10 @@ const style = StyleSheet.create({
         shadowRadius: 6,
         // Android Shadow
         elevation: 8,
+    },
+    icon: {
+      position: 'absolute',
+      left: 18,
     },
     buttonCopy: {
       color: "#393939",

@@ -25,6 +25,8 @@ games/{gameID}
   routeStops[]: ordered snapshot, immutable during one session and replaced on rematch
   betaScenario?: schemaVersion 1, presetId, playerCount 9, stops/{countryId}
     challenge, contentByTeam/{team1|team2|team3}
+  tvHost?: the host device is a spectator screen, not a player
+  eventScenario?: schemaVersion 1, eventId (party event; no beta roster rules)
   gameplay
     schemaVersion: 12
     sessionId, revision, phase, activeTeamId, turnNumber, updatedAt
@@ -39,6 +41,10 @@ games/{gameID}
     roadblock, roadblockHistory[], usedMonumentIds[], usedSizeRoundIds[],
       usedPersonalQuestionIds[], usedChallengeKeys[]
     playedBetaStopIdsByTeam?/{teamId}: source country IDs of opened required beta cards
+    bets?/{teamId}: { turnNumber, success, sips }, written by waiting team leaders
+    introDone?: the host screen has shown the rules and the route
+    cardTimer?: turn number whose card countdown has started
+    party?: host-written { turn, played, stats, gift, gifted, betResult } (see party.js)
     targetCursors/{teamId:role}: next roster index
 players/{gameID}
   playerCounter

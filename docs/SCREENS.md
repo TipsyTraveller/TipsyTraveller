@@ -17,7 +17,23 @@ Development may start on `GameScreen` when `START_ON_DEV_GAME_SCREEN` in
 
 ## Screen responsibilities
 
-- `Home`: create/join entry plus account/settings access.
+- `Home`: create/join entry plus account/settings access. While `CHRISTMAS_ENABLED`
+  in `app/shared/christmas/christmas.js` is on, a `KERSTEDITIE` quick start opens
+  `HostName` with `CHRISTMAS_GAME_SETTINGS`, and snow and santa-hat decorations
+  appear on Home, the board, the HUD and challenge cards.
+- On a laptop-sized browser `KERSTEDITIE` creates the room with that device as host
+  but not as player; its lobby adds the join QR code and keeps the TV view through
+  vehicle selection and the game. Phone browsers do not show the button.
+- `Tv` (web): spectator screen for the party laptop, opened from `TV-SCHERM` or
+  `/?tv=PIN`. Shows a QR code (`/?pin=PIN`) and the roster, then opens the board
+  as a non-player with room code. Portrait browsers are asked to
+  rotate on the board.
+- Party rooms: waiting team leaders see a betting panel instead of the challenge
+  card (except Place Duel), and each completed round opens a gift overlay for one
+  player. With a TV host (`tvHost`), phones skip the tutorial and route overview.
+  In the party event the TV opens each turn with a road sign (`TurnSign`) and replays the
+  phone's roll with the same dice throw. `movementStartsAt` is later in a `tvHost` room, so
+  every device waits for that replay.
 - `CreateGameScreen`: three-step difficulty, duration, and player-range selection.
   Edit mode updates the same lobby; reducing capacity is rejected when the roster or
   Team 3 would no longer fit. Changing duration creates a new room route snapshot.

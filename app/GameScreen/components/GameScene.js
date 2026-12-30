@@ -46,6 +46,8 @@ const GameScene = memo(({
   diceEnabled,
   fastDiceAnimations = false,
   diceVisible = true,
+  holdCamera = false,
+  hostThrow = false,
   detourRouteModels,
   driving,
   gamePieces,
@@ -236,7 +238,7 @@ const GameScene = memo(({
         movingMarkerIndex >= 0 && routeModel.route[movingMarkerIndex]
           ? routeModel.route[movingMarkerIndex]
           : routeModel.route[Math.min(
-              driving && moveTargetLeg > currentLeg ? moveTargetLeg : currentLeg + 1,
+              driving && !holdCamera && moveTargetLeg > currentLeg ? moveTargetLeg : currentLeg + 1,
               routeModel.finalStopIndex
             )]
       }
@@ -246,6 +248,7 @@ const GameScene = memo(({
     <BoardDice
       enabled={diceEnabled}
       fastAnimations={fastDiceAnimations}
+      hostThrow={hostThrow}
       onRollComplete={onDiceRoll}
       onRollStart={onDiceRollStart}
       rollAction={rollAction}

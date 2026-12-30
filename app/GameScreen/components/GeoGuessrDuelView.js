@@ -731,7 +731,10 @@ export default function GeoGuessrDuelView({
           compact={compact}
           draftPosition={draftPin}
           gamePieces={gamePieces}
-          guesses={guesses}
+          // While pinning, a phone shows only its own pin and a spectator none.
+          guesses={multiplayerEnabled
+            ? (guesses[localTeamId] ? { [localTeamId]: guesses[localTeamId] } : {})
+            : guesses}
           onSelectPosition={setDraftPin}
           revealTarget={false}
           targetPosition={challenge?.targetPosition}
