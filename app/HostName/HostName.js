@@ -14,18 +14,14 @@ import InputField from "../shared/components/InputField/InputField";
 import { getRouteSnapshotForDuration } from "../GameScreen/services/countryStopsService";
 import { reserveRoomCode } from "../Lobby/lobbyService";
 import { CHRISTMAS_EVENT_ID } from "../GameScreen/constants/christmasEvent";
-import { loadChristmasRoomSnapshot, saveChristmasPlan } from "../shared/christmas/christmasPlanStorage";
+import { loadChristmasRoomSnapshot } from "../shared/christmas/christmasPlanStorage";
 
 export default function HostName ({ navigation, route }) {
     const [userName, setUserName] = useState('');
     const [isCreating, setIsCreating] = useState(false);
     const { tvHost = false, ...gameSettings } = route.params;
-    const [planStatus, setPlanStatus] = useState('');
-    const [isImporting, setIsImporting] = useState(false);
-    const planFileInput = useRef(null);
     const autoCreatedRef = useRef(false);
     const isChristmas = gameSettings.event === CHRISTMAS_EVENT_ID;
-    const showPlanSetup = isChristmas && tvHost && Platform.OS === 'web';
     const isHost = true;
     const routeStopsPromiseRef = useRef(null);
 
@@ -123,43 +119,10 @@ export default function HostName ({ navigation, route }) {
         }
     }
     useEffect(() => {
-        if (!tvHost || showPlanSetup || autoCreatedRef.current) return;
+        if (!tvHost || autoCreatedRef.current) return;
         autoCreatedRef.current = true;
         handleCreate();
-    }, [tvHost, showPlanSetup]);
-
-    const importPlan = async (event) => {
-        const file = event.target.files?.[0];
-        event.target.value = '';
-        if (!file) return;
-        setIsImporting(true);
-        try {
-            await saveChristmasPlan(JSON.parse(await file.text()));
-            setPlanStatus('Kerstplan opgeslagen voor nieuwe kamers.');
-        } catch (error) {
-            setPlanStatus(`Import mislukt. ${error.message}`);
-        } finally {
-            setIsImporting(false);
-        }
-    };
-
-    if (showPlanSetup) {
-        return (
-            <SafeAreaView style={style.mainContainer}>
-                <Header showBackButton={true} navigation={navigation} />
-                <View style={style.planSetup}>
-                    <Text style={style.inputLabel}>Kersteditie</Text>
-                    <Text>Gebruik het opgeslagen plan of importeer een kerstplan uit het Dev Portal.</Text>
-                    {Boolean(planStatus) && <Text accessibilityLiveRegion="polite">{planStatus}</Text>}
-                    <input ref={planFileInput} type="file" accept=".json,application/json" hidden onChange={importPlan} />
-                    <Button buttonCopy="Importeer kerstplan" disabled={isCreating || isImporting}
-                        handlePress={() => planFileInput.current?.click()} />
-                    <Button buttonCopy={isCreating ? 'Kamer maken…' : 'Maak kerstkamer'}
-                        disabled={isCreating || isImporting} handlePress={handleCreate} />
-                </View>
-            </SafeAreaView>
-        );
-    }
+    }, [tvHost]);
 
     if (tvHost) {
         return (
@@ -227,13 +190,6 @@ const style = StyleSheet.create({
         alignItems: "center",
         justifyContent: "space-between",
         paddingBottom: 24,
-    },
-    planSetup: {
-        alignSelf: 'center',
-        width: '90%',
-        maxWidth: 520,
-        gap: 20,
-        paddingVertical: 24,
     },
     lowerContainer:{
         width: "90%",

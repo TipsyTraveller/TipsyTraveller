@@ -45,9 +45,9 @@ without that flag is never overwritten. Production bundles ignore the variable.
   type spelen met verschillende inhoud. Schrijf een tekstopdracht rechtstreeks
   bij het team waarvoor ze bedoeld is. Wijzigingen slaan automatisch lokaal op.
   **Test op kerstbord** opent een lokale preview met de opgeslagen indeling.
-  Download op web het kerstplan om het in een andere browser of in de party-build
-  te gebruiken. Open daar **Kersteditie**, importeer het bestand op het
-  tv-hostscherm en kies **Maak kerstkamer**.
+  **Kersteditie** maakt op de laptop direct een kamer met het lokaal opgeslagen
+  plan. Een andere browser of webadres zonder opgeslagen plan gebruikt de
+  standaardindeling. **Download kerstplan** bewaart op web een kopie als JSON.
 - **Screens / Quick Start:** open mock two- or three-team GameScreen, quick-host a live
   multiplayer room directly on CharacterSelection with rival teams already ready, open
   mock character selection, create a live test lobby, or navigate to setup screens.
