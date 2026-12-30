@@ -57,10 +57,10 @@ const style = StyleSheet.create({
         backgroundColor: "#FFFFFF",
         width: "100%",
         borderRadius: 12,
-        color: "#000",
+        color: "#111111",
         justifyContent: "flex-end",
         alignItems: "center",
-        shadowColor: '#000',
+        shadowColor: '#111111',
         shadowOffset: {
             width: 0,
             height: 4,

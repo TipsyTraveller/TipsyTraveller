@@ -2365,9 +2365,9 @@ const GameScreen = ({ navigation, route }) => {
 const styles = StyleSheet.create({
   hostIntro: {
     position: 'absolute', alignSelf: 'center', top: '40%', maxWidth: '80%', padding: 14,
-    backgroundColor: '#FFF1CD', borderColor: '#142638', borderWidth: 2, borderRadius: 12,
+    backgroundColor: '#FFF1CD', borderColor: '#223144', borderWidth: 2, borderRadius: 12,
   },
-  hostIntroText: { fontFamily: 'dogicapixelbold', fontSize: 12, lineHeight: 20, color: '#142638', textAlign: 'center' },
+  hostIntroText: { fontFamily: 'dogicapixelbold', fontSize: 12, lineHeight: 20, color: '#223144', textAlign: 'center' },
   container: { flex: 1, backgroundColor: '#223144' },
   canvas: { flex: 1, backgroundColor: 'transparent' },
 });

@@ -69,7 +69,7 @@ const style = StyleSheet.create({
     },
     line: {
         height: 2,
-        backgroundColor: "#000000",
+        backgroundColor: "#111111",
         width: 100
     },
     teamMemberContainer: {

@@ -16,7 +16,7 @@ export const ROADBLOCK_PALETTE = {
   amberBright: '#FFD700',
   sandbag: '#D4B895',
   coneOrange: '#FF5722',
-  shadow: '#15222E',
+  shadow: '#223144',
 };
 
 export const ROADBLOCK_BASE_Z = MAP_Z + MAP_RELIEF_DEPTH + 0.008;

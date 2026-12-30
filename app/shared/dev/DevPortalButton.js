@@ -112,7 +112,7 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
     minHeight: 42,
     minWidth: 92,
-    shadowColor: '#000',
+    shadowColor: '#111111',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.35,
     shadowRadius: 3,

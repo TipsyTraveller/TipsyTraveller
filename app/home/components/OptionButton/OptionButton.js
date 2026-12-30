@@ -36,7 +36,7 @@ const style = StyleSheet.create({
       minHeight: 72,
       borderRadius: 18,
       marginBottom: 14,
-      shadowColor: '#000',
+      shadowColor: '#111111',
         shadowOffset: {
             width: 0,
             height: 4,
@@ -51,7 +51,7 @@ const style = StyleSheet.create({
       left: 18,
     },
     buttonCopy: {
-      color: "#393939",
+      color: "#2C3E50",
       fontSize: 18,
       fontWeight: 600,
         fontFamily: "dogicapixelbold",

@@ -256,11 +256,11 @@ const styles = StyleSheet.create({
   },
   card: {
     backgroundColor: '#FFF1CD',
-    borderColor: '#15222E',
+    borderColor: '#223144',
     borderWidth: 3,
     borderRadius: 14,
     overflow: 'hidden',
-    shadowColor: '#15222E',
+    shadowColor: '#223144',
     shadowOffset: { width: 6, height: 6 },
     shadowOpacity: 0.5,
     shadowRadius: 0,
@@ -288,7 +288,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     overflow: 'hidden',
     borderBottomWidth: 2,
-    borderBottomColor: '#15222E',
+    borderBottomColor: '#223144',
   },
   hazardSegment: {
     width: 18,
@@ -334,7 +334,7 @@ const styles = StyleSheet.create({
   },
   timerBadge: {
     backgroundColor: '#FAF3E0',
-    borderColor: '#15222E',
+    borderColor: '#223144',
     borderWidth: 2,
     borderRadius: 6,
     paddingVertical: 3,
@@ -345,7 +345,7 @@ const styles = StyleSheet.create({
     borderColor: '#9B1D1D',
   },
   timerText: {
-    color: '#15222E',
+    color: '#223144',
     fontFamily: 'dogicapixelbold',
     fontSize: 11,
   },
@@ -361,7 +361,7 @@ const styles = StyleSheet.create({
   },
   detourBox: {
     backgroundColor: '#FFD700',
-    borderColor: '#15222E',
+    borderColor: '#223144',
     borderWidth: 2,
     borderRadius: 8,
     paddingVertical: 7,
@@ -380,7 +380,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   detourRoute: {
-    color: '#15222E',
+    color: '#223144',
     fontFamily: 'dogicapixelbold',
     fontSize: 11,
     lineHeight: 15,
@@ -399,7 +399,7 @@ const styles = StyleSheet.create({
   },
   challengeBox: {
     backgroundColor: '#FFFFFF',
-    borderColor: '#15222E',
+    borderColor: '#223144',
     borderWidth: 2,
     borderRadius: 8,
     padding: 9,
@@ -438,7 +438,7 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   btn: {
-    borderColor: '#15222E',
+    borderColor: '#223144',
     borderWidth: 2,
     borderBottomWidth: 5,
     borderRadius: 8,
@@ -489,7 +489,7 @@ const styles = StyleSheet.create({
   },
   waitingBox: {
     backgroundColor: '#FAF3E0',
-    borderColor: '#15222E',
+    borderColor: '#223144',
     borderWidth: 2,
     borderRadius: 6,
     paddingVertical: 7,

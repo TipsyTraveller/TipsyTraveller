@@ -182,7 +182,7 @@ const style = StyleSheet.create({
         fontSize: 18,
         textTransform: "uppercase",
         fontFamily: "dogicapixel",
-        borderBottomColor:  "#000",
+        borderBottomColor:  "#111111",
         borderBottomWidth: 1,
         paddingBottom: 5,
     },

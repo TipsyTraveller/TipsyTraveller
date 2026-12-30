@@ -10,7 +10,7 @@ import LottieView from "lottie-react-native";
                  style={{
                      width: 200,
                      height: 200,
-                     backgroundColor: '#eee',
+                     backgroundColor: '#EAEAEA',
                  }}
                  // Find more Lottie files at https://lottiefiles.com/featured
                  source={require('assets/animations/splash-animation.json')}

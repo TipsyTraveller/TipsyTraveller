@@ -330,8 +330,8 @@ export default function SizeItUpView({
                   <View style={styles.resultSubStage}>
                     <MeasuredSilhouette
                       axis={target.axis}
-                      bracketColor="#1F3A52"
-                      color="#283747"
+                      bracketColor="#2C3E50"
+                      color="#223144"
                       label={`True ${target.label}`}
                       silhouette={target.silhouette}
                       size={truePixels}
@@ -544,7 +544,7 @@ const styles = StyleSheet.create({
     fontSize: 6,
   },
   measurement: {
-    color: '#283747',
+    color: '#223144',
     fontFamily: 'dogicapixelbold',
     fontSize: 7,
     marginTop: 3,
@@ -600,7 +600,7 @@ const styles = StyleSheet.create({
   passPanel: { backgroundColor: '#BDE5D5' },
   failPanel: { backgroundColor: '#F4B6A8' },
   resultTitle: { color: '#111111', fontFamily: 'dogicapixelbold', fontSize: 8.5, textAlign: 'center' },
-  resultCopy: { color: '#283747', fontFamily: 'dogicapixel', fontSize: 7, lineHeight: 10, marginTop: 3, textAlign: 'center' },
+  resultCopy: { color: '#223144', fontFamily: 'dogicapixel', fontSize: 7, lineHeight: 10, marginTop: 3, textAlign: 'center' },
   sourcesRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 5, marginTop: 4 },
   sourceLink: { color: '#0E5C78', fontFamily: 'dogicapixel', fontSize: 6.5, textDecorationLine: 'underline' },
   sourceDivider: { color: '#405064', fontFamily: 'dogicapixel', fontSize: 7 },

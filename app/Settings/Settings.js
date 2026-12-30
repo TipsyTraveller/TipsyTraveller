@@ -547,7 +547,7 @@ const styles = StyleSheet.create({
     marginLeft: 8,
   },
   accordionBody: {
-    backgroundColor: '#FFFDF6',
+    backgroundColor: '#FFFFFF',
     borderRadius: 8,
     borderWidth: 1.5,
     borderColor: '#E0D8C0',
@@ -556,7 +556,7 @@ const styles = StyleSheet.create({
   },
   guideText: {
     fontSize: 11.5,
-    color: '#444',
+    color: '#2C3E50',
     lineHeight: 18,
   },
   aboutRow: {
@@ -564,7 +564,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingVertical: 6,
     borderBottomWidth: 1,
-    borderBottomColor: '#F0F0F0',
+    borderBottomColor: '#EAEAEA',
   },
   aboutLabel: {
     fontSize: 12,
@@ -577,7 +577,7 @@ const styles = StyleSheet.create({
   },
   resetCard: {
     borderColor: '#D71920',
-    backgroundColor: '#FFF8F8',
+    backgroundColor: '#FFF5F5',
   },
   resetTitle: {
     fontFamily: 'dogicapixelbold',

@@ -338,7 +338,7 @@ const styles = StyleSheet.create({
     fontSize: 6.5,
   },
   ruleBody: {
-    color: '#393939',
+    color: '#2C3E50',
     fontSize: 12.5,
     lineHeight: 18,
   },

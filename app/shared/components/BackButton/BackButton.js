@@ -26,7 +26,7 @@ const styles = StyleSheet.create({
         borderRadius: 8,
     },
     buttonText: {
-        color: "black",
+        color: "#111111",
         fontSize: 9,
         fontWeight: "bold",
         fontFamily: "dogicapixel",

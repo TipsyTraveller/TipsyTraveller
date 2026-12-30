@@ -95,7 +95,7 @@ const styles = StyleSheet.create({
         gap: 12,
     },
     appName: {
-        color: "#393939",
+        color: "#2C3E50",
         fontSize: 40,
         textAlign: "center",
         lineHeight: 50,

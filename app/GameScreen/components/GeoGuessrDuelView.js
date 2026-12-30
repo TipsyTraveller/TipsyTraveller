@@ -1183,7 +1183,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FAF3E0',
   },
   rankCardWinner: {
-    backgroundColor: '#E6F9F5',
+    backgroundColor: '#E6F6F3',
     borderColor: '#111111',
   },
   teamDot: {

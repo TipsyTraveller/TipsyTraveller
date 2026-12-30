@@ -57,7 +57,7 @@ const style = StyleSheet.create({
     },
     settingTitle: {
         paddingBottom: 5,
-        borderBottomColor:  "#000",
+        borderBottomColor:  "#111111",
         borderBottomWidth: 1,
     },
     settingTitleTitle: {

@@ -113,7 +113,7 @@ const styles = StyleSheet.create({
   skipText: { fontFamily: 'dogicapixelbold', fontSize: 9, color: '#59636A' },
   icon: { fontSize: 38, marginBottom: 8 },
   eyebrow: { fontFamily: 'dogicapixelbold', fontSize: 9, color: '#E8412F', marginBottom: 8 },
-  title: { fontFamily: 'dogicapixelbold', fontSize: 20, color: '#15222E', textAlign: 'center', marginBottom: 12 },
+  title: { fontFamily: 'dogicapixelbold', fontSize: 20, color: '#223144', textAlign: 'center', marginBottom: 12 },
   body: { maxWidth: 500, fontSize: 14, lineHeight: 21, color: '#2C3E50', textAlign: 'center' },
   footer: { width: '100%', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 22 },
   dots: { flexDirection: 'row', gap: 7 },
