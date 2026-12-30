@@ -172,19 +172,32 @@ test('Guess the Country Word uses the fixed word for each team', () => {
   });
 });
 
-test('Match Your Teammate uses the fixed question and a respondent without their own phone', () => {
-  const first = land({ stopId: 'united-kingdom', teamId: 'team2' });
+test('Match Your Teammate uses the fixed question and rotates fairly across teammates without their own phone', () => {
+  const initial = baseGameplay();
+  const first = land({ stopId: 'united-kingdom', teamId: 'team2', current: initial });
   assert.equal(first.challengeRound.personalQuestionId, PERSONAL_MATCH_QUESTIONS[1].id);
   assert.deepEqual(first.challengeRound.personalQuestionOptions, PERSONAL_MATCH_QUESTIONS[1].options);
-  // Rotation starts with the phone holder and moves on to players that have no phone.
-  assert.equal(first.challengeRound.selectedPlayerId, 'team2-p0');
+  const afterFirst = apply(initial, first);
   const second = land({
     stopId: 'united-kingdom',
     teamId: 'team2',
-    current: apply(baseGameplay(), first),
-    actionId: 'later',
+    current: afterFirst,
+    actionId: 'later-1',
   });
-  assert.equal(second.challengeRound.selectedPlayerId, 'team2-p1');
+  const afterSecond = apply(afterFirst, second);
+  const third = land({
+    stopId: 'united-kingdom',
+    teamId: 'team2',
+    current: afterSecond,
+    actionId: 'later-2',
+  });
+  const picked = [
+    first.challengeRound.selectedPlayerId,
+    second.challengeRound.selectedPlayerId,
+    third.challengeRound.selectedPlayerId,
+  ];
+  // Every teammate, including players without their own phone, gets picked once before anyone repeats.
+  assert.deepEqual([...picked].sort(), ['team2-p0', 'team2-p1', 'team2-p2']);
   assert.equal(second.challengeRound.personalQuestionId, PERSONAL_MATCH_QUESTIONS[1].id);
 });
 
@@ -245,9 +258,11 @@ test('a re-run transaction on the same state is deterministic and does not doubl
   const first = land({ stopId: 'united-kingdom', teamId: 'team1', current });
   const rerun = land({ stopId: 'united-kingdom', teamId: 'team1', current });
   assert.deepEqual(rerun, first);
-  assert.equal(first.history.targetCursors['team1:respondent'], 1);
+  assert.equal(first.history.targetCursors.team1.count, 1);
+  assert.equal(first.history.targetCursors.team1.lastPlayerId, first.challengeRound.selectedPlayerId);
+  assert.equal(first.history.targetCursors.team1.byRole.respondent[first.challengeRound.selectedPlayerId], 1);
   // The input record is never mutated, so a retry starts from the same cursor.
-  assert.equal(current.targetCursors['team1:respondent'], undefined);
+  assert.equal(current.targetCursors.team1, undefined);
 });
 
 test('a Roadside Duel replaces the plan and avoids planned photos of other teams', () => {

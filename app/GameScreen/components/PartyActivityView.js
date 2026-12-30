@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { CHARADES, HIVE_MIND, SYNCHRONIZED_SIP, WEATHER_SIPS } from '../constants/partyActivities';
+import { fitText, LINE_HEIGHT } from '../fitText';
 import { getActivityDeadline } from '../partyActivity';
 import { getCurrentTemperature } from '../services/weather';
 
@@ -107,22 +108,264 @@ function WeatherActivity({ challenge, canComplete, send, players }) {
   );
 }
 
-export default function PartyActivityView({ challenge, canComplete, canFinalizeTimeout, isHostScreen, getNow, onAction, players }) {
-  const { stage, activityKind: kind, activityRoundId, selectedPlayerName } = challenge;
+function CharadesActivity({ canAct, canComplete, challenge, compact, isHostScreen, remainingSeconds, send }) {
+  const [pending, setPending] = useState(false);
+  const [wordBoxWidth, setWordBoxWidth] = useState(220);
+  const { stage, selectedPlayerName = 'een teamgenoot' } = challenge;
+  const durationSeconds = Number(challenge.durationSeconds) || 30;
+  const activePerformer = canComplete && !isHostScreen;
+  const formattedSeconds = `00:${String(Math.max(0, remainingSeconds)).padStart(2, '0')}`;
+  const fittedWord = fitText(String(challenge.activityWord || '').toUpperCase(), {
+    max: compact ? 18 : 24,
+    width: Math.max(120, wordBoxWidth - 24),
+    height: compact ? 32 : 44,
+  });
+
+  useEffect(() => {
+    setPending(false);
+  }, [challenge.activityRoundId, stage]);
+
+  const submit = async (action) => {
+    if (pending || !canAct) return;
+    setPending(true);
+    try {
+      await send(action);
+    } finally {
+      setPending(false);
+    }
+  };
+
+  if (stage === 'result') {
+    const guessed = challenge.result === 'completed';
+    const points = Number(challenge.pointsAwarded) || 0;
+    return (
+      <View style={styles.charadesCentered}>
+        <Text style={styles.charadesEyebrow}>{guessed ? 'GERADEN!' : 'TIJD OP!'}</Text>
+        <Text style={[styles.charadesTitle, compact && styles.charadesTitleCompact]}>
+          {guessed ? `+${points} ${points === 1 ? 'PUNT' : 'PUNTEN'}` : '0 PUNTEN'}
+        </Text>
+        {challenge.activityWord ? (
+          <View
+            onLayout={(event) => setWordBoxWidth(event.nativeEvent.layout.width)}
+            style={[styles.charadesWordBox, compact && styles.charadesWordBoxCompact]}
+          >
+            <Text style={styles.charadesWordLabel}>HET WOORD WAS</Text>
+            <Text style={[styles.charadesWordText, { fontSize: fittedWord.fontSize, lineHeight: fittedWord.fontSize * LINE_HEIGHT }]}>
+              {fittedWord.text}
+            </Text>
+          </View>
+        ) : null}
+      </View>
+    );
+  }
+
+  if (!activePerformer) {
+    if (stage === 'playing') {
+      return (
+        <View style={styles.charadesCentered}>
+          <Text style={styles.charadesEyebrow}>RAAD HET WOORD</Text>
+          <Text style={[styles.charadesTitle, compact && styles.charadesTitleCompact]}>
+            {`${selectedPlayerName.toUpperCase()} BEELDT UIT!`}
+          </Text>
+          <View style={[styles.charadesClockRow, compact && styles.charadesClockRowCompact]}>
+            <Text
+              accessibilityLabel={`${remainingSeconds} seconden`}
+              style={[
+                styles.charadesCountdown,
+                compact && styles.charadesCountdownCompact,
+                isHostScreen && styles.charadesCountdownHost,
+              ]}
+            >
+              {formattedSeconds}
+            </Text>
+            <View style={styles.charadesPointsChip}>
+              <Text style={styles.charadesPointsChipText}>
+                {`+${remainingSeconds} ${remainingSeconds === 1 ? 'PT' : 'PTN'}`}
+              </Text>
+            </View>
+          </View>
+          <Text style={[styles.charadesCopy, compact && styles.charadesCopyCompact]}>
+            Raad het geheime woord voordat de timer afloopt!
+          </Text>
+        </View>
+      );
+    }
+
+    return (
+      <View style={styles.charadesCentered}>
+        <Text style={styles.charadesEyebrow}>GEHEIM WOORD</Text>
+        <Text style={[styles.charadesTitle, compact && styles.charadesTitleCompact]}>
+          {(challenge.title || 'Beeld het woord uit').toUpperCase()}
+        </Text>
+        <Text style={[styles.charadesCopy, compact && styles.charadesCopyCompact]}>
+          {`Geef de telefoon aan ${selectedPlayerName}. Zodra ${selectedPlayerName} klaar is, start de timer van ${durationSeconds} seconden.`}
+        </Text>
+        <View style={styles.charadesStatusChip}>
+          <Text style={styles.charadesStatusText}>{`WACHTEN OP ${selectedPlayerName.toUpperCase()}`}</Text>
+        </View>
+      </View>
+    );
+  }
+
+  if (stage === 'handoff') {
+    return (
+      <View style={styles.charadesCentered}>
+        <View style={[styles.charadesHandoff, compact && styles.charadesHandoffCompact]}>
+          <Text style={styles.charadesHandoffLabel}>GEEF DE TELEFOON AAN</Text>
+          <Text style={[styles.charadesHandoffName, compact && styles.charadesHandoffNameCompact]}>
+            {selectedPlayerName.toUpperCase()}
+          </Text>
+        </View>
+        <Text style={[styles.charadesTitle, compact && styles.charadesTitleCompact]}>
+          {(challenge.title || 'Beeld het woord uit').toUpperCase()}
+        </Text>
+        <Text style={[styles.charadesCopy, compact && styles.charadesCopyCompact]}>
+          {`Houd het scherm verborgen voor je team. Zodra je op klaar drukt, zie je het woord en start de timer van ${durationSeconds} seconden. Overblijvende seconden worden punten!`}
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Ik ben klaar, toon het woord aan ${selectedPlayerName}`}
+          disabled={!canAct || pending}
+          onPress={() => submit({ type: 'revealCharades' })}
+          style={({ pressed }) => [
+            styles.charadesPrimaryButton,
+            compact && styles.charadesPrimaryButtonCompact,
+            (!canAct || pending) && styles.disabled,
+            pressed && canAct && !pending && styles.charadesPressed,
+          ]}
+        >
+          <Text style={styles.charadesPrimaryButtonText}>IK BEN KLAAR</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  if (stage === 'secret') {
+    return (
+      <View style={styles.charadesCentered}>
+        <Text style={styles.charadesEyebrow}>GEHEIM WOORD</Text>
+        <View
+          onLayout={(event) => setWordBoxWidth(event.nativeEvent.layout.width)}
+          style={[styles.charadesWordBox, compact && styles.charadesWordBoxCompact]}
+        >
+          <Text
+            allowFontScaling={false}
+            numberOfLines={fittedWord.lines}
+            style={[styles.charadesWordText, { fontSize: fittedWord.fontSize, lineHeight: fittedWord.fontSize * LINE_HEIGHT }]}
+          >
+            {fittedWord.text}
+          </Text>
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Start timer van ${durationSeconds} seconden`}
+          disabled={!canAct || pending}
+          onPress={() => submit({ type: 'startActivity' })}
+          style={({ pressed }) => [
+            styles.charadesPrimaryButton,
+            compact && styles.charadesPrimaryButtonCompact,
+            (!canAct || pending) && styles.disabled,
+            pressed && canAct && !pending && styles.charadesPressed,
+          ]}
+        >
+          <Text style={styles.charadesPrimaryButtonText}>{`START ${durationSeconds} SEC`}</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  const timeUp = remainingSeconds <= 0;
+  return (
+    <View style={styles.charadesCentered}>
+      <Text style={styles.charadesEyebrow}>BEELD HET WOORD UIT</Text>
+      <View
+        onLayout={(event) => setWordBoxWidth(event.nativeEvent.layout.width)}
+        style={[styles.charadesWordBox, compact && styles.charadesWordBoxCompact]}
+      >
+        <Text
+          allowFontScaling={false}
+          numberOfLines={fittedWord.lines}
+          style={[styles.charadesWordText, { fontSize: fittedWord.fontSize, lineHeight: fittedWord.fontSize * LINE_HEIGHT }]}
+        >
+          {fittedWord.text}
+        </Text>
+      </View>
+      <Text style={styles.charadesRules}>Niet praten of geluid maken!</Text>
+      <View style={[styles.charadesClockRow, compact && styles.charadesClockRowCompact]}>
+        <Text
+          accessibilityLabel={`${remainingSeconds} seconden`}
+          style={[styles.charadesCountdown, compact && styles.charadesCountdownCompact]}
+        >
+          {formattedSeconds}
+        </Text>
+        <View style={styles.charadesPointsChip}>
+          <Text style={styles.charadesPointsChipText}>
+            {`+${remainingSeconds} ${remainingSeconds === 1 ? 'PT' : 'PTN'}`}
+          </Text>
+        </View>
+      </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Woord geraden"
+        disabled={!canAct || pending || timeUp}
+        onPress={() => submit({ type: 'judgeActivity', success: true })}
+        style={({ pressed }) => [
+          styles.charadesPrimaryButton,
+          compact && styles.charadesPrimaryButtonCompact,
+          (!canAct || pending || timeUp) && styles.disabled,
+          pressed && canAct && !pending && !timeUp && styles.charadesPressed,
+        ]}
+      >
+        <Text style={styles.charadesPrimaryButtonText}>WOORD GERADEN</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+export default function PartyActivityView({
+  challenge,
+  canComplete,
+  ready = true,
+  canFinalizeTimeout,
+  compact = false,
+  isHostScreen,
+  getNow,
+  onAction,
+  players,
+  remainingSeconds,
+}) {
+  const { stage, activityKind: kind, activityRoundId } = challenge;
   const [syncReady, setSyncReady] = useState(false);
   const charades = kind === CHARADES;
   const syncSip = kind === SYNCHRONIZED_SIP;
   const hiveMind = kind === HIVE_MIND;
-  const timed = (charades || syncSip) && stage === 'playing';
-  const secretlyShowingWord = charades && canComplete && !isHostScreen && (stage === 'secret' || stage === 'playing');
+  const canAct = canComplete && ready;
+  const timed = syncSip && stage === 'playing';
   const send = (action) => onAction({ ...action, roundId: activityRoundId, ...(hiveMind ? { misses: challenge.hiveMisses || 0 } : {}) });
   const judge = (success) => send({ type: 'judgeActivity', success });
+
+  if (charades) {
+    const resolvedRemaining = Number.isFinite(remainingSeconds)
+      ? remainingSeconds
+      : Number(challenge.durationSeconds) || 30;
+    return (
+      <CharadesActivity
+        canAct={canAct}
+        canComplete={canComplete}
+        challenge={challenge}
+        compact={compact}
+        isHostScreen={isHostScreen}
+        remainingSeconds={resolvedRemaining}
+        send={send}
+      />
+    );
+  }
 
   return (
     <ScrollView style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <Text style={styles.title}>{challenge.title}</Text>
       {kind === WEATHER_SIPS ? (
-        <WeatherActivity challenge={challenge} canComplete={canComplete} players={players} send={send} />
+        <WeatherActivity challenge={challenge} canComplete={canAct} players={players} send={send} />
       ) : stage === 'result' ? (
         <>
           <Text style={styles.copy}>{challenge.result === 'completed' ? 'Gelukt!' : 'Niet gelukt.'}</Text>
@@ -144,29 +387,25 @@ export default function PartyActivityView({ challenge, canComplete, canFinalizeT
             </Text>
           )}
           <Text style={styles.copy}>{challenge.prompt}</Text>
-          {charades && stage === 'handoff' && <Text style={styles.copy}>Geef de telefoon aan {selectedPlayerName}.</Text>}
-          {secretlyShowingWord && <Text style={styles.secret}>{challenge.activityWord}</Text>}
           {timed && <ActivityClock key={challenge.startedAt}
             deadline={getActivityDeadline(challenge)} getNow={getNow}
-            onTimeUp={charades && canFinalizeTimeout ? () => send({ type: 'timeoutCharades' })
-              : syncSip ? () => setSyncReady(true) : null} />}
-          {canComplete && charades && stage === 'handoff' && <Action label="Toon het woord" onPress={() => send({ type: 'revealCharades' })} />}
-          {canComplete && (stage === 'secret' || stage === 'ready') && (
-            <Action label={syncSip ? 'Start 15 seconden' : 'Start 30 seconden'} onPress={() => send({ type: 'startActivity' })} />
+            onTimeUp={syncSip ? () => setSyncReady(true) : null} />}
+          {canAct && stage === 'ready' && (
+            <Action label="Start 15 seconden" onPress={() => send({ type: 'startActivity' })} />
           )}
           {hiveMind && stage === 'retry' && (
             <>
               <Text style={styles.copy}>Geen match. Iedereen van het spelende team neemt één slok.</Text>
-              {canComplete && <View style={styles.row}>
+              {canAct && <View style={styles.row}>
                 <Action label="Probeer opnieuw" onPress={() => send({ type: 'retryHive' })} />
                 <Action label="Stoppen" onPress={() => send({ type: 'finishHive' })} />
               </View>}
             </>
           )}
-          {canComplete && stage === 'playing' && (!syncSip || syncReady) && (
+          {canAct && stage === 'playing' && (!syncSip || syncReady) && (
             <View style={styles.row}>
-              <Action label={syncSip ? 'Tegelijk' : charades ? 'Geraden' : 'Match'} onPress={() => judge(true)} />
-              <Action label={syncSip ? 'Meer dan 1 seconde verschil' : charades ? 'Niet geraden' : 'Geen match'} onPress={() => judge(false)} />
+              <Action label={syncSip ? 'Tegelijk' : 'Match'} onPress={() => judge(true)} />
+              <Action label={syncSip ? 'Meer dan 1 seconde verschil' : 'Geen match'} onPress={() => judge(false)} />
             </View>
           )}
         </>
@@ -182,10 +421,204 @@ const styles = StyleSheet.create({
   copy: { color: '#20272b', fontSize: 15 },
   categoryPicker: { color: '#22372f', fontSize: 19, fontWeight: '800' },
   credit: { color: '#58504c', fontSize: 11 },
-  secret: { color: '#20272b', fontSize: 23, fontWeight: '800' },
   clock: { color: '#20272b', fontSize: 38, fontWeight: '800', fontVariant: ['tabular-nums'] },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' },
   button: { alignSelf: 'flex-start', borderRadius: 6, backgroundColor: '#22372f', paddingHorizontal: 10, paddingVertical: 9 },
   buttonText: { color: '#fff8e6', fontSize: 14, fontWeight: '600' },
-  disabled: { opacity: 0.5 },
+  disabled: { opacity: 0.45 },
+  charadesCentered: { flex: 1, justifyContent: 'center' },
+  charadesEyebrow: {
+    color: '#E8412F',
+    fontFamily: 'dogicapixelbold',
+    fontSize: 8,
+    lineHeight: 12,
+    textAlign: 'center',
+    textTransform: 'uppercase',
+  },
+  charadesHandoff: {
+    alignSelf: 'stretch',
+    alignItems: 'center',
+    backgroundColor: '#2C3E50',
+    borderWidth: 3,
+    borderColor: '#111111',
+    borderRadius: 9,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginBottom: 8,
+  },
+  charadesHandoffCompact: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    columnGap: 8,
+    borderWidth: 2,
+    paddingVertical: 5,
+    marginBottom: 4,
+  },
+  charadesHandoffLabel: {
+    color: '#E7B44C',
+    fontFamily: 'dogicapixelbold',
+    fontSize: 8,
+    textTransform: 'uppercase',
+  },
+  charadesHandoffName: {
+    color: '#FFF1CD',
+    fontFamily: 'dogicapixelbold',
+    fontSize: 14,
+    marginTop: 3,
+    textTransform: 'uppercase',
+  },
+  charadesHandoffNameCompact: {
+    fontSize: 11,
+    marginTop: 0,
+  },
+  charadesTitle: {
+    color: '#2C3E50',
+    fontFamily: 'dogicapixelbold',
+    fontSize: 18,
+    lineHeight: 25,
+    marginTop: 6,
+    textAlign: 'center',
+    textTransform: 'uppercase',
+  },
+  charadesTitleCompact: {
+    fontSize: 14,
+    lineHeight: 19,
+    marginTop: 3,
+  },
+  charadesCopy: {
+    color: '#111111',
+    fontFamily: 'dogicapixel',
+    fontSize: 10,
+    lineHeight: 16,
+    marginTop: 8,
+    textAlign: 'center',
+  },
+  charadesCopyCompact: {
+    fontSize: 8,
+    lineHeight: 13,
+    marginTop: 5,
+  },
+  charadesWordBox: {
+    marginTop: 10,
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+    borderWidth: 3,
+    borderColor: '#111111',
+    borderRadius: 9,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+  },
+  charadesWordBoxCompact: {
+    marginTop: 6,
+    paddingVertical: 8,
+  },
+  charadesWordLabel: {
+    color: '#4A5A6B',
+    fontFamily: 'dogicapixelbold',
+    fontSize: 7,
+    marginBottom: 4,
+    textAlign: 'center',
+    textTransform: 'uppercase',
+  },
+  charadesWordText: {
+    color: '#D71920',
+    fontFamily: 'dogicapixelbold',
+    textAlign: 'center',
+    textTransform: 'uppercase',
+  },
+  charadesRules: {
+    marginTop: 6,
+    color: '#2C3E50',
+    fontFamily: 'dogicapixel',
+    fontSize: 8,
+    lineHeight: 12,
+    textAlign: 'center',
+  },
+  charadesClockRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    marginTop: 8,
+  },
+  charadesClockRowCompact: {
+    marginTop: 5,
+  },
+  charadesCountdown: {
+    color: '#D71920',
+    fontFamily: 'dogicapixelbold',
+    fontSize: 28,
+    lineHeight: 34,
+    textAlign: 'center',
+    fontVariant: ['tabular-nums'],
+  },
+  charadesCountdownCompact: {
+    fontSize: 22,
+    lineHeight: 28,
+  },
+  charadesCountdownHost: {
+    fontSize: 52,
+    lineHeight: 62,
+  },
+  charadesPointsChip: {
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+    backgroundColor: '#2C3E50',
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: '#111111',
+  },
+  charadesPointsChipText: {
+    color: '#E7B44C',
+    fontFamily: 'dogicapixelbold',
+    fontSize: 9,
+    textTransform: 'uppercase',
+  },
+  charadesStatusChip: {
+    alignSelf: 'center',
+    marginTop: 12,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    backgroundColor: '#FAF3E0',
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: '#111111',
+  },
+  charadesStatusText: {
+    color: '#2C3E50',
+    fontFamily: 'dogicapixelbold',
+    fontSize: 8,
+    textAlign: 'center',
+    textTransform: 'uppercase',
+  },
+  charadesPrimaryButton: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 42,
+    marginTop: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    backgroundColor: '#1BA39C',
+    borderColor: '#111111',
+    borderRadius: 9,
+    borderWidth: 3,
+    borderBottomWidth: 6,
+  },
+  charadesPrimaryButtonCompact: {
+    minHeight: 36,
+    marginTop: 8,
+    paddingVertical: 7,
+  },
+  charadesPrimaryButtonText: {
+    color: '#111111',
+    fontFamily: 'dogicapixelbold',
+    fontSize: 10,
+    textAlign: 'center',
+    textTransform: 'uppercase',
+  },
+  charadesPressed: {
+    opacity: 0.86,
+    transform: [{ translateY: 2 }],
+  },
 });

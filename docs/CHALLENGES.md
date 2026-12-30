@@ -134,6 +134,9 @@ prevents repeats during one session. Result, score, and drink changes are commit
 atomically and idempotently; any connected client may finalize an expired guess.
 The challenge is excluded from Roadside Duels, roadblocks, and detour stops.
 A fixed Christmas assignment is skipped when the team has fewer than two players.
+In Christmas rooms, all four options change positions between the secret answer
+and the team guess. The round snapshots the guess order so it survives reconnects.
+The default Christmas plan schedules two Team Match stops per team.
 
 ## Quiz
 
@@ -151,11 +154,13 @@ close once the leader answers and settle when the result is committed.
 
 ## Christmas party activities
 
-The active leader hands the phone to the named performer for charades. The word
-appears on that phone after reveal. A separate start action begins a 30-second
-countdown on the phone and TV. A successful guess awards 10 points. A miss or
-timeout awards zero. If a team misses the scheduled stop, its charades card is
-played at the finish, including when a detour ends there.
+The active leader hands the phone to the named performer for charades. Once the
+performer taps ready, the secret word appears on that phone and a synchronized
+30-second countdown begins on the phone and TV. Tapping "Woord geraden" before
+the timer expires converts the remaining seconds into points. When the timer
+runs out, the round fails automatically and awards zero. If a team misses the
+scheduled stop, its charades card is played at the finish, including when a
+detour ends there.
 
 For Blinde Synchroon-Slok the TV shows 15 seconds. The other teams judge whether
 everyone sipped and set down their glasses within one second of each other. The

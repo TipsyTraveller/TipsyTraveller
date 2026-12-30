@@ -9,7 +9,7 @@ const text = (title, prompt) => ({ title, prompt });
 const quiz = (prompt, options, correctIndex) => ({ type: QUIZ_CHALLENGE_TYPE, prompt, options, correctIndex });
 
 const activity = (kind, title, prompt, details = {}) => ({ type: PARTY_ACTIVITY_TYPE, kind, title, prompt, ...details });
-const charades = (secretWord) => activity(CHARADES, 'Beeld het woord uit', 'Beeld het geheime woord uit zonder te praten of geluid te maken. Je team heeft 30 seconden om te raden.', { word: secretWord });
+const charades = (secretWord) => activity(CHARADES, 'Beeld het woord uit', 'Beeld het geheime woord uit zonder te praten of geluid te maken. Je team heeft 30 seconden om te raden; elke overblijvende seconde levert 1 punt op.', { word: secretWord });
 
 // Each row is in Team 1, Team 2, Team 3 order.
 export const CHRISTMAS_PRESET = {
@@ -25,7 +25,7 @@ export const CHRISTMAS_PRESET = {
   'united-kingdom': [
     charades('sneeuwengel'),
     word('Stonehenge'),
-    personalMatch('party-role'),
+    text('De kerstkoffer', 'Noem om de beurt een voorwerp voor een winterreis. Herhaal eerst de hele lijst in volgorde en voeg dan je voorwerp toe. Haal samen zes voorwerpen binnen 30 seconden.'),
   ],
   france: [
     word('croissant'),
@@ -62,13 +62,13 @@ export const CHRISTMAS_PRESET = {
     sizeItUp('cross-airliner-arc'),
   ],
   luxembourg: [
-    personalMatch('bad-date-escape'),
+    activity(HIVE_MIND, 'Hive Mind', 'De aangeduide speler van een ander team kiest een categorie, bijvoorbeeld kersteten of winterkleding. Tel samen af van drie en roep tegelijk elk één antwoord. Zeggen minstens twee spelers hetzelfde? Dan is het gelukt. Zonder match neemt iedereen van je team één slok.'),
     text('Kerstkaart in drie talen', 'Breng binnen 30 seconden in drie verschillende talen een kerstgroet die de tafel herkent. Elk teamlid mag helpen.'),
     word('Schengen'),
   ],
   netherlands: [
     sizeItUp('cross-palm-bus'),
-    personalMatch('couple-costume'),
+    activity(SYNCHRONIZED_SIP, 'Blinde Synchroon-Slok', 'Sluit allemaal je ogen en tel in stilte tot 15. Probeer op hetzelfde moment één slok te nemen en je glas neer te zetten. De andere teams beoordelen of er hoogstens één seconde tussen zit.'),
     charades('glühweinkraam'),
   ],
   germany: [
@@ -79,7 +79,7 @@ export const CHRISTMAS_PRESET = {
   denmark: [
     activity(HIVE_MIND, 'Hive Mind', 'De aangeduide speler van een ander team noemt een categorie, bijvoorbeeld een biersoort, kleur, Europees land of snack. Tel samen af van drie en roep tegelijk elk één antwoord. Zeggen minstens twee spelers hetzelfde? Dan is het gelukt. Zonder match neemt iedereen van je team één slok.'),
     geoGuessr('ee-tallinn-old-town'),
-    personalMatch('midnight-adventure'),
+    sizeItUp('cross-umbrella-elephant'),
   ],
   norway: [
     geoGuessr('fi-helsinki-cathedral'),
@@ -131,7 +131,7 @@ export const CHRISTMAS_PRESET = {
   ],
   romania: [
     text('De slechtste kerstuitvinding', 'Verzin in 30 seconden een nutteloze kerstuitvinding. Noem de productnaam, demonstreer hoe het werkt en geef hardop één eerlijke reden waarom niemand het zou kopen.'),
-    personalMatch('love-language'),
+    text('De zoekgeraakte slee', 'Verzin samen in 30 seconden een zoekbericht voor de slee van de kerstman. Noem de plek waar ze voor het laatst gezien is, twee herkenningspunten en een beloning voor de vinder.'),
     word('Transylvania'),
   ],
   bulgaria: [
@@ -144,7 +144,7 @@ export const CHRISTMAS_PRESET = {
     ),
   ],
   albania: [
-    personalMatch('confession-method'),
+    text('Wintersportcommentator', 'Geef 20 seconden live commentaar bij een denkbeeldige slee-race. Verwerk een valse start, een inhaalactie en een fotofinish.'),
     geoGuessr('gr-santorini-oia'),
     activity(WEATHER_SIPS, 'Slokken op temperatuur', 'Verdeel de slokken over je teamgenoten op basis van de actuele temperatuur.'),
   ],

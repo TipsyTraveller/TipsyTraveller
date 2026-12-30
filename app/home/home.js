@@ -107,7 +107,7 @@ export default function Home ({ navigation }) {
     return(
         <SafeAreaView style={style.mainContainer}>
             <Snowfall color="#A9C3D6" />
-            <Header  navigation={navigation} showBackButton={false}/>
+            <Header navigation={navigation} showBackButton={false} showFullscreenButton={isLaptop} />
             <ScrollView
                 bounces={false}
                 contentContainerStyle={[style.content, Platform.OS === "web" && style.webContent]}

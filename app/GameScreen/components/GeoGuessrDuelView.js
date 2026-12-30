@@ -17,6 +17,10 @@ import {
   getCachedMonumentPhotoUri,
   loadMonumentPhotoUri,
 } from '../services/monumentPhotoCache';
+import {
+  computeGeoResultMapView,
+  getGeoMapViewportSize,
+} from '../geoGuessrRound';
 
 const TEAM_COLORS = {
   team1: '#E84855',
@@ -27,8 +31,6 @@ const TEAM_COLORS = {
 const MIN_MAP_ZOOM = 1;
 const MAX_MAP_ZOOM = 4;
 const INITIAL_MAP_ZOOM = 2.4;
-const RESULT_MAP_ZOOM = 1.8;
-const RESULT_MAP_PADDING = 0.09;
 const MAP_GESTURE_MOVE_THRESHOLD = 5;
 const EMPTY_GUESSES = {};
 const MAP_ASPECT_RATIO = EUROPE_SVG_VIEWBOX.width / EUROPE_SVG_VIEWBOX.height;
@@ -73,7 +75,7 @@ const GeoGuessrEuropeMap = memo(({
   const [mapView, setMapView] = useState({
     centerX: 0.5,
     centerY: 0.5,
-    zoom: revealTarget ? RESULT_MAP_ZOOM : INITIAL_MAP_ZOOM,
+    zoom: INITIAL_MAP_ZOOM,
   });
   const mapViewRef = useRef(mapView);
   const mapSvgRef = useRef(null);
@@ -94,13 +96,12 @@ const GeoGuessrEuropeMap = memo(({
       })
   ), [guesses, targetPosition]);
 
-  const getViewportSize = (zoom) => {
-    const layoutAspectRatio = mapLayout.width / Math.max(1, mapLayout.height);
-    return {
-      width: Math.max(1, layoutAspectRatio / MAP_ASPECT_RATIO) / zoom,
-      height: Math.max(1, MAP_ASPECT_RATIO / layoutAspectRatio) / zoom,
-    };
-  };
+  const getViewportSize = (zoom) => getGeoMapViewportSize({
+    zoom,
+    layoutWidth: mapLayout.width,
+    layoutHeight: mapLayout.height,
+    mapAspectRatio: MAP_ASPECT_RATIO,
+  });
 
   const clampCenter = (centerX, centerY, zoom) => {
     const viewport = getViewportSize(zoom);
@@ -127,28 +128,16 @@ const GeoGuessrEuropeMap = memo(({
     };
   };
 
-  const getResultMapView = () => {
-    if (!resultMapPoints.length) {
-      return { centerX: 0.5, centerY: 0.5, zoom: RESULT_MAP_ZOOM };
-    }
-
-    const xValues = resultMapPoints.map((point) => point.x);
-    const yValues = resultMapPoints.map((point) => point.y);
-    const minX = Math.min(...xValues);
-    const maxX = Math.max(...xValues);
-    const minY = Math.min(...yValues);
-    const maxY = Math.max(...yValues);
-    const baseViewport = getViewportSize(MIN_MAP_ZOOM);
-    const requiredWidth = Math.max(0.2, maxX - minX + RESULT_MAP_PADDING * 2);
-    const requiredHeight = Math.max(0.2, maxY - minY + RESULT_MAP_PADDING * 2);
-    const zoom = Math.max(MIN_MAP_ZOOM, Math.min(
-      RESULT_MAP_ZOOM,
-      baseViewport.width / requiredWidth,
-      baseViewport.height / requiredHeight
-    ));
-
-    return clampCenter((minX + maxX) / 2, (minY + maxY) / 2, zoom);
-  };
+  const resultMapView = useMemo(() => (
+    revealTarget
+      ? computeGeoResultMapView({
+        points: resultMapPoints,
+        layoutWidth: mapLayout.width,
+        layoutHeight: mapLayout.height,
+        mapAspectRatio: MAP_ASPECT_RATIO,
+      })
+      : null
+  ), [mapLayout.height, mapLayout.width, resultMapPoints, revealTarget]);
 
   const commitMapView = (nextView) => {
     if (mapUpdateFrame.current !== null) {
@@ -189,10 +178,6 @@ const GeoGuessrEuropeMap = memo(({
       commitMapView({ centerX: 0.5, centerY: 0.5, zoom: INITIAL_MAP_ZOOM });
     }
   }, [revealTarget]);
-
-  useEffect(() => {
-    if (revealTarget) commitMapView(getResultMapView());
-  }, [mapLayout.height, mapLayout.width, resultMapPoints, revealTarget]);
 
   const startGesture = (nativeEvent, inheritedMultiTouch = false) => {
     const metrics = getTouchMetrics(nativeEvent);
@@ -297,15 +282,35 @@ const GeoGuessrEuropeMap = memo(({
     [gamePieces]
   );
 
-  const viewport = getViewportSize(mapView.zoom);
+  const activeMapView = resultMapView || mapView;
+  const viewport = getViewportSize(activeMapView.zoom);
   const visibleWidth = EUROPE_SVG_VIEWBOX.width * viewport.width;
   const visibleHeight = EUROPE_SVG_VIEWBOX.height * viewport.height;
-  const viewBoxX = EUROPE_SVG_VIEWBOX.minX + mapView.centerX * EUROPE_SVG_VIEWBOX.width - visibleWidth / 2;
-  const viewBoxY = EUROPE_SVG_VIEWBOX.minY + mapView.centerY * EUROPE_SVG_VIEWBOX.height - visibleHeight / 2;
+  const viewBoxX = EUROPE_SVG_VIEWBOX.minX + activeMapView.centerX * EUROPE_SVG_VIEWBOX.width - visibleWidth / 2;
+  const viewBoxY = EUROPE_SVG_VIEWBOX.minY + activeMapView.centerY * EUROPE_SVG_VIEWBOX.height - visibleHeight / 2;
   const viewBoxString = `${viewBoxX} ${viewBoxY} ${visibleWidth} ${visibleHeight}`;
   // Marker dimensions were tuned against the original 290-unit-wide duel map.
   // Keep their screen size stable when the projected map viewBox changes.
-  const markerScale = (EUROPE_SVG_VIEWBOX.width / 290) / mapView.zoom;
+  const markerScale = (EUROPE_SVG_VIEWBOX.width / 290) / activeMapView.zoom;
+  const hasMeasuredLayout = mapLayout.width > 1 && mapLayout.height > 1;
+  const svgUnitsPerPx = hasMeasuredLayout ? visibleWidth / mapLayout.width : visibleWidth / 500;
+  const resultVisualScale = hasMeasuredLayout
+    ? Math.max(0.9, Math.min(1.45, mapLayout.height / 240))
+    : 1;
+  const resultPinPx = svgUnitsPerPx * resultVisualScale;
+  const resultPins = useMemo(() => (
+    revealTarget
+      ? Object.entries(guesses || {})
+        .filter(([, guess]) => (
+          Number.isFinite(Number(guess?.x)) && Number.isFinite(Number(guess?.y))
+        ))
+        .map(([teamId, guess]) => ({
+          teamId,
+          svg: boardToSvgCoords(guess),
+          color: teamById[teamId]?.color || TEAM_COLORS[teamId] || '#1BA39C',
+        }))
+      : []
+  ), [guesses, revealTarget, teamById]);
 
   return (
     <View
@@ -335,10 +340,10 @@ const GeoGuessrEuropeMap = memo(({
         preserveAspectRatio="none"
       >
         <Rect
-          x={EUROPE_SVG_VIEWBOX.minX}
-          y={EUROPE_SVG_VIEWBOX.minY}
-          width={EUROPE_SVG_VIEWBOX.width}
-          height={EUROPE_SVG_VIEWBOX.height}
+          x={EUROPE_SVG_VIEWBOX.minX - EUROPE_SVG_VIEWBOX.width}
+          y={EUROPE_SVG_VIEWBOX.minY - EUROPE_SVG_VIEWBOX.height}
+          width={EUROPE_SVG_VIEWBOX.width * 3}
+          height={EUROPE_SVG_VIEWBOX.height * 3}
           fill="#223144"
         />
         <Path
@@ -346,66 +351,66 @@ const GeoGuessrEuropeMap = memo(({
           fill="#FFF1CD"
           fillRule="evenodd"
           stroke="#7C8791"
-          strokeWidth={0.24 * (EUROPE_SVG_VIEWBOX.width / 290)}
+          strokeWidth={revealTarget ? 0.9 * svgUnitsPerPx : 0.24 * (EUROPE_SVG_VIEWBOX.width / 290)}
           strokeLinecap="round"
           strokeLinejoin="round"
-          vectorEffect="non-scaling-stroke"
+          vectorEffect={revealTarget ? undefined : 'non-scaling-stroke'}
         />
 
-        {revealTarget && targetSvg && Object.entries(guesses || {}).map(([teamId, guess]) => {
-          const guessSvg = boardToSvgCoords(guess);
-          const color = teamById[teamId]?.color || TEAM_COLORS[teamId] || '#1BA39C';
-          return (
-            <G key={`result-pin-${teamId}`}>
-              <Line
-                x1={guessSvg.svgX}
-                y1={guessSvg.svgY}
-                x2={targetSvg.svgX}
-                y2={targetSvg.svgY}
-                stroke={color}
-                strokeWidth={0.7 * markerScale}
-                strokeDasharray={`${2 * markerScale},${1.5 * markerScale}`}
-              />
-              <Circle
-                cx={guessSvg.svgX}
-                cy={guessSvg.svgY}
-                r={1.1 * markerScale}
-                fill={color}
-                stroke="#111111"
-                strokeWidth={0.35 * markerScale}
-              />
-              <Circle
-                cx={guessSvg.svgX}
-                cy={guessSvg.svgY}
-                r={0.32 * markerScale}
-                fill="#FFFFFF"
-              />
-            </G>
-          );
-        })}
+        {revealTarget && targetSvg && resultPins.map(({ teamId, svg, color }) => (
+          <Line
+            key={`result-line-${teamId}`}
+            x1={svg.svgX}
+            y1={svg.svgY}
+            x2={targetSvg.svgX}
+            y2={targetSvg.svgY}
+            stroke={color}
+            strokeWidth={2.2 * resultPinPx}
+            strokeDasharray={`${5 * resultPinPx},${3.5 * resultPinPx}`}
+          />
+        ))}
+
+        {revealTarget && targetSvg && resultPins.map(({ teamId, svg, color }) => (
+          <G key={`result-pin-${teamId}`}>
+            <Circle
+              cx={svg.svgX}
+              cy={svg.svgY}
+              r={5.5 * resultPinPx}
+              fill={color}
+              stroke="#111111"
+              strokeWidth={1.6 * resultPinPx}
+            />
+            <Circle
+              cx={svg.svgX}
+              cy={svg.svgY}
+              r={1.7 * resultPinPx}
+              fill="#FFFFFF"
+            />
+          </G>
+        ))}
 
         {revealTarget && targetSvg && (
           <G>
             <Circle
               cx={targetSvg.svgX}
               cy={targetSvg.svgY}
-              r={2.2 * markerScale}
+              r={10.5 * resultPinPx}
               fill="rgba(255, 215, 0, 0.28)"
               stroke="#FFD700"
-              strokeWidth={0.35 * markerScale}
+              strokeWidth={1.6 * resultPinPx}
             />
             <Circle
               cx={targetSvg.svgX}
               cy={targetSvg.svgY}
-              r={1.3 * markerScale}
+              r={6.2 * resultPinPx}
               fill="#FFD700"
               stroke="#111111"
-              strokeWidth={0.4 * markerScale}
+              strokeWidth={1.8 * resultPinPx}
             />
             <Circle
               cx={targetSvg.svgX}
               cy={targetSvg.svgY}
-              r={0.36 * markerScale}
+              r={1.9 * resultPinPx}
               fill="#D71920"
             />
           </G>
@@ -903,7 +908,7 @@ export default function GeoGuessrDuelView({
 
 const styles = StyleSheet.create({
   bandContainer: { flex: 1 },
-  belowBand: { marginTop: 0, paddingVertical: 10, paddingHorizontal: 16 },
+  belowBand: { marginTop: 0, paddingVertical: 8, paddingHorizontal: 12 },
   container: {
     flex: 1,
     marginTop: 6,

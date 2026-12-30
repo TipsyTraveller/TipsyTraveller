@@ -27,7 +27,7 @@ test('each team gets exactly one charades assignment, with a different word', ()
   assert.equal(new Set(words).size, 3);
 });
 
-test('the charades assignment catches up at the finish and awards 10 points once', async () => {
+test('the charades assignment catches up at the finish, starts timer on ready, and awards remaining seconds as points once', async () => {
   const h = setup();
   await h.landAt(h.routeModel.finalStopIndex, 'team1');
   assert.equal(round(h).activityWord, 'sneeuwengel');
@@ -36,11 +36,17 @@ test('the charades assignment catches up at the finish and awards 10 points once
   const score = progress(h, 'team1').score;
   assert.equal(await act(h, 'revealCharades', {}, 'team2'), false);
   assert.equal(await act(h, 'revealCharades'), true);
-  assert.equal(await act(h, 'startActivity'), true);
+  assert.equal(round(h).stage, 'playing');
   assert.equal(round(h).durationSeconds, 30);
+  const startedAt = round(h).startedAt;
+  assert.equal(Number.isFinite(startedAt), true);
+  h.setTime(startedAt + 11500);
+  assert.equal(await act(h, 'judgeActivity', { success: false }), false);
   assert.equal(await act(h, 'judgeActivity', { success: true }), true);
   assert.equal(await act(h, 'judgeActivity', { success: true }), false);
-  assert.equal(progress(h, 'team1').score, score + 10);
+  assert.equal(round(h).result, 'completed');
+  assert.equal(round(h).pointsAwarded, 19);
+  assert.equal(progress(h, 'team1').score, score + 19);
   assert.equal(progress(h, 'team1').charadesPlayed, true);
 
   const alreadyPlayed = setup();
@@ -49,16 +55,27 @@ test('the charades assignment catches up at the finish and awards 10 points once
   assert.equal(round(alreadyPlayed), null);
 });
 
-test('charades times out after 30 seconds and sync sip verdict requires 15 seconds', async () => {
+test('charades times out after 30 seconds, awards 1 point just before expiry, and sync sip verdict requires 15 seconds', async () => {
   const h = setup();
   await land(h, 'andorra', 'team2');
-  await act(h, 'revealCharades');
-  await act(h, 'startActivity');
+  assert.equal(await act(h, 'revealCharades'), true);
+  assert.equal(round(h).stage, 'playing');
   assert.equal(await act(h, 'timeoutCharades'), false);
   h.setTime(getActivityDeadline(round(h)));
   assert.equal(await act(h, 'judgeActivity', { success: true }), false);
   assert.equal(await act(h, 'timeoutCharades', {}, 'team1'), true);
+  assert.equal(round(h).result, 'failed');
   assert.equal(round(h).pointsAwarded, 0);
+  assert.equal(progress(h, 'team2').charadesPlayed, true);
+
+  const buzzer = setup();
+  await land(buzzer, 'netherlands', 'team3');
+  const beforeBuzzerScore = progress(buzzer, 'team3').score;
+  assert.equal(await act(buzzer, 'revealCharades'), true);
+  buzzer.setTime(getActivityDeadline(round(buzzer)) - 200);
+  assert.equal(await act(buzzer, 'judgeActivity', { success: true }), true);
+  assert.equal(round(buzzer).pointsAwarded, 1);
+  assert.equal(progress(buzzer, 'team3').score, beforeBuzzerScore + 1);
 
   const sync = setup();
   await land(sync, 'ireland', 'team3');

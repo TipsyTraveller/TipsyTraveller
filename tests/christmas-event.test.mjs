@@ -1,7 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { buildChristmasRoute, buildChristmasScenario } from '../app/GameScreen/constants/christmasEvent.js';
+import {
+  getInitialSelectionTeamName,
+  isDefaultTeamName,
+  isTeamNameValidForGame,
+  normalizeTeamName,
+} from '../app/CharacterSelection/teamName.js';
+import { buildChristmasRoute, buildChristmasScenario, isChristmasGame } from '../app/GameScreen/constants/christmasEvent.js';
 import {
   createChristmasPlan, createChristmasRoomSnapshot, getChristmasAssignmentKey, getChristmasContentOptions,
   validateChristmasPlan,
@@ -30,6 +36,59 @@ const members = Object.fromEntries(teamIds.map((teamId) => [teamId, Object.fromE
   [1, 2, 3, 4].map((n) => [`${teamId}-p${n}`, { name: `${teamId} speler ${n}` }])
 )]));
 const progress = () => Object.fromEntries(teamIds.map((id) => [id, { playerDrinks: {} }]));
+
+test('isChristmasGame identifies Christmas rooms across event and scenario shapes', () => {
+  assert.equal(isChristmasGame({ event: 'christmas' }), true);
+  assert.equal(isChristmasGame({ eventScenario: buildChristmasScenario() }), true);
+  assert.equal(isChristmasGame({ betaScenario: buildChristmasScenario() }), true);
+  assert.equal(isChristmasGame({ duration: 'long' }), false);
+  assert.equal(isChristmasGame(null), false);
+});
+
+test('Christmas rooms require a custom team name before selecting a ride', () => {
+  const christmasRooms = [
+    { event: 'christmas' },
+    { eventScenario: buildChristmasScenario() },
+    { betaScenario: buildChristmasScenario() },
+  ];
+  const normalRoom = { duration: 'long' };
+
+  assert.equal(normalizeTeamName('  De   Elfen  '), 'De Elfen');
+  assert.equal(isDefaultTeamName('Team 1'), true);
+  assert.equal(isDefaultTeamName(' team   2 '), true);
+  assert.equal(isDefaultTeamName('TEAM3'), true);
+  assert.equal(isDefaultTeamName('Team Kerst'), false);
+
+  for (const room of christmasRooms) {
+    assert.equal(isTeamNameValidForGame(room, ''), false);
+    assert.equal(isTeamNameValidForGame(room, '   '), false);
+    assert.equal(isTeamNameValidForGame(room, 'Team 1'), false);
+    assert.equal(isTeamNameValidForGame(room, 'team   2'), false);
+    assert.equal(isTeamNameValidForGame(room, 'TEAM3'), false);
+    assert.equal(isTeamNameValidForGame(room, 'De Elfen'), true);
+    assert.equal(isTeamNameValidForGame(room, 'Team Kerst'), true);
+
+    assert.equal(getInitialSelectionTeamName(room, 'team1'), '');
+    assert.equal(getInitialSelectionTeamName(room, 'team1', 'Team 1'), '');
+    assert.equal(getInitialSelectionTeamName(room, 'team1', 'De Elfen'), 'De Elfen');
+    assert.equal(
+      getInitialSelectionTeamName({ ...room, teamNames: { team1: 'Team 1' } }, 'team1'),
+      ''
+    );
+    assert.equal(
+      getInitialSelectionTeamName({ ...room, teamNames: { team1: 'Glühwein' } }, 'team1'),
+      'Glühwein'
+    );
+  }
+
+  assert.equal(isTeamNameValidForGame(normalRoom, ''), false);
+  assert.equal(isTeamNameValidForGame(normalRoom, 'Team 1'), true);
+  assert.equal(getInitialSelectionTeamName(normalRoom, 'team1'), 'Team 1');
+  assert.equal(
+    getInitialSelectionTeamName({ ...normalRoom, teamNames: { team1: 'Roadsters' } }, 'team1'),
+    'Roadsters'
+  );
+});
 
 test('the christmas route is valid, long and ends in Greece', () => {
   assert.equal(routeStops.length, 25);
@@ -89,10 +148,11 @@ test('every playable Christmas stop has three different fixed assignments and pl
   const assignments = Object.values(plan.stops).flatMap(Object.values);
   assert.equal(assignments.length, 69);
   assert.equal(new Set(assignments.map(getChristmasAssignmentKey)).size, assignments.length);
-  assert.equal(assignments.filter(({ title, type }) => title && !type).length, 9);
+  assert.equal(assignments.filter(({ title, type }) => title && !type).length, 12);
 
   const typesByTeam = Object.fromEntries(teamIds.map((teamId) => [teamId, new Set()]));
   const quizCountByTeam = Object.fromEntries(teamIds.map((teamId) => [teamId, 0]));
+  const personalMatchCountByTeam = Object.fromEntries(teamIds.map((teamId) => [teamId, 0]));
   for (const stop of stops.slice(1, -1)) {
     const stopAssignments = Object.values(plan.stops[stop.id]);
     assert.equal(new Set(stopAssignments.map(getChristmasAssignmentKey)).size, 3);
@@ -113,7 +173,14 @@ test('every playable Christmas stop has three different fixed assignments and pl
       if (content?.monument) assert.equal(landing.challengeRound.monumentId, content.monument.id);
       if (content?.type === 'countryWordGuess') assert.equal(landing.challengeRound.secretWord, content.word);
       if (content?.kind === 'charades') assert.equal(landing.challengeRound.activityWord, content.word);
-      if (content?.question) assert.equal(landing.challengeRound.personalQuestionId, content.question.id);
+      if (content?.type === 'personalMatch') {
+        personalMatchCountByTeam[teamId] += 1;
+        const { personalQuestionId, personalQuestionOptions, personalGuessOptionOrder } = landing.challengeRound;
+        assert.equal(personalQuestionId, content.question.id);
+        assert.deepEqual(personalQuestionOptions, content.question.options);
+        assert.deepEqual([...personalGuessOptionOrder].sort(), [0, 1, 2, 3]);
+        assert.ok(personalGuessOptionOrder.every((optionIndex, position) => optionIndex !== position));
+      }
       if (content?.round) assert.equal(landing.challengeRound.sizeRoundId, content.round.id);
       if (content?.type === 'quiz') {
         quizCountByTeam[teamId] += 1;
@@ -124,6 +191,7 @@ test('every playable Christmas stop has three different fixed assignments and pl
   }
   for (const teamId of teamIds) {
     assert.equal(quizCountByTeam[teamId], 2);
+    assert.equal(personalMatchCountByTeam[teamId], 2);
     assert.deepEqual(typesByTeam[teamId], new Set(['geoGuessr', 'sizeItUp', 'personalMatch', 'countryWordGuess', 'text', 'quiz', 'partyActivity']));
   }
 });
@@ -187,18 +255,22 @@ for (const solo of [false, true]) {
       assert.equal(h.room.gameplay.usedPersonalQuestionIds.includes('romantic-surprise'), false);
     } else {
       assert.equal(round().stage, 'handoff');
-      assert.equal(round().selectedPlayerName, 'team2 player 0');
+      assert.equal(h.members.team2[round().selectedPlayerId]?.name, round().selectedPlayerName);
       assert.equal(round().personalQuestionId, 'romantic-surprise');
       assert.equal(await h.client('team1').updateChallenge(startAnswering), false);
       assert.equal(await h.client().updateChallenge(startAnswering), true);
       assert.equal(round().stage, 'answering');
+      const guessOrder = [...round().personalGuessOptionOrder];
       assert.equal(await h.client().updateChallenge({ type: 'submitPersonalAnswer', answerIndex: 1 }), true);
       assert.equal(round().stage, 'returnPhone');
       assert.equal(round().guessStartedAt, null);
       assert.equal(await h.client().updateChallenge({ type: 'startPersonalGuessing' }), true);
       assert.equal(round().stage, 'guessing');
       assert.ok(round().guessStartedAt > 0);
-      assert.equal(await h.client().updateChallenge({ type: 'submitPersonalGuess', guessIndex: 1 }), true);
+      assert.deepEqual(round().personalGuessOptionOrder, guessOrder);
+      const guessPosition = guessOrder.indexOf(1);
+      assert.notEqual(guessPosition, 1);
+      assert.equal(await h.client().updateChallenge({ type: 'submitPersonalGuess', guessIndex: guessOrder[guessPosition] }), true);
       assert.equal(round().result, 'matched');
       assert.equal(round().pointsAwarded, 10);
       for (const [id, player] of Object.entries(h.room.gameplay.teamProgress.team2.playerDrinks)) {

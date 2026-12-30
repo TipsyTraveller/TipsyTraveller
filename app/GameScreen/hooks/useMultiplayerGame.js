@@ -39,11 +39,11 @@ import {
   getCountryWordRound,
   getResolvedPenaltySips,
   getTeamPlayers,
-  getTargetCursorKey,
   getTargetedChallengeRound,
   isBotOnlyTeam,
   normalizeTargetedChallengeRound,
   PERSONAL_MATCH_CHALLENGE_TYPE,
+  selectTeamTargetPlayer,
   SIZE_IT_UP_CHALLENGE_TYPE,
 } from '../constants/challenges';
 import { evaluatePersonalMatchGuess } from '../constants/personalMatch';
@@ -852,9 +852,19 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
         });
         const challengeKey = getChallengeKey(stop, challengeId);
         const detourChallenge = getChallengeForStop(0, [stop], challengeId);
-        const targetCursors = { ...(current.targetCursors || {}) };
-        const targetRole = detourChallenge.targeting?.role;
-        const cursorKey = targetRole ? getTargetCursorKey(action.teamId, targetRole) : null;
+        let targetCursors = { ...(current.targetCursors || {}) };
+        const targetRole = detourChallenge.type === COUNTRY_WORD_CHALLENGE_TYPE
+          ? (detourChallenge.targeting?.role || 'describer')
+          : detourChallenge.targeting?.role;
+        const selection = targetRole
+          ? selectTeamTargetPlayer({
+              players: detourPlayers,
+              teamId: action.teamId,
+              role: targetRole,
+              targetCursors,
+              sessionId: current.sessionId,
+            })
+          : null;
         const challengeRound = detourChallenge.type === COUNTRY_WORD_CHALLENGE_TYPE
           ? getCountryWordRound(
               detourChallenge,
@@ -862,17 +872,20 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
               action.id,
               gameDataRef.current?.difficulty,
               getRoomRules(gameDataRef.current).challengeTimerPace,
-              targetCursors[cursorKey]
+              selection?.targetCursor ?? 0,
+              null,
+              selection?.selectedPlayer || null
             )
           : targetRole
             ? getTargetedChallengeRound(
               detourChallenge,
               detourPlayers,
-              targetCursors[cursorKey],
-              gameDataRef.current?.difficulty
+              selection?.targetCursor ?? 0,
+              gameDataRef.current?.difficulty,
+              selection?.selectedPlayer || null
             )
             : null;
-        if (challengeRound) targetCursors[cursorKey] = (Number(targetCursors[cursorKey]) || 0) + 1;
+        if (challengeRound && selection) targetCursors = selection.nextTargetCursors;
         const previousProgress = current.teamProgress?.[action.teamId] || {};
 
         return {

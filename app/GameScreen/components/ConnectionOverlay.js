@@ -6,6 +6,7 @@ const ConnectionOverlay = ({
   activeLeader,
   canClaimHost = false,
   castButton = null,
+  fullscreenButton = null,
   isConnected,
   isHost,
   isLoading,
@@ -85,6 +86,7 @@ const ConnectionOverlay = ({
           </View>
         )}
         {castButton}
+        {fullscreenButton}
         <Pressable
           accessibilityLabel="Open game connection menu"
           accessibilityRole="button"

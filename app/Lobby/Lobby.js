@@ -20,6 +20,7 @@ import { mutateLobbyRoster, startCharacterSelection } from './lobbyService';
 import { saveActiveGameId } from '../shared/storage/userSettings';
 import JoinPanel from '../Tv/JoinPanel';
 import CastButton from '../Tv/CastButton';
+import FullscreenButton from '../Tv/FullscreenButton';
 import { getPlannedScenario, isPartyEvent } from '../GameScreen/plannedScenario';
 
 const asTeamObject = (players, teamKey) => Object.fromEntries(getTeamEntries(players, teamKey));
@@ -264,6 +265,13 @@ export default function Lobby({ navigation, route }) {
                 style={styles.castButton}
               />
             ) : null}
+            {host || isTv ? (
+              <FullscreenButton
+                size={20}
+                showLabel
+                style={styles.fullscreenButton}
+              />
+            ) : null}
           </View>
         </View>
 
@@ -353,11 +361,12 @@ const styles = StyleSheet.create({
   tvContainer: { flexDirection: 'row', justifyContent: 'center', gap: 48 },
   tvLobby: { width: 520, flexGrow: 0, flexBasis: 520 },
   upperContainer: { width: '100%', height: 60, flexDirection: 'row' },
-  // Equal sides keep the game code centered, with or without the cast button.
-  headerSide: { width: 78, flexDirection: 'row' },
-  headerRight: { justifyContent: 'flex-end' },
+  // Equal sides keep the game code centered, with or without host action buttons.
+  headerSide: { flex: 1, flexDirection: 'row', alignItems: 'center' },
+  headerRight: { justifyContent: 'flex-end', gap: 8 },
   castButton: { width: 60, height: 60, borderWidth: 2, borderRadius: 12 },
-  gamePinContainer: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8 },
+  fullscreenButton: { minHeight: 44, paddingHorizontal: 12, borderWidth: 2, borderRadius: 12 },
+  gamePinContainer: { alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 10 },
   gamePinLabel: { color: '#2C3E50', fontFamily: 'dogicapixel', fontSize: 10 },
   gamePin: { color: '#2C3E50', fontFamily: 'dogicapixelbold', fontSize: 28 },
   teamScroll: { width: '100%', flex: 1 },

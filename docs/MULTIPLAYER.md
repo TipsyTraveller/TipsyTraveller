@@ -48,7 +48,7 @@ games/{gameID}
     introDone?: the host screen has shown the rules and the route
     cardTimer?: turn number whose card countdown has started
     party?: host-written { turn, played, stats, gift, gifted, betResult } (see party.js)
-    targetCursors/{teamId:role}: next roster index
+    targetCursors/{teamId}: { count, lastPlayerId, counts, byRole } (fair per-team rotation)
 players/{gameID}
   playerCounter
   team1|team2|team3/{pushKey}: name, isLeader, deviceID

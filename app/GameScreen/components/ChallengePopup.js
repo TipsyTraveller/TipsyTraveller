@@ -22,7 +22,7 @@ import { fitText, LINE_HEIGHT } from '../fitText';
 import WordResult from './WordResult';
 import { getDrinkRecipientNames } from '../drinkLedger';
 import PartyActivityView from './PartyActivityView';
-import { PARTY_ACTIVITY_TYPE } from '../constants/partyActivities';
+import { CHARADES, PARTY_ACTIVITY_TYPE } from '../constants/partyActivities';
 import { QUIZ_CHALLENGE_TYPE } from '../constants/quiz';
 import {
   getGeoPhotoDeadline,
@@ -288,6 +288,7 @@ const ChallengePopup = ({
   const isPersonalMatchChallenge = challenge?.type === PERSONAL_MATCH_CHALLENGE_TYPE;
   const isQuizChallenge = challenge?.type === QUIZ_CHALLENGE_TYPE;
   const isPartyActivity = challenge?.type === PARTY_ACTIVITY_TYPE;
+  const isCharadesActivity = isPartyActivity && challenge?.activityKind === CHARADES;
   const sharedStage = challenge?.stage || (
     isGeoGuessrChallenge ? 'photo' : (isCountryWordChallenge || isPersonalMatchChallenge) ? 'result' : 'playing'
   );
@@ -396,6 +397,30 @@ const ChallengePopup = ({
       return () => clearInterval(interval);
     }
 
+    if (isCharadesActivity && challengeStage === 'playing') {
+      const startedAt = Number(challenge?.startedAt) || getNow();
+      const deadline = startedAt + challengeDuration * 1000;
+      let pending = false;
+      const updateCharadesTimer = () => {
+        const now = getNow();
+        const nextRemaining = Math.min(
+          challengeDuration,
+          Math.max(0, Math.ceil((deadline - now) / 1000))
+        );
+        setRemainingSeconds(nextRemaining);
+        if (now >= deadline && canFinalizeTimeout && !pending) {
+          pending = true;
+          Promise.resolve(challengeActionRef.current?.({
+            type: 'timeoutCharades',
+            roundId: challenge?.activityRoundId,
+          })).finally(() => { pending = false; });
+        }
+      };
+      updateCharadesTimer();
+      const interval = setInterval(updateCharadesTimer, 150);
+      return () => clearInterval(interval);
+    }
+
     if (!isCountryWordChallenge || challengeStage !== 'playing') {
       setRemainingSeconds(challengeDuration);
       setExplanationSeconds(COUNTRY_WORD_EXPLANATION_SECONDS);
@@ -422,6 +447,7 @@ const ChallengePopup = ({
     canComplete,
     canFinalizeTimeout,
     challenge?.activePinTeamIndex,
+    challenge?.activityRoundId,
     challenge?.guessStartedAt,
     challenge?.photoStartedAt,
     challenge?.pinStartedAt,
@@ -430,6 +456,7 @@ const ChallengePopup = ({
     challengeStage,
     getNow,
     hasPersonalGeoTimer,
+    isCharadesActivity,
     isCountryWordChallenge,
     isGeoGuessrChallenge,
     isPersonalMatchChallenge,
@@ -617,6 +644,7 @@ const ChallengePopup = ({
     timer = challengeStage === 'waiting' ? null : `${String(geoRemainingSeconds).padStart(2, '0')} SEC`;
   } else if (
     (isCountryWordChallenge && challengeStage === 'playing')
+    || (isCharadesActivity && challengeStage === 'playing')
     || (isGeoGuessrChallenge && (challengeStage === 'photo' || challengeStage === 'pinning'))
     || (isSizeItUpChallenge && challengeStage === 'playing')
     || (isPersonalMatchChallenge && challengeStage === 'guessing')
@@ -652,10 +680,37 @@ const ChallengePopup = ({
     : 'MISSION';
   const expandedInteractive = (isGeoGuessrChallenge && challengeStage === 'pinning')
     || (isSizeItUpChallenge && challengeStage === 'playing');
+  const expandedGeoResult = isGeoGuessrChallenge && challengeStage === 'result';
+  const overlayPaddingTop = expandedInteractive
+    ? Math.max(4, insets.top + 4)
+    : expandedGeoResult
+      ? Math.max(8, insets.top + 6)
+      : Math.max(12, insets.top + 8);
+  const overlayPaddingBottom = expandedInteractive
+    ? Math.max(4, insets.bottom + 4)
+    : expandedGeoResult
+      ? Math.max(8, insets.bottom + 6)
+      : Math.max(12, insets.bottom + 8);
+  const overlayPaddingLeft = expandedInteractive
+    ? Math.max(6, insets.left + 4)
+    : expandedGeoResult
+      ? Math.max(10, insets.left + 8)
+      : Math.max(14, insets.left + 8);
+  const overlayPaddingRight = expandedInteractive
+    ? Math.max(6, insets.right + 4)
+    : expandedGeoResult
+      ? Math.max(10, insets.right + 8)
+      : Math.max(14, insets.right + 8);
   let { cardWidth, cardHeight } = getChallengeCardSize({ width, height, insets });
   if (expandedInteractive) {
     cardWidth = Math.max(320, width - insets.left - insets.right - 12);
     cardHeight = Math.max(220, height - insets.top - insets.bottom - 8);
+  } else if (expandedGeoResult) {
+    const maxWidth = Math.max(320, width - overlayPaddingLeft - overlayPaddingRight);
+    const maxHeight = Math.max(220, height - overlayPaddingTop - overlayPaddingBottom);
+    const isLargeScreen = Math.min(width, height) >= 600;
+    cardWidth = Math.max(cardWidth, isLargeScreen ? Math.min(maxWidth, width * 0.9) : maxWidth);
+    cardHeight = Math.max(cardHeight, isLargeScreen ? Math.min(maxHeight, height * 0.9) : maxHeight);
   }
   const roomy = cardHeight >= 280;
   // Outside party games the card also holds the handoff and the penalty, so it needs small text sooner.
@@ -673,6 +728,10 @@ const ChallengePopup = ({
   // Every card ends under the same verdict band. Place Duel and Size Challenge draw it
   // themselves, above their map or size comparison.
   const isResultCard = challengeStage === 'result';
+  const usesWordResult = isResultCard
+    && !isGeoGuessrChallenge
+    && !isSizeItUpChallenge
+    && (!isPartyActivity || isCharadesActivity);
   const resultBand = isResultCard ? {
     height: cardHeight - CARD_SHADOW - CARD_BORDER * 2,
     width: cardWidth - CARD_SHADOW - CARD_BORDER - (compact ? STUB_WIDTH_COMPACT : STUB_WIDTH),
@@ -709,6 +768,16 @@ const ChallengePopup = ({
         drinkers: getDrinkers(success
           ? (challenge.drinkRules?.success || 'teamExceptTarget')
           : (challenge.drinkRules?.failure || 'target')),
+      };
+    } else if (isCharadesActivity) {
+      const success = challenge.result === 'completed';
+      result = {
+        success,
+        title: success ? 'GERADEN!' : 'TIJD OP!',
+        detail: challenge.activityWord ? `Het woord: ${challenge.activityWord}` : null,
+        points: success ? Number(challenge.pointsAwarded) || 0 : 0,
+        drinkers: [],
+        sips: resolvedPenaltySips,
       };
     } else if (isQuizChallenge) {
       const success = challenge.result === 'completed';
@@ -855,10 +924,10 @@ const ChallengePopup = ({
       style={[
         styles.overlay,
         {
-          paddingTop: expandedInteractive ? Math.max(4, insets.top + 4) : Math.max(12, insets.top + 8),
-          paddingBottom: expandedInteractive ? Math.max(4, insets.bottom + 4) : Math.max(12, insets.bottom + 8),
-          paddingLeft: expandedInteractive ? Math.max(6, insets.left + 4) : Math.max(14, insets.left + 8),
-          paddingRight: expandedInteractive ? Math.max(6, insets.right + 4) : Math.max(14, insets.right + 8),
+          paddingTop: overlayPaddingTop,
+          paddingBottom: overlayPaddingBottom,
+          paddingLeft: overlayPaddingLeft,
+          paddingRight: overlayPaddingRight,
         },
       ]}
       pointerEvents="auto"
@@ -901,7 +970,9 @@ const ChallengePopup = ({
                         ? 'Size Challenge'
                         : isPersonalMatchChallenge
                           ? 'Team Match'
-                          : 'Country Challenge'}
+                          : isCharadesActivity
+                            ? 'Beeld uit'
+                            : 'Country Challenge'}
                 </Text>
                 {challenge.landmark ? (
                   <View style={styles.landmark}>
@@ -963,7 +1034,7 @@ const ChallengePopup = ({
                   <Text style={styles.completeButtonText}>
                     {canFinishChallenge
                       ? (challenge.isDetour ? 'Continue Detour' : 'Next Turn')
-                      : canComplete && isPersonalMatchChallenge ? 'In Progress' : 'Watching'}
+                      : canComplete && (isPersonalMatchChallenge || isCharadesActivity) ? 'In Progress' : 'Watching'}
                   </Text>
                   {canFinishChallenge ? null : (
                     <Text style={styles.completeButtonSubText}>{canComplete ? 'Finish the challenge' : `Waiting for ${teamLabel}`}</Text>
@@ -979,7 +1050,7 @@ const ChallengePopup = ({
               style={[styles.bodyWrap, tearBodyStyle]}
             >
               <View pointerEvents="none" style={[styles.bodyShadow, expandedInteractive && styles.bodyShadowExpanded]} />
-              <View style={[styles.body, compact && styles.bodyCompact, expandedInteractive && styles.bodyExpanded, isResultCard && !isPartyActivity && styles.bodyFlush]}>
+              <View style={[styles.body, compact && styles.bodyCompact, expandedInteractive && styles.bodyExpanded, usesWordResult && styles.bodyFlush]}>
               <SnowCap />
               {isResultCard ? null : (
                 <View style={styles.bodyHeader}>
@@ -998,7 +1069,7 @@ const ChallengePopup = ({
                   ) : null}
                 </View>
               )}
-              {isResultCard && !isGeoGuessrChallenge && !isSizeItUpChallenge && !isPartyActivity ? renderResult() : isGeoGuessrChallenge ? (
+              {usesWordResult ? renderResult() : isGeoGuessrChallenge ? (
                 <GeoGuessrDuelView
                   resultBand={resultBand}
                   key={geoRoundId || challengeKey}
@@ -1042,8 +1113,9 @@ const ChallengePopup = ({
                   gamePieces={gamePieces} onChallengeAction={onChallengeAction} teamLabel={teamLabel} />
               ) : isPartyActivity ? (
                 <PartyActivityView key={challenge.activityRoundId} challenge={challenge}
-                  canComplete={canComplete && ready} canFinalizeTimeout={canFinalizeTimeout}
-                  isHostScreen={party?.large} getNow={getNow} onAction={onChallengeAction} players={teamPlayers} />
+                  canComplete={canComplete} ready={ready} canFinalizeTimeout={canFinalizeTimeout}
+                  compact={compact} isHostScreen={party?.large} getNow={getNow}
+                  onAction={onChallengeAction} players={teamPlayers} remainingSeconds={remainingSeconds} />
               ) : isCountryWordChallenge ? renderCountryWordContent() : (
                 <>
                   {/* Only the text scrolls, so the outcome buttons stay on screen on a small phone. */}

@@ -3,6 +3,12 @@ import { svgPoint } from './mapCoordinates';
 
 export const CHRISTMAS_EVENT_ID = 'christmas';
 
+export const isChristmasGame = (gameData) => (
+  gameData?.event === CHRISTMAS_EVENT_ID
+  || gameData?.eventScenario?.eventId === CHRISTMAS_EVENT_ID
+  || gameData?.betaScenario?.eventId === CHRISTMAS_EVENT_ID
+);
+
 // Positions in assets/map.svg. The route runs through western Europe, around
 // Scandinavia and down the east. 25 stops leave about twelve rounds for gifts.
 const CHRISTMAS_STOPS = [

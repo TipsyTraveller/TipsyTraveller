@@ -81,7 +81,7 @@ export default function TvScreen({ navigation, route }) {
   return (
     <SafeAreaView style={styles.screen}>
       <Snowfall color="#A9C3D6" />
-      {HAS_CONTROLS ? <Header showBackButton navigation={navigation} /> : null}
+      {HAS_CONTROLS ? <Header showBackButton showFullscreenButton navigation={navigation} /> : null}
       <ScrollView contentContainerStyle={styles.content}>
         {!gameID ? (
           <View style={styles.entry}>

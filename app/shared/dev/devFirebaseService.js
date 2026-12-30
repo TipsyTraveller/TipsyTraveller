@@ -1,6 +1,8 @@
 import { child, get, push, ref, remove, runTransaction, serverTimestamp, set } from 'firebase/database';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { db } from '../../../firebaseConfig';
+import { isChristmasGame } from '../../GameScreen/constants/christmasEvent';
+import { isTeamNameValidForGame } from '../../CharacterSelection/teamName';
 import { getRouteSnapshotForDuration } from '../../GameScreen/services/countryStopsService';
 
 const rejectBetaTools = async (gameID) => {
@@ -117,11 +119,17 @@ export const readyUpTeams = async (gameID, { excludeTeamKeys = [] } = {}) => {
     team2: 'car2',
     team3: 'car3',
   };
-  const defaultNames = {
-    team1: 'Team 1',
-    team2: 'Team 2',
-    team3: 'Team 3',
-  };
+  const defaultNames = isChristmasGame(gameData)
+    ? {
+        team1: 'Rendieren',
+        team2: 'Elfen',
+        team3: 'Kerstballen',
+      }
+    : {
+        team1: 'Team 1',
+        team2: 'Team 2',
+        team3: 'Team 3',
+      };
 
   const existingTeamModels = gameData?.teamModels || {};
   const existingTeamNames = gameData?.teamNames || {};
@@ -133,8 +141,8 @@ export const readyUpTeams = async (gameID, { excludeTeamKeys = [] } = {}) => {
     if (!updatedTeamModels[teamKey]) {
       updatedTeamModels[teamKey] = defaultModels[teamKey] || 'car1';
     }
-    if (!updatedTeamNames[teamKey]?.trim()) {
-      updatedTeamNames[teamKey] = defaultNames[teamKey] || 'Team';
+    if (!isTeamNameValidForGame(gameData, updatedTeamNames[teamKey])) {
+      updatedTeamNames[teamKey] = defaultNames[teamKey] || 'Crew';
     }
   });
 

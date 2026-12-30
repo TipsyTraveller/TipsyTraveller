@@ -48,7 +48,8 @@ most recently selected variants for that duration while alternatives remain.
 - Finishing bonuses are 30, 15, and 5 for first, second, and third.
 - Challenge points are added separately. Guess the Country Word, Match Your
   Teammate and Quiz award 10 for success. In Christmas rooms, ordinary country
-  cards, charades, Blinde Synchroon-Slok and Hive Mind also award 10 for success.
+  cards, Blinde Synchroon-Slok and Hive Mind also award 10 for success, while
+  charades converts the remaining seconds on the 30-second timer into points.
   GeoGuessr awards 15 to the winning team. Size It Up awards no points.
 - Christmas standings use total points, with finish order breaking ties once teams
   have finished. The finish bonus is included in the total.

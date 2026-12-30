@@ -56,6 +56,13 @@ export const getWeatherSipCount = (celsius) => Math.max(0, Math.round(celsius));
 
 export const getActivityDeadline = (round) => round.startedAt + round.durationSeconds * 1000;
 
+export const getCharadesRemainingSeconds = (round, now) => {
+  const duration = Number(round?.durationSeconds) || 0;
+  const deadline = getActivityDeadline(round);
+  if (!Number.isFinite(deadline) || duration <= 0) return 0;
+  return Math.min(duration, Math.max(0, Math.ceil((deadline - now) / 1000)));
+};
+
 export const isValidTemperature = (celsius) => Number.isFinite(celsius) && celsius >= -100 && celsius <= 70;
 
 export const applyPartyActivityAction = ({ round, action, teamId, teamProgress, teamMembers, teamIds, now }) => {
@@ -69,17 +76,23 @@ export const applyPartyActivityAction = ({ round, action, teamId, teamProgress, 
   let distribution = null;
 
   if (kind === CHARADES) {
-    if (stage === 'handoff' && action.type === 'revealCharades') {
-      return { teamProgress, challengeRound: { ...round, stage: 'secret' } };
+    if (stage === 'handoff' && (action.type === 'revealCharades' || action.type === 'startActivity')) {
+      return { teamProgress, challengeRound: { ...round, stage: 'playing', startedAt: now } };
     }
     if (stage === 'secret' && action.type === 'startActivity') {
       return { teamProgress, challengeRound: { ...round, stage: 'playing', startedAt: now } };
     }
     if (stage !== 'playing') return undefined;
     const expired = now >= getActivityDeadline(round);
-    if (action.type === 'timeoutCharades' ? !expired : expired || action.type !== 'judgeActivity') return undefined;
-    if (action.type === 'judgeActivity' && typeof action.success !== 'boolean') return undefined;
-    completed = action.type === 'judgeActivity' && action.success;
+    if (action.type === 'timeoutCharades') {
+      if (!expired) return undefined;
+      completed = false;
+    } else if (action.type === 'judgeActivity' && action.success === true) {
+      if (expired) return undefined;
+      completed = true;
+    } else {
+      return undefined;
+    }
   } else if (kind === SYNCHRONIZED_SIP) {
     if (stage === 'ready' && action.type === 'startActivity') {
       return { teamProgress, challengeRound: { ...round, stage: 'playing', startedAt: now } };
@@ -141,7 +154,11 @@ export const applyPartyActivityAction = ({ round, action, teamId, teamProgress, 
     activeProgress = { ...withoutLegacyTotal, playerDrinks };
   }
   const scores = kind !== WEATHER_SIPS;
-  const pointsAwarded = scores && completed ? (round.activitySuccessPoints || CHRISTMAS_CHALLENGE_POINTS) : 0;
+  const pointsAwarded = !scores || !completed
+    ? 0
+    : kind === CHARADES
+      ? getCharadesRemainingSeconds(round, now)
+      : (round.activitySuccessPoints || CHRISTMAS_CHALLENGE_POINTS);
   const resultActionId = `${round.activityRoundId}:result`;
   return {
     teamProgress: awardChallengePoints({

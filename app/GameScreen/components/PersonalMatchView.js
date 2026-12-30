@@ -131,6 +131,9 @@ const PersonalMatchView = ({
   }
 
   const isAnswering = stage === 'answering';
+  const optionOrder = !isAnswering && Array.isArray(challenge.personalGuessOptionOrder)
+    ? challenge.personalGuessOptionOrder
+    : options.map((_, index) => index);
   return (
     <View style={styles.content}>
       <Text style={styles.eyebrow}>
@@ -140,15 +143,15 @@ const PersonalMatchView = ({
         {challenge.personalQuestionPrompt}
       </Text>
       <View style={styles.options} accessibilityRole="radiogroup">
-        {options.map((option, index) => (
+        {optionOrder.map((optionIndex, index) => (
           <PersonalOption
             compact={compact}
             disabled={!canComplete}
             index={index}
-            key={`${challenge.personalQuestionId}:${index}`}
-            label={option}
-            onPress={() => setPendingOptionIndex(index)}
-            selected={pendingOptionIndex === index}
+            key={`${challenge.personalQuestionId}:${optionIndex}`}
+            label={options[optionIndex]}
+            onPress={() => setPendingOptionIndex(optionIndex)}
+            selected={pendingOptionIndex === optionIndex}
           />
         ))}
       </View>

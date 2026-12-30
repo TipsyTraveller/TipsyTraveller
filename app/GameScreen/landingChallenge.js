@@ -9,9 +9,9 @@ import {
   getGeoGuessrRound,
   getPersonalMatchRound,
   getSizeItUpRound,
-  getTargetCursorKey,
   getTargetedChallengeRound,
   PERSONAL_MATCH_CHALLENGE_TYPE,
+  selectTeamTargetPlayer,
   SIZE_IT_UP_CHALLENGE_TYPE,
 } from './constants/challenges';
 import { getBetaLandingPlan, getBetaRequiredLanding } from './betaPlannedContent';
@@ -91,18 +91,25 @@ export const resolveLandingChallenge = ({
   const usedChallengeKeys = challengeKey
     ? [...new Set([...(current.usedChallengeKeys || []), challengeKey])]
     : (current.usedChallengeKeys || []);
-  const targetCursors = { ...(current.targetCursors || {}) };
+  let targetCursors = { ...(current.targetCursors || {}) };
 
   if (challenge.type === QUIZ_CHALLENGE_TYPE && plannedContent?.type === QUIZ_CHALLENGE_TYPE) {
     challengeRound = createQuizRound(challenge, plannedContent, actionId);
   } else if (challenge.type === PARTY_ACTIVITY_TYPE && plannedContent?.type === PARTY_ACTIVITY_TYPE) {
-    const cursorKey = getTargetCursorKey(teamId, 'performer');
-    const cursor = Number(targetCursors[cursorKey]) || 0;
-    const performer = players[cursor % players.length];
+    const selection = plannedContent.kind === CHARADES
+      ? selectTeamTargetPlayer({
+          players,
+          teamId,
+          role: 'performer',
+          targetCursors,
+          sessionId: current.sessionId,
+        })
+      : null;
+    const performer = selection?.selectedPlayer || null;
     challengeRound = createPartyActivityRound(challenge, plannedContent, actionId, performer, {
       teamMembers, teamIds: requiredTeamIds, teamId,
     });
-    if (plannedContent.kind === CHARADES && performer) targetCursors[cursorKey] = cursor + 1;
+    if (selection) targetCursors = selection.nextTargetCursors;
   } else if (challenge.type === GEO_GUESSR_CHALLENGE_TYPE) {
     const geoData = getGeoGuessrRound({
       challenge,
@@ -137,48 +144,74 @@ export const resolveLandingChallenge = ({
       usedSizeRoundIds = sizeData.nextUsedRoundIds;
     }
   } else if (challenge.type === PERSONAL_MATCH_CHALLENGE_TYPE) {
-    const cursorKey = getTargetCursorKey(teamId, 'respondent');
+    const selection = players.length >= 2
+      ? selectTeamTargetPlayer({
+          players,
+          teamId,
+          role: challenge.targeting?.role || 'respondent',
+          targetCursors,
+          sessionId: current.sessionId,
+        })
+      : null;
     const personalData = getPersonalMatchRound({
       challenge,
       difficulty,
       players,
       seed: actionId,
-      targetCursor: targetCursors[cursorKey],
+      targetCursor: selection?.targetCursor ?? 0,
+      selectedPlayer: selection?.selectedPlayer || null,
       timerPace,
       usedQuestionIds: usedPersonalQuestionIds,
       plannedContent,
+      shuffleGuessOptions: betaScenario?.eventId === CHRISTMAS_EVENT_ID,
     });
     if (personalData) {
       challengeRound = personalData.round;
       usedPersonalQuestionIds = personalData.nextUsedQuestionIds;
-      targetCursors[cursorKey] = (Number(targetCursors[cursorKey]) || 0) + 1;
+      if (selection) targetCursors = selection.nextTargetCursors;
     } else {
       // Christmas assignments can require this minigame even for a one-player team.
       // A result without an outcome lets the team advance without settling bets.
       challengeRound = { stage: 'result', resolvedPenaltySips: 0 };
     }
   } else if (challenge.type === COUNTRY_WORD_CHALLENGE_TYPE) {
-    const cursorKey = getTargetCursorKey(teamId, 'describer');
+    const selection = players.length >= 2
+      ? selectTeamTargetPlayer({
+          players,
+          teamId,
+          role: challenge.targeting?.role || 'describer',
+          targetCursors,
+          sessionId: current.sessionId,
+        })
+      : null;
     challengeRound = getCountryWordRound(
       challenge,
       players,
       actionId,
       difficulty,
       timerPace,
-      targetCursors[cursorKey],
-      plannedContent
+      selection?.targetCursor ?? 0,
+      plannedContent,
+      selection?.selectedPlayer || null
     );
-    if (challengeRound) targetCursors[cursorKey] = (Number(targetCursors[cursorKey]) || 0) + 1;
-    else if (christmasPlan) challengeRound = { stage: 'result', resolvedPenaltySips: 0 };
+    if (challengeRound && selection) targetCursors = selection.nextTargetCursors;
+    else if (!challengeRound && christmasPlan) challengeRound = { stage: 'result', resolvedPenaltySips: 0 };
   } else if (challenge.targeting?.role) {
-    const cursorKey = getTargetCursorKey(teamId, challenge.targeting.role);
+    const selection = selectTeamTargetPlayer({
+      players,
+      teamId,
+      role: challenge.targeting.role,
+      targetCursors,
+      sessionId: current.sessionId,
+    });
     challengeRound = getTargetedChallengeRound(
       challenge,
       players,
-      targetCursors[cursorKey],
-      difficulty
+      selection?.targetCursor ?? 0,
+      difficulty,
+      selection?.selectedPlayer || null
     );
-    if (challengeRound) targetCursors[cursorKey] = (Number(targetCursors[cursorKey]) || 0) + 1;
+    if (challengeRound && selection) targetCursors = selection.nextTargetCursors;
   }
 
   return {
