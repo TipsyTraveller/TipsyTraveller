@@ -25,6 +25,15 @@ export const getTeamScore = ({ challengePoints = 0, finishPosition = null, curre
   + challengePoints
 );
 
+export const compareTeamStandings = (left = {}, right = {}, rankByPoints = false) => {
+  const scoreDifference = (Number(right.score) || 0) - (Number(left.score) || 0);
+  if (rankByPoints && scoreDifference) return scoreDifference;
+  const finishDifference = (left.finishPosition || Number.MAX_SAFE_INTEGER)
+    - (right.finishPosition || Number.MAX_SAFE_INTEGER);
+  if (finishDifference) return finishDifference;
+  return scoreDifference || (Number(right.currentLeg) || 0) - (Number(left.currentLeg) || 0);
+};
+
 export const createSessionId = () => (
   `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
 );

@@ -35,18 +35,17 @@ paused to reduce mobile contention.
 
 Every bundled country includes this typed challenge with twelve country-themed entries
 (word list version 3): six easier, familiar words followed by six original entries.
-The challenge has a 30-second duration and 10 success points, and is excluded for
-one-player teams.
+The challenge has a 30-second duration and 10 success points. One-player teams
+skip fixed Christmas assignments for this challenge.
 The action ID deterministically selects both explainer and secret word.
 
 The active leader device runs `intro → playing → result`: pass the phone, press
 `START`, show a seven-second explanation overlay while the timer runs, then reveal
 the secret for the remaining time. Other clients never receive a secret-display UI.
 The synchronized round snapshots `resolvedPenaltySips`. The result is `guessed`,
-`failed`, or `timeout`; only `guessed` awards 10 points, while failure or timeout
-assigns the resolved penalty to the describer, exactly once through an idempotent
-transaction. Next Turn remains disabled
-until a result exists.
+`failed`, or `timeout`. A correct guess awards 10 points and assigns the resolved
+sips to everyone on the active team except the describer. Failure or timeout
+assigns them to the describer. Next Turn unlocks when the result is recorded.
 
 ## GeoGuessr Place Duel
 
@@ -120,7 +119,7 @@ rooms; all questions keep four fixed answer options.
 
 The active leader device runs `handoff → answering → returnPhone → guessing → result`.
 The respondent chooses and locks a secret answer, then returns the hidden screen to
-the team. Pressing Team Ready starts the synchronized 25-second guess timer. A match
+the team. Start Guess Timer begins the synchronized 25-second guess timer. A match
 awards 10 points and assigns the difficulty-scaled three-sip base penalty to the
 respondent. A miss or timeout awards no points and assigns that penalty to every
 active-team player except the respondent.
@@ -130,6 +129,7 @@ guess, timer, resolved penalty, result, and award IDs. `usedPersonalQuestionIds`
 prevents repeats during one session. Result, score, and drink changes are committed
 atomically and idempotently; any connected client may finalize an expired guess.
 The challenge is excluded from Roadside Duels, roadblocks, and detour stops.
+A fixed Christmas assignment is skipped when the team has fewer than two players.
 
 ## Quiz
 

@@ -152,6 +152,8 @@ they are created. Result transactions record a stable `drinkAwardId` and accept 
 the expected pre-result stage, so retrying a result cannot apply its drinks twice.
 Drink adjustments update the stable per-player ledger transactionally; team-wide
 adjustments apply the delta once to every current roster player.
+Christmas bets settle in the challenge result transaction and use the same personal
+ledger. Turn completion also settles a result saved by an older client if needed.
 
 Roster entries may include a badge and a persistent local `profileId`. The latter is
 used only to associate that device's saved profile with career statistics; names are

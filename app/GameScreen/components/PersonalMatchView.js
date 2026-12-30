@@ -29,10 +29,9 @@ const PersonalMatchView = ({
   compact = false,
   onChallengeAction,
   penaltySips,
-  remainingSeconds,
+  stage,
 }) => {
   const [pendingOptionIndex, setPendingOptionIndex] = useState(null);
-  const stage = challenge?.stage || 'handoff';
   const options = Array.isArray(challenge?.personalQuestionOptions)
     ? challenge.personalQuestionOptions
     : [];
@@ -55,18 +54,17 @@ const PersonalMatchView = ({
   if (stage === 'handoff') {
     return (
       <View style={styles.centered}>
-        <Text style={styles.eyebrow}>SECRET ANSWER</Text>
-        <Text style={[styles.title, compact && styles.titleCompact]}>PASS THE PHONE</Text>
+        <Text style={[styles.title, compact && styles.titleCompact]}>MATCH YOUR TEAMMATE</Text>
         <Text style={[styles.copy, compact && styles.copyCompact]}>
-          Give the phone to {challenge.selectedPlayerName || 'the selected teammate'} and keep the screen hidden from the team.
+          Pass this phone to {challenge.selectedPlayerName}. They answer a question in secret. Then the rest of the team has {challenge.durationSeconds} seconds to guess their answer.
         </Text>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Start secret answer with ${challenge.selectedPlayerName || 'selected teammate'}`}
+          accessibilityLabel={`Reveal the question for ${challenge.selectedPlayerName}`}
           onPress={() => onChallengeAction?.({ type: 'startPersonalAnswering' })}
           style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
         >
-          <Text style={styles.primaryButtonText}>I HAVE THE PHONE</Text>
+          <Text style={styles.primaryButtonText}>REVEAL MY QUESTION</Text>
         </Pressable>
       </View>
     );
@@ -76,23 +74,34 @@ const PersonalMatchView = ({
     return (
       <View style={styles.centered}>
         <Text style={styles.eyebrow}>ANSWER LOCKED</Text>
-        <Text style={[styles.title, compact && styles.titleCompact]}>HIDE THE SCREEN</Text>
+        <Text style={[styles.title, compact && styles.titleCompact]}>PASS THE PHONE BACK</Text>
         <Text style={[styles.copy, compact && styles.copyCompact]}>
-          Pass the phone back to the rest of the team. Your answer stays hidden until the reveal.
+          Give the phone to the rest of the team. They can start the timer when they are ready to guess.
         </Text>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Confirm the team has the phone"
+          accessibilityLabel="Start the team guess timer"
           onPress={() => onChallengeAction?.({ type: 'startPersonalGuessing' })}
           style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
         >
-          <Text style={styles.primaryButtonText}>TEAM READY</Text>
+          <Text style={styles.primaryButtonText}>START GUESS TIMER</Text>
         </Pressable>
       </View>
     );
   }
 
   if (stage === 'result') {
+    if (!challenge.result) {
+      return (
+        <View style={styles.centered}>
+          <Text style={[styles.title, compact && styles.titleCompact]}>TEAM MATCH SKIPPED</Text>
+          <Text style={[styles.copy, compact && styles.copyCompact]}>
+            This round could not start. Team Match needs at least two players on the same team.
+          </Text>
+        </View>
+      );
+    }
+
     const matched = challenge.result === 'matched';
     const answer = options[Number(challenge.selectedAnswerIndex)] || 'Unknown answer';
     const guess = challenge.teamGuessIndex !== null
@@ -122,15 +131,11 @@ const PersonalMatchView = ({
   }
 
   const isAnswering = stage === 'answering';
-  const isGuessing = stage === 'guessing';
   return (
     <View style={styles.content}>
-      <View style={styles.questionHeader}>
-        <Text style={styles.eyebrow}>{isAnswering ? 'CHOOSE IN SECRET' : 'MATCH YOUR TEAMMATE'}</Text>
-        {isGuessing ? (
-          <Text style={styles.timer}>{`00:${String(remainingSeconds).padStart(2, '0')}`}</Text>
-        ) : null}
-      </View>
+      <Text style={styles.eyebrow}>
+        {isAnswering ? 'CHOOSE IN SECRET' : `GUESS ${challenge.selectedPlayerName}'S ANSWER`}
+      </Text>
       <Text style={[styles.question, compact && styles.questionCompact]}>
         {challenge.personalQuestionPrompt}
       </Text>
@@ -217,12 +222,6 @@ const styles = StyleSheet.create({
   },
   pressed: { opacity: 0.86, transform: [{ translateY: 2 }] },
   disabled: { opacity: 0.45 },
-  questionHeader: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' },
-  timer: {
-    color: '#D71920',
-    fontFamily: 'dogicapixelbold',
-    fontSize: 11,
-  },
   question: {
     color: '#2C3E50',
     fontFamily: 'dogicapixelbold',

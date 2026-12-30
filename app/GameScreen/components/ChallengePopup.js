@@ -272,7 +272,7 @@ const ChallengePopup = ({
   const isPersonalMatchChallenge = challenge?.type === PERSONAL_MATCH_CHALLENGE_TYPE;
   const isQuizChallenge = challenge?.type === QUIZ_CHALLENGE_TYPE;
   const sharedStage = challenge?.stage || (
-    isGeoGuessrChallenge ? 'photo' : isCountryWordChallenge ? 'intro' : isPersonalMatchChallenge ? 'handoff' : 'playing'
+    isGeoGuessrChallenge ? 'photo' : (isCountryWordChallenge || isPersonalMatchChallenge) ? 'result' : 'playing'
   );
   const challengeDuration = Number(challenge?.durationSeconds) || 30;
   const photoDuration = Number(challenge?.photoDurationSeconds) || GEO_GUESSR_PHOTO_SECONDS;
@@ -592,7 +592,9 @@ const ChallengePopup = ({
       },
     ],
   };
-  let timer = isQuizChallenge ? null : getChallengeTimer(challenge);
+  const skippedPhoneHandoff = (isPersonalMatchChallenge || isCountryWordChallenge)
+    && challengeStage === 'result' && !challenge.result;
+  let timer = isQuizChallenge || isPersonalMatchChallenge || skippedPhoneHandoff ? null : getChallengeTimer(challenge);
   if (hasPersonalGeoTimer) {
     timer = challengeStage === 'waiting' ? null : `${String(geoRemainingSeconds).padStart(2, '0')} SEC`;
   } else if (
@@ -609,7 +611,7 @@ const ChallengePopup = ({
   const hasBetResults = Boolean(party?.betResultLines?.length);
   // A timed party card gets its verdict buttons once the team has started the clock.
   const waitsForStart = partySeconds > 0 && !party.timerStarted;
-  const resolvedPenaltySips = getResolvedPenaltySips(challenge, difficulty);
+  const resolvedPenaltySips = skippedPhoneHandoff ? 0 : getResolvedPenaltySips(challenge, difficulty);
   const replaceTargetName = (value) => String(value || '').replace(
     /\{targetPlayerName\}/g,
     challenge.selectedPlayerName || 'the selected player'
@@ -649,6 +651,17 @@ const ChallengePopup = ({
     && explanationSeconds > 0;
 
   const renderCountryWordContent = () => {
+    if (skippedPhoneHandoff) {
+      return (
+        <View style={styles.wordCenteredContent}>
+          <Text style={[styles.title, compact && styles.titleCompact, roomy && styles.titleRoomy]}>WORD CHALLENGE SKIPPED</Text>
+          <Text style={[styles.prompt, compact && styles.promptCompact, roomy && styles.promptRoomy]}>
+            This round could not start. The word challenge needs at least two players on the same team.
+          </Text>
+        </View>
+      );
+    }
+
     if (!canComplete && challengeStage !== 'result') {
       return (
         <View style={styles.wordCenteredContent}>
@@ -816,7 +829,9 @@ const ChallengePopup = ({
                 <View style={styles.teamBadge}>
                   <Text style={styles.teamBadgeText}>{teamLabel}</Text>
                 </View>
-                {hasBetResults && !party.large ? <BetResults lines={party.betResultLines} /> : null}
+                {hasBetResults && !party.large ? (
+                  <BetResults lines={party.betResultLines} results={party.betResults} />
+                ) : null}
               </ScrollView>
               <View style={styles.buttonWrap}>
                 {autoAdvanceSeconds !== null ? (
@@ -855,7 +870,9 @@ const ChallengePopup = ({
                   ]}
                 >
                   <Text style={styles.completeButtonText}>
-                    {canFinishChallenge ? (challenge.isDetour ? 'Continue Detour' : 'Next Turn') : 'Watching'}
+                    {canFinishChallenge
+                      ? (challenge.isDetour ? 'Continue Detour' : 'Next Turn')
+                      : canComplete && isPersonalMatchChallenge ? 'In Progress' : 'Watching'}
                   </Text>
                   {canFinishChallenge ? null : (
                     <Text style={styles.completeButtonSubText}>{canComplete ? 'Finish the challenge' : `Waiting for ${teamLabel}`}</Text>
@@ -923,7 +940,7 @@ const ChallengePopup = ({
                   compact={compact}
                   onChallengeAction={onChallengeAction}
                   penaltySips={resolvedPenaltySips}
-                  remainingSeconds={remainingSeconds}
+                  stage={challengeStage}
                 />
               ) : isQuizChallenge ? (
                 <QuizView key={challenge.quizRoundId} challenge={challenge} canComplete={canComplete && ready}

@@ -47,13 +47,15 @@ most recently selected variants for that duration while alternatives remain.
 - Challenge points are added separately. Guess the Country Word, Match Your
   Teammate, and Quiz award 10 for success. GeoGuessr awards 15 to the winning team.
   Size It Up and ordinary text challenges award no points.
+- Christmas standings use total points, with finish order breaking ties once teams
+  have finished. The finish bonus is included in the total.
 - Rolls never overshoot the finish. Landing at the finish marks the team done without
   opening an ordinary challenge.
 - Multiple teams may share a stop. Passing a parked vehicle triggers a visual
   kickflip without changing state; landing on or passing a team guarantees a
-  GeoGuessr Roadside Duel.
-- There are no reverse moves, bonus rolls, gameplay collisions, or stored ordinary
-  challenge penalties.
+  GeoGuessr Roadside Duel in regular rooms. Christmas uses each team's fixed landing card.
+- Challenge and bet sips go to the recipient's personal ledger. A team's sip total
+  is the sum of those entries and is separate from its points.
 
 ## Canonical phases
 
@@ -112,8 +114,14 @@ closest unfinished opponent, has reached leg 2, and is not moving to the finish.
 Eligible rolls use a deterministic 38% check based on the synchronized action ID;
 the same team has a three-turn cooldown.
 
-The synchronized `roadblock` event stores one hard challenge and a validated,
-two-country detour outside the room itinerary. Ordered candidate pairs must progress
+Christmas allows one barrier per game, before any team finishes. It can stop a
+team rolling from the final five legs when every opponent is outside those legs and
+the closest one is at least four legs behind. The existing timed challenge and
+detour choices apply. The Christmas detour rejoins at the next main-route stop via
+two local checkpoints.
+
+In regular rooms the synchronized `roadblock` event stores one hard challenge and a
+validated two-country detour outside the room itinerary. Ordered candidate pairs must progress
 toward the destination, stay on one side of the blocked movement, avoid route
 crossings and severe turns, and remain a bounded extension of the direct trip. If no
 pair passes validation, the roll proceeds normally without a roadblock. Resolving

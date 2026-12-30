@@ -141,6 +141,10 @@ export const resolveLandingChallenge = ({
       challengeRound = personalData.round;
       usedPersonalQuestionIds = personalData.nextUsedQuestionIds;
       targetCursors[cursorKey] = (Number(targetCursors[cursorKey]) || 0) + 1;
+    } else {
+      // Christmas assignments can require this minigame even for a one-player team.
+      // A result without an outcome lets the team advance without settling bets.
+      challengeRound = { stage: 'result', resolvedPenaltySips: 0 };
     }
   } else if (challenge.type === COUNTRY_WORD_CHALLENGE_TYPE) {
     const cursorKey = getTargetCursorKey(teamId, 'describer');
@@ -154,6 +158,7 @@ export const resolveLandingChallenge = ({
       plannedContent
     );
     if (challengeRound) targetCursors[cursorKey] = (Number(targetCursors[cursorKey]) || 0) + 1;
+    else if (christmasPlan) challengeRound = { stage: 'result', resolvedPenaltySips: 0 };
   } else if (challenge.targeting?.role) {
     const cursorKey = getTargetCursorKey(teamId, challenge.targeting.role);
     challengeRound = getTargetedChallengeRound(

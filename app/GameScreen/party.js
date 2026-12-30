@@ -4,6 +4,7 @@
  */
 import {
   COUNTRY_WORD_CHALLENGE_TYPE,
+  GEO_GUESSR_CHALLENGE_ID,
   GEO_GUESSR_CHALLENGE_TYPE,
   getResolvedPenaltySips,
   PERSONAL_MATCH_CHALLENGE_TYPE,
@@ -38,13 +39,16 @@ export const canBet = (gameplay, teamId) => Boolean(
   && gameplay.challengeRound
   && gameplay.challengeRound.stage !== 'result'
   && (gameplay.challengeRound.type !== QUIZ_CHALLENGE_TYPE || gameplay.challengeRound.stage === 'answering')
+  && gameplay.challengeId !== GEO_GUESSR_CHALLENGE_ID
   && !String(gameplay.challengeId || '').startsWith('guess-the-place')
   && gameplay.challengeRound.type !== GEO_GUESSR_CHALLENGE_TYPE
   && gameplay.bets?.[teamId]?.turnNumber !== gameplay.turnNumber
 );
 
-export const placeBet = (gameplay, { teamId, success, sips }) => {
-  if (!canBet(gameplay, teamId) || !BET_SIPS.includes(sips)) return undefined;
+export const placeBet = (gameplay, { teamId, success, sips, turnNumber = gameplay?.turnNumber }) => {
+  if (!canBet(gameplay, teamId) || turnNumber !== gameplay.turnNumber || !BET_SIPS.includes(sips)) {
+    return undefined;
+  }
   return {
     ...gameplay,
     revision: (gameplay.revision || 0) + 1,
@@ -59,10 +63,14 @@ const teamPlayers = (teamMembers, teamId) => Object.entries(teamMembers?.[teamId
 const allPlayers = (teamMembers) => ['team1', 'team2', 'team3']
   .flatMap((teamId) => teamPlayers(teamMembers, teamId));
 
-const settleBets = (gameplay, teamMembers, party) => {
-  const round = gameplay.challengeRound;
+const initialParty = (gameplay) => ({ turn: { number: gameplay.turnNumber || 1, teamId: gameplay.activeTeamId } });
+
+export const settlePartyBets = (gameplay, teamMembers) => {
+  if (gameplay?.phase !== 'challenge') return undefined;
+  const { challengeRound: round } = gameplay;
+  const party = gameplay.party || initialParty(gameplay);
   const success = getChallengeOutcome(round);
-  if (gameplay.phase !== 'challenge' || success === null || party.settledTurn === gameplay.turnNumber) return null;
+  if (success === null || party.settledTurn === gameplay.turnNumber) return undefined;
 
   const activeTeamId = gameplay.activeTeamId;
   const stats = { ...party.stats };
@@ -160,12 +168,12 @@ const openGift = (gameplay, teamMembers, party) => {
 /** One host step: settle bets, or close a round with a gift. Returns undefined when idle. */
 export const stepParty = (gameplay, teamMembers) => {
   if (!gameplay?.teamProgress) return undefined;
-  const party = gameplay.party || { turn: { number: gameplay.turnNumber || 1, teamId: gameplay.activeTeamId } };
+  const party = gameplay.party || initialParty(gameplay);
   const next = (changes) => ({ ...gameplay, ...changes, revision: (gameplay.revision || 0) + 1 });
-  if (!gameplay.party) return next({ party });
 
-  const settled = settleBets(gameplay, teamMembers, party);
+  const settled = settlePartyBets(gameplay, teamMembers);
   if (settled) return next(settled);
+  if (!gameplay.party) return next({ party });
   if (party.gift) return undefined;
 
   if (gameplay.phase === 'done') {
@@ -179,7 +187,9 @@ export const stepParty = (gameplay, teamMembers) => {
     // The round is over once the next team has already had its go.
     const roundOver = played.includes(gameplay.activeTeamId);
     const counted = { ...party, turn, played: roundOver ? [] : played };
-    return next({ bets: null, party: roundOver ? openGift(gameplay, teamMembers, counted) : counted });
+    const bets = Object.fromEntries(Object.entries(gameplay.bets || {})
+      .filter(([, bet]) => bet.turnNumber === turn.number));
+    return next({ bets, party: roundOver ? openGift(gameplay, teamMembers, counted) : counted });
   }
   return undefined;
 };

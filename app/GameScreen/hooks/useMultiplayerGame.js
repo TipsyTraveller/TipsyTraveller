@@ -57,6 +57,7 @@ import {
   createRoadblockEvent,
   createRoadblockDetourSegment,
   getRoadblockMovementTiming,
+  getRoadblockResolution,
   shouldTriggerRoadblock,
 } from '../constants/roadblocks';
 import { getRoomRules } from '../constants/roomRules';
@@ -75,6 +76,7 @@ import {
   updateGeoPlayer,
 } from '../geoGuessrRound';
 import { getPlannedScenario, isPartyEvent } from '../plannedScenario';
+import { settlePartyBets } from '../party';
 
 const findLocalPlayer = (teamMembers, deviceID) => {
   if (!deviceID) return { localTeamId: null, localPlayerId: null, isTeamLeader: false };
@@ -649,11 +651,13 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
       }
 
       const roomRules = getRoomRules(gameDataRef.current);
+      const christmas = betaScenario?.eventId === CHRISTMAS_EVENT_ID;
       const roadblock = !getBetaRequiredLanding(betaScenario, routeModel.countryStops, action.targetLeg, current.playedBetaStopIdsByTeam?.[actingTeamId])
-        && !isPartyEvent(betaScenario)
-        && shouldTriggerRoadblock({ action, gameplay: current })
+        && (christmas || !isPartyEvent(betaScenario))
+        && shouldTriggerRoadblock({ action, gameplay: current, christmas })
         ? createRoadblockEvent({
             action,
+            christmas,
             routeModel,
             timerPace: roomRules.challengeTimerPace,
             turnNumber: current.turnNumber,
@@ -716,6 +720,7 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
         !current
         || current.phase !== 'roadblock'
         || !roadblock
+        || roadblock.id !== gameplay?.roadblock?.id
         || !action
         || (devTurn
           ? !matchesDevTurn(current, devTurn)
@@ -737,23 +742,12 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
         };
       }
 
-      if (isTimeout) {
-        const durationMs = (Number(roadblock.challenge?.durationSeconds) || 15) * 1000;
-        if (
-          roadblock.status !== 'challenge'
-          || resolvedAt < (Number(roadblock.challengeStartedAt) || 0) + durationMs
-        ) {
-          return undefined;
-        }
-      }
-
-      const takesDetour = choice === 'detour' || isTimeout;
-      const brokeThrough = choice === 'completed' && roadblock.status === 'challenge';
-      if (!takesDetour && !brokeThrough) return undefined;
+      const resolution = getRoadblockResolution(roadblock, choice, resolvedAt);
+      if (!resolution) return undefined;
 
       const teamIds = getRequiredTeamIds(gameDataRef.current);
       const nextTeamId = getNextActiveTeamId(teamIds, current.teamProgress, action.teamId);
-      const nextTeamProgress = takesDetour
+      const nextTeamProgress = resolution === 'detour'
         ? {
             ...current.teamProgress,
             [action.teamId]: {
@@ -793,6 +787,7 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
     canControlTurn,
     enabled,
     gameID,
+    gameplay?.roadblock?.id,
     identity.localTeamId,
     isConnected,
     isRoomExpired,
@@ -1093,7 +1088,7 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
       return false;
     }
 
-    const result = await runTransaction(ref(db, `games/${gameID}/gameplay`), (current) => {
+    const update = (current) => {
       const round = current?.challengeRound;
       if (!current || current.phase !== 'challenge' || !round) {
         return undefined;
@@ -1582,6 +1577,13 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
         },
         updatedAt,
       };
+    };
+
+    const result = await runTransaction(ref(db, `games/${gameID}/gameplay`), (current) => {
+      const next = update(current);
+      if (!next || !isPartyEvent(betaScenarioRef.current)) return next;
+      const settlement = settlePartyBets(next, teamMembersRef.current);
+      return settlement ? { ...next, ...settlement } : next;
     });
 
     return result.committed;
@@ -1603,7 +1605,10 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
     if (!enabled || !gameID) return false;
     if (devTurn ? !canActForDevTurn(devTurn) : (!canControlTurn && !force)) return false;
 
-    const result = await runTransaction(ref(db, `games/${gameID}/gameplay`), (current) => {
+    const result = await runTransaction(ref(db, `games/${gameID}/gameplay`), (snapshot) => {
+      const settlement = isPartyEvent(betaScenarioRef.current)
+        ? settlePartyBets(snapshot, teamMembersRef.current) : undefined;
+      const current = settlement ? { ...snapshot, ...settlement } : snapshot;
       if (
         !current
         || current.phase !== 'challenge'

@@ -139,6 +139,12 @@ Assign a quiz and test both outcomes. A wrong answer adds 3 sips to each active
 teammate and zero quiz points. A correct answer prompts the active leader to
 choose a different team, then adds 10 points and 3 sips to each recipient.
 Check the phone and TV results and verify that repeating a submission has no effect.
+On the Christmas board, roll in the final five legs with every opponent outside
+that stretch and at least four legs behind. Verify the barrier appears once per
+game. Try both outcomes. Clearing the timed challenge gives up the triggering turn,
+while accepting the detour or timing out opens the checkpoint route next turn.
+At the finish, check that the standings order teams by points and display their
+arrival positions separately.
 
 ## Reconnection and performance
 

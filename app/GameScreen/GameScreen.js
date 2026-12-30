@@ -81,6 +81,7 @@ import {
   createRoadblockOnRoute,
   createRoadblockRouteModel,
   getDetourDirection,
+  getRoadblockResolution,
   shouldTriggerRoadblock,
 } from './constants/roadblocks';
 import {
@@ -142,6 +143,7 @@ const useLatestCallback = (callback) => {
 const GameScreen = ({ navigation, route }) => {
   const gameData = route?.params?.gameData || EMPTY_GAME_DATA;
   const plannedScenario = getPlannedScenario(gameData);
+  const isChristmas = plannedScenario?.eventId === CHRISTMAS_EVENT_ID;
   const roomRules = useMemo(() => getRoomRules(gameData), [gameData?.roomRules]);
   const gameID = route?.params?.gameID;
   const teamMembers = route?.params?.teamMembers;
@@ -1429,11 +1431,12 @@ const GameScreen = ({ navigation, route }) => {
       turnNumber: localTurnNumber,
       roadblockHistory: localRoadblockHistoryRef.current,
     };
-    if (!getBetaRequiredLanding(getPlannedScenario(gameData), routeStops, targetLeg, playedBetaStopIdsByTeamRef.current[activePiece.id])
-      && !isPartyEvent(getPlannedScenario(gameData))
-      && shouldTriggerRoadblock({ action, gameplay: localGameplay })) {
+    if (!getBetaRequiredLanding(plannedScenario, routeStops, targetLeg, playedBetaStopIdsByTeamRef.current[activePiece.id])
+      && (isChristmas || !isPartyEvent(plannedScenario))
+      && shouldTriggerRoadblock({ action, gameplay: localGameplay, christmas: isChristmas })) {
       const event = createRoadblockEvent({
         action,
+        christmas: isChristmas,
         routeModel,
         timerPace: roomRules.challengeTimerPace,
         turnNumber: localTurnNumber,
@@ -1527,12 +1530,10 @@ const GameScreen = ({ navigation, route }) => {
       return;
     }
 
-    const takesDetour = choice === 'detour' || choice === 'timeout';
-    const brokeThrough = choice === 'completed' && localRoadblock.status === 'challenge';
-    if (!takesDetour && !brokeThrough) return;
-
     const resolvedAt = Date.now();
-    const nextTeamProgress = takesDetour
+    const resolution = getRoadblockResolution(localRoadblock, choice, resolvedAt);
+    if (!resolution) return;
+    const nextTeamProgress = resolution === 'detour'
       ? {
           ...teamProgress,
           [localPendingAction.teamId]: {
@@ -2112,6 +2113,7 @@ const GameScreen = ({ navigation, route }) => {
     ? party.betResult.bets || []
     : null;
   const getLabel = (teamId) => gamePieces.find((piece) => piece.id === teamId)?.label || teamId;
+  const betItems = betResult?.map((bet) => ({ ...bet, teamLabel: getLabel(bet.teamId) })) || null;
   const betLines = betResult?.map((bet) => describeBet(bet, getLabel)) || null;
   const ownBet = multiplayer.gameplay?.bets?.[multiplayer.localTeamId];
   const hasOwnBet = ownBet?.turnNumber === turnNumber;
@@ -2224,6 +2226,7 @@ const GameScreen = ({ navigation, route }) => {
           onLeaveGame={handleLeaveGame}
           onRematch={handleRematch}
           progress={progress}
+          rankByPoints={isChristmas}
           remainingMoves={remainingMoves}
           routeStopNames={routeModel.stopNames}
           state={state}
@@ -2316,6 +2319,7 @@ const GameScreen = ({ navigation, route }) => {
         visible={state === 'challenge' && !showBetPanel && !showResultSign}
         party={isPartyRoom ? {
           betResultLines: betLines,
+          betResults: betItems,
           large: Boolean(route?.params?.tv),
           onStartTimer: partyActions.startTimer,
           timerStarted: multiplayer.gameplay?.cardTimer === turnNumber,
@@ -2331,7 +2335,7 @@ const GameScreen = ({ navigation, route }) => {
       <RoutePreview
         boardMapReady={boardMapReady}
         duration={gameData.duration}
-        isChristmas={plannedScenario?.eventId === CHRISTMAS_EVENT_ID}
+        isChristmas={isChristmas}
         onClose={routeOverview.dismiss}
         routeModel={routeModel}
         visible={routeOverview.visible}
@@ -2388,7 +2392,7 @@ const GameScreen = ({ navigation, route }) => {
         />
       ) : null}
       {isPartyTv && betLines?.length && !showResultSign ? (
-        <BetResults large lines={betLines} />
+        <BetResults large lines={betLines} results={betItems} />
       ) : null}
       {showBetPanel ? (
         <BetPanel

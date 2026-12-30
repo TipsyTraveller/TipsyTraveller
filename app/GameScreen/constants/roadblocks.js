@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { MAP_RELIEF_DEPTH, MAP_Z } from './mapCoordinates';
+import { MAP_RELIEF_DEPTH, MAP_Z, svgPoint } from './mapCoordinates';
+import { CHRISTMAS_CARDS } from './christmasEvent';
 import { DEFAULT_COUNTRY_STOPS } from './countryStops';
 import { createDetourRouteModel, createRouteModel, getPathRevealDuration } from './route';
 import { DRIVE_SPEED_UNITS_PER_SECOND } from './movement';
@@ -24,6 +25,18 @@ export const ROADBLOCK_LEAD_THRESHOLD = 2;
 export const ROADBLOCK_MIN_TURN_GAP = 3;
 export const ROADBLOCK_SPAWN_CHANCE = 0.38;
 export const ROADBLOCK_SCALE = 0.52;
+const CHRISTMAS_ROADBLOCK_FINISH_WINDOW = 5;
+const CHRISTMAS_ROADBLOCK_LEAD = 4;
+
+// Local checkpoints beside the last five legs of the fixed Christmas route.
+// The ordinary detour pool has no two-country route between these adjacent stops.
+const CHRISTMAS_DETOUR_COORDINATES = {
+  ukraine: [[613.38, 315.59], [610.12, 319.30]],
+  moldova: [[589.82, 309.09], [586.10, 311.69]],
+  romania: [[596.61, 326.43], [595.61, 330.87]],
+  bulgaria: [[575.82, 324.76], [571.82, 326.94]],
+  albania: [[566.37, 346.71], [568.57, 351.11]],
+};
 
 export const ROADBLOCK_CHALLENGES = [
   {
@@ -118,20 +131,29 @@ const isValidDetourPair = ({ first, fromStop, routeStops, second, targetStop }) 
 
 export const getRoadblockLeaderGap = (gameplay, teamId) => {
   const activeLeg = Number(gameplay?.teamProgress?.[teamId]?.currentLeg) || 0;
-  const trailingLegs = Object.entries(gameplay?.teamProgress || {})
+  const opponentLegs = Object.entries(gameplay?.teamProgress || {})
     .filter(([candidateId, progress]) => candidateId !== teamId && !progress?.isDone)
     .map(([, progress]) => Number(progress?.currentLeg) || 0);
 
-  if (!trailingLegs.length) return 0;
-  return activeLeg - Math.max(...trailingLegs);
+  return opponentLegs.length ? activeLeg - Math.max(...opponentLegs) : 0;
 };
 
-export const shouldTriggerRoadblock = ({ action, gameplay }) => {
-  if (!action || !gameplay || action.targetLeg >= action.finalStopIndex) return false;
-  if (action.fromLeg < ROADBLOCK_LEAD_THRESHOLD) return false;
-  if (getRoadblockLeaderGap(gameplay, action.teamId) < ROADBLOCK_LEAD_THRESHOLD) return false;
+export const shouldTriggerRoadblock = ({ action, gameplay, christmas = false }) => {
+  if (!action || !gameplay || action.targetLeg <= action.fromLeg) return false;
 
   const history = Array.isArray(gameplay.roadblockHistory) ? gameplay.roadblockHistory : [];
+  const lead = getRoadblockLeaderGap(gameplay, action.teamId);
+  if (christmas) {
+    const remaining = action.finalStopIndex - action.fromLeg;
+    return history.length === 0
+      && remaining <= CHRISTMAS_ROADBLOCK_FINISH_WINDOW
+      && lead >= CHRISTMAS_ROADBLOCK_LEAD
+      && remaining + lead > CHRISTMAS_ROADBLOCK_FINISH_WINDOW
+      && !Object.values(gameplay.teamProgress || {}).some((progress) => progress?.isDone);
+  }
+
+  if (action.targetLeg >= action.finalStopIndex || action.fromLeg < ROADBLOCK_LEAD_THRESHOLD
+    || lead < ROADBLOCK_LEAD_THRESHOLD) return false;
   const latestForTeam = [...history].reverse().find((entry) => entry?.teamId === action.teamId);
   if (
     latestForTeam
@@ -141,6 +163,17 @@ export const shouldTriggerRoadblock = ({ action, gameplay }) => {
   }
 
   return seededFraction(`${action.id}:roadblock`) < ROADBLOCK_SPAWN_CHANCE;
+};
+
+export const getRoadblockResolution = (event, choice, now) => {
+  if (event.status !== 'choice' && event.status !== 'challenge') return null;
+  if (choice === 'detour') return 'detour';
+  if (event.status !== 'challenge') return null;
+
+  const deadline = Number(event.challengeStartedAt) + (Number(event.challenge?.durationSeconds) || 15) * 1000;
+  if (choice === 'timeout' && now >= deadline) return 'detour';
+  if (choice === 'completed' && now < deadline) return 'endTurn';
+  return null;
 };
 
 const stripStopForGameplay = (stop) => ({
@@ -254,6 +287,7 @@ const selectRoadblockProgress = ({ detourStops, obstacleLeg, routeModel }) => {
 export const createRoadblockEvent = ({
   action,
   allowFallbackDetour = false,
+  christmas = false,
   routeModel,
   timerPace = 'relaxed',
   turnNumber,
@@ -261,13 +295,23 @@ export const createRoadblockEvent = ({
   const fromStop = routeModel.countryStops[action.fromLeg];
   const obstacleLeg = Math.min(action.fromLeg + 1, action.targetLeg);
   const targetStop = routeModel.countryStops[obstacleLeg];
-  const detourStops = selectDetourStops({
-    actionId: action.id,
-    allowFallback: allowFallbackDetour,
-    fromStop,
-    routeStops: routeModel.countryStops,
-    targetStop,
-  });
+  const detourStops = christmas
+    ? (CHRISTMAS_DETOUR_COORDINATES[fromStop?.id] || []).map(([svgX, svgY], index) => {
+      const { x, y } = svgPoint(svgX, svgY);
+      return stripStopForGameplay({
+        id: `christmas-detour-${fromStop.id}-${index + 1}`,
+        name: `Checkpoint ${index + 1}`,
+        position: { x, y },
+        challenges: [CHRISTMAS_CARDS[index + 2]],
+      });
+    })
+    : selectDetourStops({
+      actionId: action.id,
+      allowFallback: allowFallbackDetour,
+      fromStop,
+      routeStops: routeModel.countryStops,
+      targetStop,
+    });
   if (detourStops.length !== 2) return null;
   const challenge = ROADBLOCK_CHALLENGES[
     hashSeed(`${action.id}:challenge`) % ROADBLOCK_CHALLENGES.length
