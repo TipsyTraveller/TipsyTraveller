@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createMultiplayerHarness } from '../scripts/test-support/multiplayerHarness.mjs';
+import { canBet } from '../app/GameScreen/party.js';
+import { createChristmasPlan } from '../app/GameScreen/constants/christmasPlan.js';
 import {
   getBestGeoTeamGuesses,
   getGeoPlayerPinDeadline,
@@ -57,13 +59,14 @@ test('pins lock once, stay within the personal window, and score by best team pi
 });
 
 test('multiplayer transactions let teammates play independently and award the result once', async () => {
-  const h = createMultiplayerHarness();
+  const h = createMultiplayerHarness({ christmasPlan: createChristmasPlan() });
   h.members.team1['team1-p1'].deviceID = 'teammate-phone';
   await h.land('geoGuessr');
   const round = h.room.gameplay.challengeRound;
   const roundId = round.geoRoundId;
   assert.ok(roundId);
   assert.equal(Object.keys(round.geoPlayers).length, 4);
+  assert.equal(canBet(h.room.gameplay, 'team2'), false);
 
   const teammate = () => h.client('team1', 'teammate-phone');
   const open = { type: 'openGeoMap', roundId };
@@ -101,6 +104,10 @@ test('multiplayer transactions let teammates play independently and award the re
   assert.equal(resolved.challengeRound.stage, 'result');
   assert.deepEqual(resolved.challengeRound.winnerTeamIds, ['team1']);
   assert.equal(resolved.teamProgress.team1.challengePoints, 15);
+  for (const [teamId, progress] of Object.entries(resolved.teamProgress)) {
+    const expectedSips = teamId === 'team1' ? 0 : round.resolvedPenaltySips;
+    for (const player of Object.values(progress.playerDrinks)) assert.equal(player.drinks, expectedSips);
+  }
   assert.equal(await teammate().updateChallenge(expire), false);
   assert.deepEqual(h.room.gameplay, resolved);
 });

@@ -17,6 +17,8 @@ import {
 import { getBetaLandingPlan, getBetaRequiredLanding } from './betaPlannedContent';
 import { CHRISTMAS_EVENT_ID, withPartyRules } from './constants/christmasEvent';
 import { QUIZ_CHALLENGE_TYPE } from './constants/quiz';
+import { CHARADES, PARTY_ACTIVITY_TYPE } from './constants/partyActivities';
+import { createPartyActivityRound } from './partyActivity';
 import { createQuizRound } from './quizRound';
 import { isPartyEvent, toPlannedRoundContent } from './plannedScenario';
 
@@ -42,6 +44,7 @@ export const resolveLandingChallenge = ({
   startedAt,
   stopIndex,
   teamId,
+  teamMembers,
   fromLeg,
   timerPace,
 }) => {
@@ -92,6 +95,14 @@ export const resolveLandingChallenge = ({
 
   if (challenge.type === QUIZ_CHALLENGE_TYPE && plannedContent?.type === QUIZ_CHALLENGE_TYPE) {
     challengeRound = createQuizRound(challenge, plannedContent, actionId);
+  } else if (challenge.type === PARTY_ACTIVITY_TYPE && plannedContent?.type === PARTY_ACTIVITY_TYPE) {
+    const cursorKey = getTargetCursorKey(teamId, 'performer');
+    const cursor = Number(targetCursors[cursorKey]) || 0;
+    const performer = players[cursor % players.length];
+    challengeRound = createPartyActivityRound(challenge, plannedContent, actionId, performer, {
+      teamMembers, teamIds: requiredTeamIds, teamId,
+    });
+    if (plannedContent.kind === CHARADES && performer) targetCursors[cursorKey] = cursor + 1;
   } else if (challenge.type === GEO_GUESSR_CHALLENGE_TYPE) {
     const geoData = getGeoGuessrRound({
       challenge,
@@ -141,6 +152,10 @@ export const resolveLandingChallenge = ({
       challengeRound = personalData.round;
       usedPersonalQuestionIds = personalData.nextUsedQuestionIds;
       targetCursors[cursorKey] = (Number(targetCursors[cursorKey]) || 0) + 1;
+    } else {
+      // Christmas assignments can require this minigame even for a one-player team.
+      // A result without an outcome lets the team advance without settling bets.
+      challengeRound = { stage: 'result', resolvedPenaltySips: 0 };
     }
   } else if (challenge.type === COUNTRY_WORD_CHALLENGE_TYPE) {
     const cursorKey = getTargetCursorKey(teamId, 'describer');
@@ -154,6 +169,7 @@ export const resolveLandingChallenge = ({
       plannedContent
     );
     if (challengeRound) targetCursors[cursorKey] = (Number(targetCursors[cursorKey]) || 0) + 1;
+    else if (christmasPlan) challengeRound = { stage: 'result', resolvedPenaltySips: 0 };
   } else if (challenge.targeting?.role) {
     const cursorKey = getTargetCursorKey(teamId, challenge.targeting.role);
     challengeRound = getTargetedChallengeRound(

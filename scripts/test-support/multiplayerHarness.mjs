@@ -85,7 +85,16 @@ export function createMultiplayerHarness({ christmasPlan } = {}) {
     stateIndex = 0;
     return exports.default({ enabled: true, gameID: 'test', gameData: room, routeModel, teamMembers: members });
   };
-  return { room, members, routeModel, client, advance: ms => { clock += ms; }, setTime: ms => { clock = ms; },
+  const landAt = async (index, teamId = 'team1') => {
+    assert.ok(index > 0, 'landing test must target a playable stop');
+    room.gameplay.activeTeamId = teamId;
+    room.gameplay.teamProgress[teamId].currentLeg = index - 1;
+    room.gameplay.teamProgress[teamId].score = (index - 1) * 10;
+    assert.equal(await client().submitRoll(1), true);
+    clock = room.gameplay.currentAction.movementEndsAt + 1000;
+    assert.equal(await client().completeMovement(room.gameplay.currentAction.id), true);
+  };
+  return { room, members, routeModel, client, landAt, advance: ms => { clock += ms; }, setTime: ms => { clock = ms; },
     land: async type => {
       const index = christmasPlan
         ? room.routeStops.findIndex(stop => stop.challenges.some(challenge => (
@@ -93,12 +102,7 @@ export function createMultiplayerHarness({ christmasPlan } = {}) {
         )))
         : room.routeStops.findIndex(stop => room.betaScenario.stops[stop.id]?.challenge
           && room.betaScenario.stops[stop.id].challenge.type === type);
-      assert.ok(index > 0, 'landing test must target a playable stop');
-      room.gameplay.teamProgress.team1.currentLeg = index - 1;
-      room.gameplay.teamProgress.team1.score = (index - 1) * 10;
-      assert.equal(await client().submitRoll(1), true);
-      clock = room.gameplay.currentAction.movementEndsAt + 1000;
-      assert.equal(await client().completeMovement(room.gameplay.currentAction.id), true);
+      await landAt(index);
     },
   };
 }

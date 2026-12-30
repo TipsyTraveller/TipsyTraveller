@@ -38,13 +38,14 @@ without that flag is never overwritten. Production bundles ignore the variable.
   [BETA_SCENARIO.md](BETA_SCENARIO.md) for the contract and remaining gameplay work.
 - **Kerstplanner:** open een land en kies voor Team 1, 2 en 3 elk een vaste
   opdracht. De standaardindeling vult alle 23 speelbare stops met 69 opdrachten,
-  waaronder 15 kerstopdrachten en twee quizvragen per team. Kies **Gebruik standaardindeling** om een
+  waaronder negen gewone tekstopdrachten, zes feestopdrachten en twee quizvragen per team. Kies **Gebruik standaardindeling** om een
   lokaal opgeslagen plan te vervangen. Bij GeoGuessr,
   Guess the Country Word, Personal Match en Size It Up kies je ook de concrete
   foto, het woord, de vraag of de ronde. Teams mogen op dezelfde stop hetzelfde
   type spelen met verschillende inhoud. Schrijf een tekstopdracht rechtstreeks
   bij het team waarvoor ze bedoeld is. Kies **Quizvraag** om vier keuzes en één
-  juist antwoord vast te leggen. Wijzigingen slaan automatisch lokaal op.
+  juist antwoord vast te leggen. Bij een bestaande uitbeeldopdracht kun je het
+  geheime woord wijzigen. Wijzigingen slaan automatisch lokaal op.
   **Test op kerstbord** opent een lokale preview met de opgeslagen indeling.
   **Kersteditie** maakt op de laptop direct een kamer met het lokaal opgeslagen
   plan. Een andere browser of webadres zonder opgeslagen plan gebruikt de

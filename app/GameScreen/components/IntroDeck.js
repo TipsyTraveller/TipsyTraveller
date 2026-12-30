@@ -27,7 +27,12 @@ const SLIDES = [
   {
     icon: '🍻',
     title: 'Gok op de anderen',
-    body: 'Niet aan de beurt? Gok op je gsm of de opdracht lukt en zet 1 tot 3 slokken in. Juist gegokt: zij drinken. Fout gegokt: jouw team drinkt.',
+    body: 'Gok op je gsm of de opdracht lukt en zet 1 tot 3 slokken in. Juist gegokt? Eén speler van het actieve team drinkt. Fout gegokt? Eén speler van jouw team drinkt.',
+  },
+  {
+    icon: '🚧',
+    title: 'Punten en de slagboom',
+    body: 'Aan de finish wint het team met de meeste punten. Loopt één team ver voor richting Griekenland? Dan kan er één slagboom verschijnen. Doe de opdracht of neem de omleiding.',
   },
   {
     icon: '🎁',

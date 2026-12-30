@@ -12,6 +12,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getTeamPlayers } from '../constants/challenges';
 import { getTeamDrinkTotal } from '../drinkLedger';
+import { compareTeamStandings } from '../gameplayState';
 import { BADGE_OPTIONS } from '../../shared/storage/userSettings';
 import SantaHat from '../../shared/christmas/SantaHat';
 import SnowCap from '../../shared/christmas/SnowCap';
@@ -89,6 +90,7 @@ const GameHud = ({
   onLeaveGame,
   onRematch,
   progress = '1 / 1',
+  rankByPoints = false,
   remainingMoves = 0,
   routeStopNames = [],
   state,
@@ -115,19 +117,10 @@ const GameHud = ({
   }, [state]);
 
   const standings = useMemo(() => (
-    [...gamePieces].sort((left, right) => {
-      const leftProgress = teamProgress[left.id] || {};
-      const rightProgress = teamProgress[right.id] || {};
-      if (leftProgress.finishPosition && rightProgress.finishPosition) {
-        return leftProgress.finishPosition - rightProgress.finishPosition;
-      }
-      if (leftProgress.finishPosition) return -1;
-      if (rightProgress.finishPosition) return 1;
-      const scoreDiff = (rightProgress.score || 0) - (leftProgress.score || 0);
-      if (scoreDiff !== 0) return scoreDiff;
-      return (rightProgress.currentLeg || 0) - (leftProgress.currentLeg || 0);
-    })
-  ), [gamePieces, teamProgress]);
+    [...gamePieces].sort((left, right) => (
+      compareTeamStandings(teamProgress[left.id], teamProgress[right.id], rankByPoints)
+    ))
+  ), [gamePieces, rankByPoints, teamProgress]);
 
   const statusLine = useMemo(() => {
     if (state === 'moving') {
@@ -469,7 +462,7 @@ const GameHud = ({
               return (
                 <View key={piece.id} style={styles.standingBlock}>
                   <View style={styles.standingRow}>
-                    <Text style={styles.standingPlace}>{`#${finishPosition}`}</Text>
+                    <Text style={styles.standingPlace}>{`#${index + 1}`}</Text>
                     <View style={[styles.teamDot, { backgroundColor: piece.color }]} />
                     <Text style={styles.standingTeam}>{piece.label}</Text>
                     <Text style={styles.standingFinish}>{`FINISH ${finishPosition}`}</Text>

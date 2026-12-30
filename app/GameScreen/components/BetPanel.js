@@ -29,7 +29,7 @@ const Beer = () => (
 );
 
 /** Waiting teams bet sips on the active team while its challenge runs. */
-export default function BetPanel({ activeTeamColor, activeTeamLabel, bet, challengeTitle, onBet, performer, resultLines }) {
+export default function BetPanel({ activeTeamColor, activeTeamLabel, bet, categoryPicker, challengeTitle, onBet, performer, resultLines }) {
   const [sips, setSips] = useState(1);
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
@@ -43,7 +43,8 @@ export default function BetPanel({ activeTeamColor, activeTeamLabel, bet, challe
   const team = fitTeam(sideShare);
   const textWidth = getTextWidth(sideShare);
   const sideWidth = textWidth + 2 * SIDE_PADDING;
-  const player = performer ? fitText(performer, { max: 23, width: textWidth, height: 48 }) : null;
+  const playerText = categoryPicker ? `${categoryPicker} kiest de categorie.` : performer;
+  const player = playerText ? fitText(playerText, { max: categoryPicker ? 16 : 23, width: textWidth, height: 48 }) : null;
   const buttonWidth = (cardWidth - 8 - sideWidth - 2 * MAIN_PADDING - ROW_GAP) / 2 - BUTTON_EDGES;
   // Both buttons share the size of the longest label.
   const buttonLabel = fitText('Mislukt', { max: 16, width: buttonWidth });
@@ -70,7 +71,7 @@ export default function BetPanel({ activeTeamColor, activeTeamLabel, bet, challe
             <Text allowFontScaling={false} numberOfLines={team.lines} style={[styles.teamText, fitted(team)]}>{team.text}</Text>
           </View>
           {player ? (
-            <Text allowFontScaling={false} numberOfLines={player.lines} style={[styles.performer, fitted(player)]}>{player.text}</Text>
+            <Text allowFontScaling={false} accessibilityLiveRegion={categoryPicker ? "polite" : undefined} numberOfLines={player.lines} style={[styles.performer, fitted(player)]}>{player.text}</Text>
           ) : null}
         </View>
         <View style={styles.main}>
