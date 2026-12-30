@@ -15,7 +15,8 @@ import {
   SIZE_IT_UP_CHALLENGE_TYPE,
 } from './constants/challenges';
 import { getBetaLandingPlan, getBetaRequiredLanding } from './betaPlannedContent';
-import { isPartyEvent } from './plannedScenario';
+import { CHRISTMAS_EVENT_ID } from './constants/christmasEvent';
+import { isPartyEvent, toPlannedRoundContent } from './plannedScenario';
 
 /**
  * Pure challenge selection for a team that lands on a stop. It is the authoritative
@@ -58,7 +59,10 @@ export const resolveLandingChallenge = ({
     teamProgress: current.teamProgress,
   });
   const landingPlan = getBetaLandingPlan({ betaScenario, stop: required?.stop || stop, stopIndex, teamId });
-  const challengeId = getChallengeIdForStop(stop, actionId, {
+  const christmasPlan = betaScenario?.eventId === CHRISTMAS_EVENT_ID
+    ? betaScenario.stops?.[stop?.id]?.[teamId]
+    : null;
+  const challengeId = christmasPlan?.challengeId || getChallengeIdForStop(stop, actionId, {
     teamPlayerCount: players.length,
     forceType: isRoadsideDuel ? GEO_GUESSR_CHALLENGE_TYPE : null,
     usedChallengeKeys: current.usedChallengeKeys,
@@ -69,7 +73,9 @@ export const resolveLandingChallenge = ({
     stopIndex,
     ...(required ? { betaSourceStopId: required.stop.id } : {}),
   };
-  const plannedContent = landingPlan.getContent(challengeId);
+  const plannedContent = christmasPlan
+    ? toPlannedRoundContent(christmasPlan.fixedContent)
+    : landingPlan.getContent(challengeId);
   let challengeRound = null;
   let usedMonumentIds = Array.isArray(current.usedMonumentIds) ? current.usedMonumentIds : [];
   let usedSizeRoundIds = Array.isArray(current.usedSizeRoundIds) ? current.usedSizeRoundIds : [];

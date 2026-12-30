@@ -3,6 +3,10 @@ import assert from 'node:assert/strict';
 
 import { buildChristmasRoute, buildChristmasScenario } from '../app/GameScreen/constants/christmasEvent.js';
 import {
+  createChristmasPlan, createChristmasRoomSnapshot, getChristmasAssignmentKey, getChristmasContentOptions,
+  validateChristmasPlan,
+} from '../app/GameScreen/constants/christmasPlan.js';
+import {
   DICE_RESULT_DURATION,
   DICE_THROW_DURATION,
   getSyncedDicePhase,
@@ -60,6 +64,76 @@ test('every party card has an outcome to bet on', () => {
       assert.ok(challenge.type || challenge.targeting?.role, `${routeStops[stopIndex].id}: ${challenge.id}`);
     }
   }
+});
+
+test('every playable Christmas stop has three different fixed assignments and playable rounds', () => {
+  const plan = createChristmasPlan();
+  const snapshot = createChristmasRoomSnapshot(plan);
+  const stops = resolveGameRouteStops(snapshot);
+  assert.deepEqual(createChristmasPlan(), plan);
+  assert.equal(Object.keys(snapshot.eventScenario.stops).length, stops.length - 2);
+  const assignments = Object.values(plan.stops).flatMap(Object.values);
+  assert.equal(assignments.length, 69);
+  assert.equal(new Set(assignments.map(getChristmasAssignmentKey)).size, assignments.length);
+  assert.equal(assignments.filter(({ prompt }) => prompt).length, 16);
+
+  const typesByTeam = Object.fromEntries(teamIds.map((teamId) => [teamId, new Set()]));
+  for (const stop of stops.slice(1, -1)) {
+    assert.equal(new Set(Object.values(plan.stops[stop.id]).map(getChristmasAssignmentKey)).size, 3);
+    for (const teamId of teamIds) {
+      const expected = snapshot.eventScenario.stops[stop.id][teamId];
+      const landing = resolveLandingChallenge({
+        betaScenario: snapshot.eventScenario, actionId: 'fixed', current: { teamProgress: {} },
+        difficulty: 'medium', monumentPool: [],
+        players: [{ playerId: 'p1', name: 'A' }, { playerId: 'p2', name: 'B' }],
+        requiredTeamIds: teamIds, routeStops: stops, startedAt: 0,
+        stopIndex: stop.order, teamId, fromLeg: stop.order - 1, timerPace: 'relaxed',
+      });
+      assert.equal(landing.challenge.id, expected.challengeId);
+      assert.ok(landing.challengeRound, `${stop.id}/${teamId}`);
+      typesByTeam[teamId].add(landing.challenge.type || 'text');
+      const content = expected.fixedContent;
+      if (content?.monument) assert.equal(landing.challengeRound.monumentId, content.monument.id);
+      if (content?.word) assert.equal(landing.challengeRound.secretWord, content.word);
+      if (content?.question) assert.equal(landing.challengeRound.personalQuestionId, content.question.id);
+      if (content?.round) assert.equal(landing.challengeRound.sizeRoundId, content.round.id);
+    }
+  }
+  for (const types of Object.values(typesByTeam)) {
+    assert.deepEqual(types, new Set(['geoGuessr', 'sizeItUp', 'personalMatch', 'countryWordGuess', 'text']));
+  }
+});
+
+test('different teams can play the same Christmas minigame with fixed, different content', () => {
+  const plan = createChristmasPlan();
+  const stop = routeStops[1];
+  const challengeId = 'guess-country-word';
+  const [first, second] = getChristmasContentOptions(stop, challengeId);
+  plan.stops[stop.id] = {
+    team1: { challengeId, contentId: first.id },
+    team2: { challengeId, contentId: second.id },
+    team3: { title: 'Wintertest', prompt: 'Verzin een kerstgroet.' },
+  };
+  const snapshot = JSON.parse(JSON.stringify(createChristmasRoomSnapshot(validateChristmasPlan(plan))));
+  const stops = resolveGameRouteStops(snapshot);
+
+  const land = (teamId, actionId) => resolveLandingChallenge({
+    betaScenario: snapshot.eventScenario, actionId,
+    current: { teamProgress: { team1: { currentLeg: 1 } }, usedChallengeKeys: [`${stop.id}:${challengeId}`] },
+    difficulty: 'medium', monumentPool: [],
+    players: [{ playerId: 'p1', name: 'A' }, { playerId: 'p2', name: 'B' }],
+    requiredTeamIds: teamIds, routeStops: stops, startedAt: 0, stopIndex: 1, teamId, fromLeg: 0,
+    timerPace: 'relaxed',
+  });
+
+  assert.equal(land('team1', 'first-turn').challengeRound.secretWord, first.id);
+  assert.equal(land('team2', 'later-turn').challengeRound.secretWord, second.id);
+  assert.equal(land('team1', 'retry').challengeRound.secretWord, first.id);
+  assert.equal(land('team3', 'text-turn').challenge.prompt, 'Verzin een kerstgroet.');
+  assert.equal(land('team3', 'text-turn').challengeRound.stage, 'playing');
+
+  plan.stops[stop.id].team2 = plan.stops[stop.id].team1;
+  assert.throws(() => validateChristmasPlan(plan), /al gekozen/);
 });
 
 test('bets are locked, settle once and make someone drink', () => {

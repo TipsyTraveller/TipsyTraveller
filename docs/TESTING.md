@@ -126,6 +126,16 @@ that both clients agree on the next team and revision. In a three-team test room
 repeat for Team 3. Verify the controls are unavailable on non-host clients and in
 regular rooms. For a single-client smoke test, use **Multiplayer → Quick Host**.
 
+## Christmas challenge plan
+
+In Dev Portal → Kerstplanner, assign Guess the Country Word to two teams at the
+same stop using different words, and write a text challenge for Team 3. Reload the
+planner and verify the three assignments. Use **Test op kerstbord** to check local
+landings. For a live test, download the plan, import it from **Kersteditie** on the
+TV host screen, and create a fresh room. Land two teams on that stop and verify
+that the players receive their own content. Resume the room after changing the
+local plan and verify the live assignments are still the ones from room creation.
+
 ## Reconnection and performance
 
 For reconnection, let Firebase write `disconnectedAt`, rejoin from the same

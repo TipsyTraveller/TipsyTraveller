@@ -1,3 +1,5 @@
+import { toPlannedRoundContent } from './plannedScenario';
+
 /**
  * Read-only access to the optional `betaScenario` room snapshot (schemaVersion 1).
  *
@@ -51,16 +53,7 @@ const normalizePlan = (plan) => {
     challengeId: plan.challenge.id,
     content: Object.fromEntries(Object.entries(plan.contentByTeam).map(([teamId, content]) => [
       teamId,
-      {
-        ...content,
-        ...(content.type === 'countryWordGuess' ? { secretWord: content.word } : {}),
-        ...(content.type === 'personalMatch' ? {
-          questionId: content.question.id,
-          prompt: content.question.prompt,
-          options: content.question.options,
-        } : {}),
-        ...(content.type === 'sizeItUp' ? { sizeRoundId: content.round.id, sizeRound: content.round } : {}),
-      },
+      toPlannedRoundContent(content),
     ])),
   };
 };
@@ -68,6 +61,7 @@ const normalizePlan = (plan) => {
 export const isBetaScenario = (betaScenario) => (
   Boolean(betaScenario)
   && typeof betaScenario === 'object'
+  && !betaScenario.eventId
   && Number(betaScenario.schemaVersion) === BETA_SCENARIO_SCHEMA_VERSION
 );
 

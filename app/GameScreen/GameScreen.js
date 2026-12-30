@@ -547,9 +547,10 @@ const GameScreen = ({ navigation, route }) => {
   ) => {
     const stop = routeStops[stopIndex];
     const players = getTeamPlayers(currentTeamMembers, pieceId);
-    if (getBetaRequiredLanding(getPlannedScenario(gameData), routeStops, stopIndex, playedBetaStopIdsByTeamRef.current[pieceId])) {
+    if (isPartyEvent(plannedScenario)
+      || getBetaRequiredLanding(plannedScenario, routeStops, stopIndex, playedBetaStopIdsByTeamRef.current[pieceId])) {
       const landing = resolveLandingChallenge({
-        betaScenario: getPlannedScenario(gameData), actionId: seed,
+        betaScenario: plannedScenario, actionId: seed,
         current: { teamProgress: currentTeamProgress, usedChallengeKeys: usedChallengeKeysRef.current,
           usedMonumentIds: usedMonumentIdsRef.current, usedSizeRoundIds: usedSizeRoundIdsRef.current,
           usedPersonalQuestionIds: usedPersonalQuestionIdsRef.current, targetCursors: targetCursorsRef.current,
@@ -559,13 +560,20 @@ const GameScreen = ({ navigation, route }) => {
         stopIndex, teamId: pieceId, fromLeg, timerPace: roomRules.challengeTimerPace,
       });
       const history = landing.history;
-      playedBetaStopIdsByTeamRef.current = history.playedBetaStopIdsByTeam;
+      if (history.playedBetaStopIdsByTeam) playedBetaStopIdsByTeamRef.current = history.playedBetaStopIdsByTeam;
       usedChallengeKeysRef.current = history.usedChallengeKeys;
       usedMonumentIdsRef.current = history.usedMonumentIds;
       usedSizeRoundIdsRef.current = history.usedSizeRoundIds;
       usedPersonalQuestionIdsRef.current = history.usedPersonalQuestionIds;
       targetCursorsRef.current = history.targetCursors;
-      return { ...landing.challenge, ...(landing.challengeRound || {}) };
+      const { challenge, challengeRound } = landing;
+      return {
+        ...challenge,
+        ...(Number.isFinite(Number(challenge.durationSeconds))
+          ? { durationSeconds: resolveTimerSeconds(challenge.durationSeconds, roomRules.challengeTimerPace) }
+          : {}),
+        ...challengeRound,
+      };
     }
     const isRoadsideDuel = didTriggerRoadsideDuel({
       fromLeg,

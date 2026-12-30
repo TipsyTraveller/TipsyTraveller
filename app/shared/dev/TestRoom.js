@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { Platform } from 'react-native';
 import { get, onValue, ref, update } from 'firebase/database';
 import { db } from '../../../firebaseConfig';
-import { buildChristmasRoute, buildChristmasScenario } from '../../GameScreen/constants/christmasEvent';
+import { loadChristmasRoomSnapshot } from '../christmas/christmasPlanStorage';
 import { getTeamLabel } from '../../GameScreen/constants/gamePieces';
 import { MODEL_OPTIONS } from '../../GameScreen/constants/modelOptions';
 import { roomRulesFromSettings } from '../../GameScreen/constants/roomRules';
@@ -40,8 +40,7 @@ const hostRoom = async (deviceID) => {
     game = {
       ...CHRISTMAS_GAME_SETTINGS,
       roomRules: roomRulesFromSettings(await getSettings()),
-      routeStops: buildChristmasRoute(),
-      eventScenario: buildChristmasScenario(),
+      ...await loadChristmasRoomSnapshot(),
       tvHost: true,
       testRoom: true,
       HostName: 'TV',

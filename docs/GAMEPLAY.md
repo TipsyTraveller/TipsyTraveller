@@ -33,7 +33,10 @@ no sharper than 110 degrees, and non-crossing legs. The route families and the
 51-country fallback catalogue are in `constants/countryStops.js`; a session snapshot
 does not change when authored content later changes. Regular rematches generate a
 new route for the same duration. Christmas rematches start on the fixed 25-stop
-Iceland-to-Greece itinerary. The bundled catalogue provides at least
+Iceland-to-Greece itinerary and keep the room's challenge plan. New Christmas
+rooms snapshot the fixed challenge and round content for each team at each
+playable stop. A team plays its own assignment when it lands. Stops passed
+during a roll are skipped as usual. The bundled catalogue provides at least
 six valid route variants for every duration, and route generation avoids the five
 most recently selected variants for that duration while alternatives remain.
 
