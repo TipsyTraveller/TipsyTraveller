@@ -66,6 +66,8 @@ import { getProfile, syncCareerStats } from '../../shared/storage/userSettings';
 import { getFreshRouteSnapshotForDuration } from '../services/countryStopsService';
 import { isBetaScenario, getBetaRequiredLanding } from '../betaPlannedContent';
 import { resolveLandingChallenge } from '../landingChallenge';
+import { QUIZ_CHALLENGE_TYPE } from '../constants/quiz';
+import { applyQuizAction } from '../quizRound';
 import {
   getBestGeoTeamGuesses,
   getGeoPhotoDeadline,
@@ -1103,6 +1105,16 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
         current.challengeId
       );
       const updatedAt = now();
+
+      if (challenge.type === QUIZ_CHALLENGE_TYPE) {
+        if (!identity.isTeamLeader || current.activeTeamId !== identity.localTeamId) return undefined;
+        const changes = applyQuizAction({
+          round, action, teamId: current.activeTeamId,
+          teamProgress: current.teamProgress, teamMembers: teamMembersRef.current,
+          teamIds: getRequiredTeamIds(gameDataRef.current), now: updatedAt,
+        });
+        return changes && { ...current, ...changes, revision: (current.revision || 0) + 1, updatedAt };
+      }
 
       if (challenge.type === GEO_GUESSR_CHALLENGE_TYPE) {
         if (action?.roundId !== round.geoRoundId) return undefined;

@@ -7,6 +7,7 @@ import CountryMarkers, { DestinationLabel } from './CountryMarkers';
 import DottedRouteLine from './DottedRouteLine';
 import GamePieces from './GamePieces';
 import MapPlane, { OCEAN_COLOR } from './MapPlane';
+import ChristmasBoardDecorations from './ChristmasBoardDecorations';
 import RouteFlight from './RouteFlight';
 import RoadblockFigure from './RoadblockFigure';
 import DetourRouteLine from './DetourRouteLine';
@@ -141,6 +142,7 @@ const GameScene = memo(({
 
     <Suspense fallback={<MapFallback />}>
       <MapPlane onMapFrame={onMapFrame} placementActive={placementActive} onMapPointSelected={onMapPointSelected} />
+      <ChristmasBoardDecorations />
     </Suspense>
     {showRouteFlight ? <RouteFlight flightTimeRef={flightTimeRef} routeModel={routeModel} /> : null}
     {/* Only hidden during the route flight, so the board is ready as soon as it ends. */}

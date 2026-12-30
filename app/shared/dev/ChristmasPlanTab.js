@@ -4,6 +4,9 @@ import {
   CHRISTMAS_PLAYABLE_STOPS, CHRISTMAS_TEAM_IDS, createChristmasPlan, getChristmasAssignmentKey,
   getChristmasChallenges, getChristmasContentOptions,
 } from '../../GameScreen/constants/christmasPlan';
+import {
+  QUIZ_CHALLENGE_TYPE, QUIZ_OPTION_COUNT, QUIZ_SIPS_PER_PLAYER, QUIZ_SUCCESS_POINTS,
+} from '../../GameScreen/constants/quiz';
 import { loadChristmasPlan, saveChristmasPlan } from '../christmas/christmasPlanStorage';
 
 const teamLabel = (teamId) => `Team ${CHRISTMAS_TEAM_IDS.indexOf(teamId) + 1}`;
@@ -19,13 +22,48 @@ function Action({ label, onPress, disabled }) {
   );
 }
 
+function QuizEditor({ assignment, pending, onSave }) {
+  const [prompt, setPrompt] = useState(assignment?.prompt || '');
+  const [options, setOptions] = useState(assignment?.options || Array(QUIZ_OPTION_COUNT).fill(''));
+  const [correctIndex, setCorrectIndex] = useState(assignment?.correctIndex ?? null);
+
+  return (
+    <>
+      <Text style={styles.copy}>
+        +{QUIZ_SUCCESS_POINTS} punten bij juist. {QUIZ_SIPS_PER_PLAYER} slokken per speler van het gekozen team of, bij fout, van het eigen team.
+      </Text>
+      <TextInput accessibilityLabel="Quizvraag" placeholder="Schrijf de vraag…" placeholderTextColor="#a9b8c4"
+        style={styles.input} value={prompt} onChangeText={setPrompt} maxLength={240} multiline editable={!pending} />
+      {options.map((option, index) => {
+        const label = `Antwoord ${String.fromCharCode(65 + index)}`;
+        const selected = index === correctIndex;
+        return (
+          <View key={index} style={styles.quizOption}>
+            <TextInput accessibilityLabel={label} placeholder={label} placeholderTextColor="#a9b8c4"
+              style={[styles.input, styles.quizInput]} value={option} maxLength={100} editable={!pending}
+              onChangeText={(value) => setOptions((previous) => previous.map((entry, i) => i === index ? value : entry))} />
+            <Pressable accessibilityRole="radio" accessibilityLabel={`${label} is juist`}
+              accessibilityState={{ checked: selected, disabled: pending }} disabled={pending}
+              onPress={() => setCorrectIndex(index)} style={[styles.action, styles.correctChoice, selected && styles.selected]}>
+              <Text style={styles.accent}>{selected ? '✓ Juist' : 'Markeer juist'}</Text>
+            </Pressable>
+          </View>
+        );
+      })}
+      <Action label="Sla quizvraag op" disabled={pending || !prompt.trim() || options.some((option) => !option.trim()) || correctIndex === null}
+        onPress={() => onSave({ type: QUIZ_CHALLENGE_TYPE, prompt, options, correctIndex })} />
+    </>
+  );
+}
+
 function AssignmentEditor({ stop, assignments, teamId, pending, onSave }) {
   const current = assignments[teamId];
-  const [mode, setMode] = useState(current.challengeId ? 'catalogue' : 'text');
+  const authoredQuiz = current.type === QUIZ_CHALLENGE_TYPE ? current : null;
+  const [mode, setMode] = useState(current.challengeId ? 'catalogue' : authoredQuiz ? 'quiz' : 'text');
   const [challengeId, setChallengeId] = useState('');
   const [query, setQuery] = useState('');
   const [title, setTitle] = useState(current.title || '');
-  const [prompt, setPrompt] = useState(current.prompt || '');
+  const [prompt, setPrompt] = useState(authoredQuiz ? '' : current.prompt || '');
   const taken = new Set(CHRISTMAS_TEAM_IDS.filter((id) => id !== teamId)
     .map((id) => getChristmasAssignmentKey(assignments[id])));
   const challenges = getChristmasChallenges(stop);
@@ -44,8 +82,11 @@ function AssignmentEditor({ stop, assignments, teamId, pending, onSave }) {
       <View style={styles.actions}>
         <Action label="Kies bestaande opdracht" onPress={showCatalogue} disabled={pending || (mode === 'catalogue' && !challenge)} />
         <Action label="Schrijf opdracht" onPress={() => setMode('text')} disabled={pending || mode === 'text'} />
+        <Action label="Quizvraag" onPress={() => setMode('quiz')} disabled={pending || mode === 'quiz'} />
       </View>
-      {mode === 'text' ? (
+      {mode === 'quiz' ? (
+        <QuizEditor assignment={authoredQuiz} pending={pending} onSave={onSave} />
+      ) : mode === 'text' ? (
         <>
           <TextInput accessibilityLabel="Titel" placeholder="Titel" placeholderTextColor="#a9b8c4"
             style={styles.input} value={title} onChangeText={setTitle} maxLength={100} editable={!pending} />
@@ -204,7 +245,11 @@ export default function ChristmasPlanTab({ onPreview }) {
                             disabled={pending} style={[styles.option, id === teamId && styles.selected]}
                             onPress={() => { setTeamId(id === teamId ? '' : id); setFeedback(null); }}>
                             <Text style={styles.accent}>{teamLabel(id)}</Text>
-                            <Text style={styles.copy}>{displayTitle(challenge?.title || assignment.title)}</Text>
+                            <Text style={styles.copy}>
+                              {assignment.type === QUIZ_CHALLENGE_TYPE
+                                ? `Quizvraag · ${assignment.prompt}`
+                                : displayTitle(challenge?.title || assignment.title)}
+                            </Text>
                             {content && <Text style={styles.muted}>{content.label}</Text>}
                           </Pressable>
                           {id === teamId && (
@@ -236,6 +281,9 @@ const styles = StyleSheet.create({
   action: { backgroundColor: '#26394a', paddingHorizontal: 12, paddingVertical: 11, borderRadius: 8 },
   disabled: { opacity: 0.55 },
   input: { padding: 11, color: '#f4f6fa', backgroundColor: '#101b25', borderRadius: 8, borderWidth: 1, borderColor: '#446071' },
+  quizOption: { flexDirection: 'row', alignItems: 'stretch', gap: 8 },
+  quizInput: { flex: 1, minWidth: 0 },
+  correctChoice: { borderWidth: 1, borderColor: '#446071' },
   multiline: { minHeight: 92, textAlignVertical: 'top' },
   stop: { backgroundColor: '#182631', borderRadius: 9 },
   stopButton: { padding: 12, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },

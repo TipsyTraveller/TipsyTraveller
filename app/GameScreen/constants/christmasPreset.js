@@ -1,13 +1,20 @@
+import { QUIZ_CHALLENGE_TYPE } from './quiz';
+
 const geoGuessr = (contentId) => ({ challengeId: 'geo-guessr-duel', contentId });
 const sizeItUp = (contentId) => ({ challengeId: 'size-it-up', contentId });
 const personalMatch = (contentId) => ({ challengeId: 'personal-match', contentId });
 const word = (contentId) => ({ challengeId: 'guess-country-word', contentId });
 const text = (title, prompt) => ({ title, prompt });
+const quiz = (prompt, options, correctIndex) => ({ type: QUIZ_CHALLENGE_TYPE, prompt, options, correctIndex });
 
 // Each row is in Team 1, Team 2, Team 3 order.
 export const CHRISTMAS_PRESET = {
   ireland: [
-    geoGuessr('is-kirkjufell'),
+    quiz(
+      'Welk muziekinstrument staat op de nationale zijde van de gewone Ierse euromunten?',
+      ['Harp', 'Doedelzak', 'Viool', 'Bodhrán'],
+      0,
+    ),
     sizeItUp('cross-dog-guitar'),
     text('Rendier op rijm', 'Bedenk samen vier regels over een rendier dat de weg kwijt is. Draag ze binnen 30 seconden voor. De tweede en vierde regel moeten rijmen.'),
   ],
@@ -34,7 +41,11 @@ export const CHRISTMAS_PRESET = {
   italy: [
     geoGuessr('at-hallstatt'),
     word('gondolier'),
-    text('Kerstmenu met een twist', 'Bedenk in 30 seconden een Italiaans kerstmenu met drie gangen. In de namen van de drie gerechten moeten peperkoek, mandarijn en zuurstok elk precies één keer voorkomen.'),
+    quiz(
+      'Welk geschenk brachten de wijzen in het kerstverhaal mee, naast goud en wierook?',
+      ['Saffraan', 'Zilver', 'Mirre', 'Zijde'],
+      2,
+    ),
   ],
   slovenia: [
     text('Een kerstboom van woorden', 'Maak samen zes regels voor op een kerstkaart van één, twee, drie, vier, vijf en zes woorden. Zeg ze in die volgorde hardop binnen 30 seconden.'),
@@ -58,7 +69,7 @@ export const CHRISTMAS_PRESET = {
   ],
   germany: [
     word('Christmas market'),
-    word('pretzel'),
+    quiz('Hoeveel kaarsen zitten er op een traditionele adventskrans?', ['Twee', 'Drie', 'Vier', 'Vijf'], 2),
     geoGuessr('dk-nyhavn'),
   ],
   denmark: [
@@ -72,7 +83,11 @@ export const CHRISTMAS_PRESET = {
     sizeItUp('cross-elephant-kayak'),
   ],
   sweden: [
-    personalMatch('morning-after'),
+    quiz(
+      'Welke Zweedse groep bracht het nummer Happy New Year uit?',
+      ['Roxette', 'Ace of Base', 'ABBA', 'The Cardigans'],
+      2,
+    ),
     sizeItUp('cross-bicycle-ostrich'),
     word('Dala horse'),
   ],
@@ -98,7 +113,11 @@ export const CHRISTMAS_PRESET = {
   ],
   ukraine: [
     sizeItUp('cross-whale-colosseum'),
-    word('embroidered shirt'),
+    quiz(
+      'Welk land grenst zowel aan Oekraïne als aan Duitsland?',
+      ['Tsjechië', 'Slowakije', 'Roemenië', 'Polen'],
+      3,
+    ),
     personalMatch('romcom-role'),
   ],
   moldova: [
@@ -114,7 +133,11 @@ export const CHRISTMAS_PRESET = {
   bulgaria: [
     word('rose oil'),
     text('Kersttafel op z’n kop', 'De gekozen speler noemt zes dingen op een denkbeeldige kersttafel. Een teamgenoot herhaalt alle zes in omgekeerde volgorde, zonder hulp. Rond beide stappen af binnen 30 seconden.'),
-    geoGuessr('ch-matterhorn'),
+    quiz(
+      'Aan welke zee ligt de Bulgaarse havenstad Varna?',
+      ['De Adriatische Zee', 'De Egeïsche Zee', 'De Kaspische Zee', 'De Zwarte Zee'],
+      3,
+    ),
   ],
   albania: [
     personalMatch('confession-method'),

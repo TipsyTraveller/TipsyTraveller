@@ -9,6 +9,7 @@ import {
   PERSONAL_MATCH_CHALLENGE_TYPE,
   SIZE_IT_UP_CHALLENGE_TYPE,
 } from './constants/challenges';
+import { QUIZ_CHALLENGE_TYPE } from './constants/quiz';
 import { addDrinksByRule } from './drinkLedger';
 
 export const BET_SIPS = [1, 2, 3];
@@ -36,6 +37,7 @@ export const canBet = (gameplay, teamId) => Boolean(
   && teamId !== gameplay.activeTeamId
   && gameplay.challengeRound
   && gameplay.challengeRound.stage !== 'result'
+  && (gameplay.challengeRound.type !== QUIZ_CHALLENGE_TYPE || gameplay.challengeRound.stage === 'answering')
   && !String(gameplay.challengeId || '').startsWith('guess-the-place')
   && gameplay.challengeRound.type !== GEO_GUESSR_CHALLENGE_TYPE
   && gameplay.bets?.[teamId]?.turnNumber !== gameplay.turnNumber
@@ -108,7 +110,14 @@ export const getResultDrinks = ({ bets = [], challenge, difficulty, getLabel, te
   const sips = getResolvedPenaltySips(challenge, difficulty);
   const reason = outcome === 'success' ? 'Opdracht gelukt' : 'Opdracht mislukt';
   const player = challenge.selectedPlayerName || 'Speler';
-  const penalty = {
+  const quizRecipientId = challenge.quizDrinkTeamId;
+  const penalty = challenge.type === QUIZ_CHALLENGE_TYPE
+    ? quizRecipientId && {
+      teamId: quizRecipientId,
+      name: `Heel ${getLabel(quizRecipientId)}`,
+      reason: outcome === 'success' ? 'Slokken van de quiz' : 'Quizantwoord fout',
+    }
+    : {
     target: { name: player, reason },
     teamExceptTarget: { name: getLabel(teamId), reason: `Iedereen behalve ${player}` },
     wholeTeam: { name: `Heel ${getLabel(teamId)}`, reason },

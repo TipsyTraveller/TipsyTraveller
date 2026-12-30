@@ -44,9 +44,9 @@ most recently selected variants for that duration while alternatives remain.
 
 - Each route leg reached is worth 10 points.
 - Finishing bonuses are 30, 15, and 5 for first, second, and third.
-- Challenge points are added separately; `Guess the Country Word` and a successful
-  `Match Your Teammate` prediction award 10. Finish position is the tiebreaker
-  represented by the bonus.
+- Challenge points are added separately. Guess the Country Word, Match Your
+  Teammate, and Quiz award 10 for success. GeoGuessr awards 15 to the winning team.
+  Size It Up and ordinary text challenges award no points.
 - Rolls never overshoot the finish. Landing at the finish marks the team done without
   opening an ordinary challenge.
 - Multiple teams may share a stop. Passing a parked vehicle triggers a visual

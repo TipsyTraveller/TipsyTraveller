@@ -75,11 +75,14 @@ test('every playable Christmas stop has three different fixed assignments and pl
   const assignments = Object.values(plan.stops).flatMap(Object.values);
   assert.equal(assignments.length, 69);
   assert.equal(new Set(assignments.map(getChristmasAssignmentKey)).size, assignments.length);
-  assert.equal(assignments.filter(({ prompt }) => prompt).length, 16);
+  assert.equal(assignments.filter(({ title }) => title).length, 15);
 
   const typesByTeam = Object.fromEntries(teamIds.map((teamId) => [teamId, new Set()]));
+  const quizCountByTeam = Object.fromEntries(teamIds.map((teamId) => [teamId, 0]));
   for (const stop of stops.slice(1, -1)) {
-    assert.equal(new Set(Object.values(plan.stops[stop.id]).map(getChristmasAssignmentKey)).size, 3);
+    const stopAssignments = Object.values(plan.stops[stop.id]);
+    assert.equal(new Set(stopAssignments.map(getChristmasAssignmentKey)).size, 3);
+    assert.ok(stopAssignments.filter(({ type }) => type === 'quiz').length <= 1);
     for (const teamId of teamIds) {
       const expected = snapshot.eventScenario.stops[stop.id][teamId];
       const landing = resolveLandingChallenge({
@@ -97,10 +100,16 @@ test('every playable Christmas stop has three different fixed assignments and pl
       if (content?.word) assert.equal(landing.challengeRound.secretWord, content.word);
       if (content?.question) assert.equal(landing.challengeRound.personalQuestionId, content.question.id);
       if (content?.round) assert.equal(landing.challengeRound.sizeRoundId, content.round.id);
+      if (content?.type === 'quiz') {
+        quizCountByTeam[teamId] += 1;
+        assert.deepEqual(landing.challengeRound.quizOptions, content.options);
+        assert.equal(landing.challengeRound.quizCorrectIndex, content.correctIndex);
+      }
     }
   }
-  for (const types of Object.values(typesByTeam)) {
-    assert.deepEqual(types, new Set(['geoGuessr', 'sizeItUp', 'personalMatch', 'countryWordGuess', 'text']));
+  for (const teamId of teamIds) {
+    assert.equal(quizCountByTeam[teamId], 2);
+    assert.deepEqual(typesByTeam[teamId], new Set(['geoGuessr', 'sizeItUp', 'personalMatch', 'countryWordGuess', 'text', 'quiz']));
   }
 });
 

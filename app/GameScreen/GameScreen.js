@@ -64,6 +64,8 @@ import useHostThrow from './hooks/useHostThrow';
 import useParty from './hooks/useParty';
 import { canBet, describeBet, getChallengeOutcome, getResultDrinks } from './party';
 import { resolveLandingChallenge } from './landingChallenge';
+import { QUIZ_CHALLENGE_TYPE } from './constants/quiz';
+import { applyQuizAction } from './quizRound';
 import useRouteOverview, { getOverviewRouteSignature } from './hooks/useRouteOverview';
 import {
   addDrinksByRule,
@@ -874,7 +876,8 @@ const GameScreen = ({ navigation, route }) => {
       : challenge);
   };
 
-  const handleCountryWordAction = (action) => {
+  const localQuizRoundRef = useRef(null);
+  const handleChallengeAction = (action) => {
     if (multiplayerEnabled) {
       return multiplayer.updateChallenge(action).catch((error) => {
         console.log('Unable to update synchronized challenge', error);
@@ -884,6 +887,20 @@ const GameScreen = ({ navigation, route }) => {
 
     if (!currentChallenge) return;
     const actionType = typeof action === 'object' && action !== null ? action.type : action;
+
+    if (currentChallenge.type === QUIZ_CHALLENGE_TYPE) {
+      const latest = localQuizRoundRef.current;
+      const round = latest?.quizRoundId === currentChallenge.quizRoundId ? latest : currentChallenge;
+      const changes = applyQuizAction({
+        round, action, teamId: activePiece?.id, teamProgress, teamMembers: currentTeamMembers,
+        teamIds: gamePieces.map(({ id }) => id), now: Date.now(),
+      });
+      if (!changes) return false;
+      localQuizRoundRef.current = changes.challengeRound;
+      setTeamProgress(changes.teamProgress);
+      setCurrentChallenge(changes.challengeRound);
+      return true;
+    }
 
     if (currentChallenge.type === GEO_GUESSR_CHALLENGE_TYPE) {
       const requiredTeamIds = Array.isArray(currentChallenge.requiredTeamIds) && currentChallenge.requiredTeamIds.length
@@ -2304,7 +2321,7 @@ const GameScreen = ({ navigation, route }) => {
           timerStarted: multiplayer.gameplay?.cardTimer === turnNumber,
           turnNumber,
         } : null}
-        onChallengeAction={handleCountryWordAction}
+        onChallengeAction={handleChallengeAction}
         onCancelAutoAdvance={handleCancelAutoAdvance}
         onComplete={handleChallengeComplete}
         pieceRefs={pieceRefs.current}

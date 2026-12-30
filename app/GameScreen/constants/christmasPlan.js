@@ -1,6 +1,7 @@
 import { getBetaContentOptions } from './betaScenario';
 import { buildChristmasRoute, buildChristmasScenario, CHRISTMAS_CARDS } from './christmasEvent';
 import { CHRISTMAS_PRESET } from './christmasPreset';
+import { QUIZ_CHALLENGE_TYPE, QUIZ_OPTION_COUNT, QUIZ_SIPS_PER_PLAYER, QUIZ_SUCCESS_POINTS } from './quiz';
 
 export const CHRISTMAS_TEAM_IDS = ['team1', 'team2', 'team3'];
 export const CHRISTMAS_DIFFICULTY = 'medium';
@@ -18,20 +19,55 @@ export const getChristmasContentOptions = (stop, challengeId) => (
   })
 );
 
+const copyAssignment = (assignment) => assignment.type === QUIZ_CHALLENGE_TYPE
+  ? { ...assignment, options: [...assignment.options] }
+  : { ...assignment };
+
 export const createChristmasPlan = () => ({
   schemaVersion: 1,
   stops: Object.fromEntries(CHRISTMAS_PLAYABLE_STOPS.map(({ id }) => [
     id, Object.fromEntries(CHRISTMAS_TEAM_IDS.map((teamId, index) => (
-      [teamId, { ...CHRISTMAS_PRESET[id][index] }]
+      [teamId, copyAssignment(CHRISTMAS_PRESET[id][index])]
     ))),
   ])),
 });
 
+const normalizeCopy = (value) => value.trim().replace(/\s+/g, ' ').toLowerCase();
+
 export const getChristmasAssignmentKey = (assignment) => assignment.challengeId
   ? JSON.stringify([assignment.challengeId, assignment.contentId || ''])
-  : JSON.stringify(['text', assignment.prompt.trim().replace(/\s+/g, ' ').toLowerCase()]);
+  : JSON.stringify([assignment.type || 'text', normalizeCopy(assignment.prompt)]);
 
 const compileAssignment = (stop, teamId, assignment) => {
+  if (assignment?.type === QUIZ_CHALLENGE_TYPE) {
+    const prompt = typeof assignment.prompt === 'string' ? assignment.prompt.trim() : '';
+    const options = Array.isArray(assignment.options)
+      ? assignment.options.map((option) => typeof option === 'string' ? option.trim() : '')
+      : [];
+    const { correctIndex } = assignment;
+    if (!prompt || prompt.length > 240) throw new Error('Vul een quizvraag in van maximaal 240 tekens.');
+    if (options.length !== QUIZ_OPTION_COUNT || options.some((option) => !option || option.length > 100)
+      || new Set(options.map(normalizeCopy)).size !== QUIZ_OPTION_COUNT) {
+      throw new Error('Vul vier verschillende antwoorden in van maximaal 100 tekens per antwoord.');
+    }
+    if (!Number.isInteger(correctIndex) || correctIndex < 0 || correctIndex >= QUIZ_OPTION_COUNT) {
+      throw new Error('Duid het juiste antwoord aan.');
+    }
+    return {
+      assignment: { type: QUIZ_CHALLENGE_TYPE, prompt, options, correctIndex },
+      challenge: {
+        id: `christmas-quiz-${stop.id}-${teamId}`,
+        type: QUIZ_CHALLENGE_TYPE,
+        title: 'Quizvraag',
+        prompt,
+        minPlayers: 1,
+        penaltySips: QUIZ_SIPS_PER_PLAYER,
+        successPoints: QUIZ_SUCCESS_POINTS,
+      },
+      fixedContent: { type: QUIZ_CHALLENGE_TYPE, options, correctIndex },
+    };
+  }
+
   if (assignment?.challengeId) {
     const challenge = getChristmasChallenges(stop).find(({ id }) => id === assignment.challengeId);
     if (!challenge) throw new Error('Onbekende opdracht.');

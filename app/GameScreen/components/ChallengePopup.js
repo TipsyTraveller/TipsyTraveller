@@ -17,6 +17,8 @@ import CityLandmark from './CityLandmark';
 import GeoGuessrDuelView from './GeoGuessrDuelView';
 import SizeItUpView from './SizeItUpView';
 import PersonalMatchView from './PersonalMatchView';
+import QuizView from './QuizView';
+import { QUIZ_CHALLENGE_TYPE } from '../constants/quiz';
 import {
   getGeoPhotoDeadline,
   getGeoPlayerPinDeadline,
@@ -268,6 +270,7 @@ const ChallengePopup = ({
   const isGeoGuessrChallenge = challenge?.type === GEO_GUESSR_CHALLENGE_TYPE;
   const isSizeItUpChallenge = challenge?.type === SIZE_IT_UP_CHALLENGE_TYPE;
   const isPersonalMatchChallenge = challenge?.type === PERSONAL_MATCH_CHALLENGE_TYPE;
+  const isQuizChallenge = challenge?.type === QUIZ_CHALLENGE_TYPE;
   const sharedStage = challenge?.stage || (
     isGeoGuessrChallenge ? 'photo' : isCountryWordChallenge ? 'intro' : isPersonalMatchChallenge ? 'handoff' : 'playing'
   );
@@ -422,7 +425,7 @@ const ChallengePopup = ({
   useEffect(() => {
     const resultAt = Number(challenge?.resultAt) || 0;
     const isTypedResult = (
-      isCountryWordChallenge || isGeoGuessrChallenge || isSizeItUpChallenge || isPersonalMatchChallenge
+      isCountryWordChallenge || isGeoGuessrChallenge || isSizeItUpChallenge || isPersonalMatchChallenge || isQuizChallenge
     )
       && challengeStage === 'result';
     const shouldCountDown = visible
@@ -460,6 +463,7 @@ const ChallengePopup = ({
     isCountryWordChallenge,
     isGeoGuessrChallenge,
     isPersonalMatchChallenge,
+    isQuizChallenge,
     isSizeItUpChallenge,
     visible,
   ]);
@@ -588,7 +592,7 @@ const ChallengePopup = ({
       },
     ],
   };
-  let timer = getChallengeTimer(challenge);
+  let timer = isQuizChallenge ? null : getChallengeTimer(challenge);
   if (hasPersonalGeoTimer) {
     timer = challengeStage === 'waiting' ? null : `${String(geoRemainingSeconds).padStart(2, '0')} SEC`;
   } else if (
@@ -621,7 +625,7 @@ const ChallengePopup = ({
     return 'No drinks are assigned.';
   };
   const canFinishChallenge = canComplete
-    && ((!challenge.stage && !isCountryWordChallenge && !isGeoGuessrChallenge && !isSizeItUpChallenge && !isPersonalMatchChallenge)
+    && ((!challenge.stage && !isCountryWordChallenge && !isGeoGuessrChallenge && !isSizeItUpChallenge && !isPersonalMatchChallenge && !isQuizChallenge)
       || challengeStage === 'result');
   const missionCode = challenge.code
     ? `MISSION ${challenge.code}-${String(challenge.stopIndex).padStart(2, '0')}`
@@ -786,7 +790,7 @@ const ChallengePopup = ({
               <SnowCap />
               <ScrollView style={styles.stubScroll} contentContainerStyle={styles.stubContent}>
                 <Text numberOfLines={1} style={styles.stubLabel}>
-                  {isGeoGuessrChallenge && challenge.roadsideDuel
+                  {isQuizChallenge ? 'Quizvraag' : isGeoGuessrChallenge && challenge.roadsideDuel
                     ? 'Roadside Duel'
                     : isGeoGuessrChallenge
                       ? 'Place Duel'
@@ -921,6 +925,9 @@ const ChallengePopup = ({
                   penaltySips={resolvedPenaltySips}
                   remainingSeconds={remainingSeconds}
                 />
+              ) : isQuizChallenge ? (
+                <QuizView key={challenge.quizRoundId} challenge={challenge} canComplete={canComplete && ready}
+                  gamePieces={gamePieces} onChallengeAction={onChallengeAction} teamLabel={teamLabel} />
               ) : isCountryWordChallenge ? renderCountryWordContent() : challengeStage === 'result' ? (
                 <View style={styles.wordCenteredContent}>
                   <Text style={[styles.title, compact && styles.titleCompact, roomy && styles.titleRoomy]}>

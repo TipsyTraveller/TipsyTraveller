@@ -16,6 +16,8 @@ import {
 } from './constants/challenges';
 import { getBetaLandingPlan, getBetaRequiredLanding } from './betaPlannedContent';
 import { CHRISTMAS_EVENT_ID } from './constants/christmasEvent';
+import { QUIZ_CHALLENGE_TYPE } from './constants/quiz';
+import { createQuizRound } from './quizRound';
 import { isPartyEvent, toPlannedRoundContent } from './plannedScenario';
 
 /**
@@ -88,7 +90,9 @@ export const resolveLandingChallenge = ({
     : (current.usedChallengeKeys || []);
   const targetCursors = { ...(current.targetCursors || {}) };
 
-  if (challenge.type === GEO_GUESSR_CHALLENGE_TYPE) {
+  if (challenge.type === QUIZ_CHALLENGE_TYPE && plannedContent?.type === QUIZ_CHALLENGE_TYPE) {
+    challengeRound = createQuizRound(challenge, plannedContent, actionId);
+  } else if (challenge.type === GEO_GUESSR_CHALLENGE_TYPE) {
     const geoData = getGeoGuessrRound({
       challenge,
       isRoadsideDuel,

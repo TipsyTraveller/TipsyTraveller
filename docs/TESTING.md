@@ -135,6 +135,10 @@ landings. For a live test, open **Kersteditie** in the same browser and at the s
 web address, and check that it opens a fresh lobby directly. Land two teams on
 that stop and verify that the players receive their own content. Resume the room
 after changing the local plan and verify that it still uses the original assignments.
+Assign a quiz and test both outcomes. A wrong answer adds 3 sips to each active
+teammate and zero quiz points. A correct answer prompts the active leader to
+choose a different team, then adds 10 points and 3 sips to each recipient.
+Check the phone and TV results and verify that repeating a submission has no effect.
 
 ## Reconnection and performance
 

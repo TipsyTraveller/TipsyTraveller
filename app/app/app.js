@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { NavigationContainer } from '@react-navigation/native';
+import { NavigationContainer, NavigationIndependentTree } from '@react-navigation/native';
 import { createStackNavigator } from '@react-navigation/stack';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -35,6 +35,8 @@ export default function App() {
   return (
     <GestureHandlerRootView style={{ flex: 1, height: '100%' }}>
       <SafeAreaProvider style={{ flex: 1, height: '100%' }}>
+        {/* Fabric and @react-three/fiber both write to Context._currentValue2; isolate the root container from bridged canvas renders on Fast Refresh. */}
+        <NavigationIndependentTree>
         <NavigationContainer ref={navigationRef}>
           <Stack.Navigator
             initialRouteName={START_ON_DEV_GAME_SCREEN ? "GameScreen" : "Home"}
@@ -98,6 +100,7 @@ export default function App() {
           />
           </Stack.Navigator>
         </NavigationContainer>
+        </NavigationIndependentTree>
         <DevPortal />
         {TEST_ROOM ? <TestRoom /> : null}
       </SafeAreaProvider>

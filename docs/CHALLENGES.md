@@ -131,6 +131,20 @@ prevents repeats during one session. Result, score, and drink changes are commit
 atomically and idempotently; any connected client may finalize an expired guess.
 The challenge is excluded from Roadside Duels, roadblocks, and detour stops.
 
+## Quiz
+
+An authored Christmas quiz has one question and four distinct choices with one
+correct answer. The active team leader locks one answer. A wrong answer adds
+zero challenge points and 3 sips to each teammate. For a correct answer the
+leader chooses one other team. The result then awards 10 challenge points and
+adds 3 sips to every player on that team. These amounts are fixed across
+difficulties. There is no quiz timer.
+
+The room snapshots the question and choices. The synchronized round moves from
+`answering` to `result` on a wrong answer or through `assigning` on a correct
+answer. A single result transaction applies score and drink changes. Party bets
+close once the leader answers and settle when the result is committed.
+
 ## Content and UI extension points
 
 - Put reusable selection and fallback logic in `constants/challenges.js`,
