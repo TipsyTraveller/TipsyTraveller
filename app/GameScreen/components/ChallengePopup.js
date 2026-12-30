@@ -180,6 +180,8 @@ const ChallengePopup = ({
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const compact = height < 430;
+  // The smallest phones: only the instructions and the buttons get a fixed place.
+  const tight = compact && width < 600;
   const fly = useRef(new Animated.Value(0)).current;
   const flip = useRef(new Animated.Value(0)).current;
   const tear = useRef(new Animated.Value(0)).current;
@@ -574,6 +576,9 @@ const ChallengePopup = ({
     cardHeight = Math.max(220, height - insets.top - insets.bottom - 8);
   }
   const roomy = cardHeight >= 280;
+  // Outside party games the card also holds the handoff and the penalty, so it needs small text sooner.
+  const smallPrompt = tight || (compact && (!roomy || (!party && width < 700)));
+  const failureCopy = `Failure: ${getDrinkRuleCopy(challenge?.drinkRules?.failure || 'wholeTeam')}`;
   const landmarkWidth = Math.max(96, Math.min(160, cardHeight * 0.36));
 
   const isExplaining = canComplete
@@ -804,7 +809,7 @@ const ChallengePopup = ({
               <View style={[styles.body, compact && styles.bodyCompact, expandedInteractive && styles.bodyExpanded]}>
               <SnowCap />
               <View style={styles.bodyHeader}>
-                <Text style={styles.missionCode}>{missionCode}</Text>
+                {tight ? null : <Text style={styles.missionCode}>{missionCode}</Text>}
                 {resolvedPenaltySips > 0 ? (
                   <View style={styles.penaltySummaryChip}>
                     <Text style={styles.penaltySummaryText}>
@@ -871,16 +876,22 @@ const ChallengePopup = ({
                   {challenge.selectedPlayerName && party ? (
                     <Text style={styles.missionCode}>{`PERFORMER: ${challenge.selectedPlayerName}`}</Text>
                   ) : challenge.selectedPlayerName && canComplete ? (
-                    <View style={styles.phoneHandoff}>
-                      <Text style={styles.phoneHandoffLabel}>PASS THE PHONE TO</Text>
-                      <Text style={styles.phoneHandoffName}>{challenge.selectedPlayerName.toUpperCase()}</Text>
-                      <Text style={styles.phoneHandoffRole}>
-                        {`${String(challenge.targetRole || 'player').toUpperCase()} FOR THIS CHALLENGE`}
-                      </Text>
+                    <View style={[styles.phoneHandoff, compact && styles.phoneHandoffCompact]}>
+                      <Text style={styles.phoneHandoffLabel}>{tight ? 'PASS TO' : 'PASS THE PHONE TO'}</Text>
+                      <Text style={[styles.phoneHandoffName, compact && styles.phoneHandoffNameCompact]}>{challenge.selectedPlayerName.toUpperCase()}</Text>
+                      {compact ? null : (
+                        <Text style={styles.phoneHandoffRole}>
+                          {`${String(challenge.targetRole || 'player').toUpperCase()} FOR THIS CHALLENGE`}
+                        </Text>
+                      )}
                     </View>
                   ) : null}
-                  <Text style={[styles.title, compact && styles.titleCompact, roomy && styles.titleRoomy]}>{challengeTitle}</Text>
-                  <Text style={[styles.prompt, compact && styles.promptCompact, roomy && styles.promptRoomy]}>{challengePrompt}</Text>
+                  {/* A phone in landscape is both compact and roomy: keep the text small enough to fit. */}
+                  <Text style={[styles.title, compact ? styles.titleCompact : roomy && styles.titleRoomy, tight && styles.titleTight]}>{challengeTitle}</Text>
+                  <Text style={[styles.prompt, smallPrompt && styles.promptCompact, !compact && roomy && styles.promptRoomy]}>{challengePrompt}</Text>
+                  {tight && !party ? (
+                    <Text style={[styles.penaltyText, styles.penaltyTextCompact, styles.penaltyTextTight]}>{failureCopy}</Text>
+                  ) : null}
                   </ScrollView>
                   {partySeconds > 0 ? (
                     <CardTimer
@@ -893,13 +904,15 @@ const ChallengePopup = ({
                     />
                   ) : null}
                   {/* On a phone the penalty is in the header; the instructions need the room. */}
-                  {!party || party.large ? (
-                    <View style={styles.penaltyBox}>
-                      <View style={styles.penaltyTag}>
-                        <Text style={styles.penaltyTagText}>{getPenaltyTag(challenge, difficulty)}</Text>
-                      </View>
-                      <Text style={styles.penaltyText}>
-                        {`Failure: ${getDrinkRuleCopy(challenge.drinkRules?.failure || 'wholeTeam')}`}
+                  {(!party && !tight) || party?.large ? (
+                    <View style={[styles.penaltyBox, compact && styles.penaltyBoxCompact]}>
+                      {compact ? null : (
+                        <View style={styles.penaltyTag}>
+                          <Text style={styles.penaltyTagText}>{getPenaltyTag(challenge, difficulty)}</Text>
+                        </View>
+                      )}
+                      <Text style={[styles.penaltyText, compact && styles.penaltyTextCompact]}>
+                        {failureCopy}
                       </Text>
                     </View>
                   ) : null}
@@ -911,6 +924,7 @@ const ChallengePopup = ({
                         disabled={!canComplete}
                         style={({ pressed }) => [
                           styles.wordActionButton,
+                          tight && styles.wordActionButtonTight,
                           styles.guessedButton,
                           !canComplete && styles.completeButtonDisabled,
                           pressed && canComplete && styles.completeButtonPressed,
@@ -925,6 +939,7 @@ const ChallengePopup = ({
                         disabled={!canComplete}
                         style={({ pressed }) => [
                           styles.wordActionButton,
+                          tight && styles.wordActionButtonTight,
                           styles.failedButton,
                           !canComplete && styles.completeButtonDisabled,
                           pressed && canComplete && styles.completeButtonPressed,
@@ -1399,6 +1414,19 @@ const styles = StyleSheet.create({
     color: '#2C3E50',
     marginTop: 3,
   },
+  phoneHandoffCompact: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    columnGap: 10,
+    marginTop: 6,
+    marginBottom: 0,
+    paddingVertical: 4,
+  },
+  phoneHandoffNameCompact: {
+    marginTop: 0,
+    fontSize: 11,
+  },
   timerChip: {
     paddingVertical: 3,
     paddingHorizontal: 8,
@@ -1444,6 +1472,11 @@ const styles = StyleSheet.create({
     marginTop: 8,
     fontSize: 15,
     lineHeight: 21,
+  },
+  titleTight: {
+    marginTop: 6,
+    fontSize: 12,
+    lineHeight: 16,
   },
   prompt: {
     marginTop: 10,
@@ -1530,6 +1563,9 @@ const styles = StyleSheet.create({
     lineHeight: 36,
     textAlign: 'center',
   },
+  wordActionButtonTight: {
+    marginTop: 8,
+  },
   wordResultActions: {
     flexDirection: 'row',
     gap: 8,
@@ -1559,6 +1595,19 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     borderWidth: 3,
     borderColor: '#111111',
+  },
+  penaltyBoxCompact: {
+    marginTop: 6,
+    paddingVertical: 4,
+    borderWidth: 2,
+  },
+  penaltyTextCompact: {
+    fontSize: 9,
+    lineHeight: 13,
+  },
+  penaltyTextTight: {
+    flex: 0,
+    marginTop: 8,
   },
   penaltyTag: {
     paddingVertical: 6,

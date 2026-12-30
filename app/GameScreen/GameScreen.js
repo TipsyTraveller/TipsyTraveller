@@ -2069,7 +2069,7 @@ const GameScreen = ({ navigation, route }) => {
   const [turnSignShowing, setTurnSignShowing] = useState(false);
   const hostThrow = useHostThrow(isPartyTv ? multiplayer.gameplay?.currentAction : null, multiplayer.serverNow);
   const turnNumber = multiplayer.gameplay?.turnNumber;
-  const betResult = party?.betResult?.turnNumber === turnNumber && state === 'challenge'
+  const betResult = party?.betResult && party.betResult.turnNumber === turnNumber && state === 'challenge'
     ? party.betResult.bets || []
     : null;
   const getLabel = (teamId) => gamePieces.find((piece) => piece.id === teamId)?.label || teamId;
