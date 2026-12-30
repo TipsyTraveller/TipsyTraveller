@@ -34,6 +34,7 @@ export default function Lobby({ navigation, route }) {
   const [isAddingPlayer, setIsAddingPlayer] = useState(false);
   const nameInputRef = useRef(null);
   const [isStarting, setIsStarting] = useState(false);
+  const [showStartError, setShowStartError] = useState(false);
   const [pendingRosterAction, setPendingRosterAction] = useState(null);
 
   const host = Boolean(localDeviceID && gameData?.hostDeviceID === localDeviceID);
@@ -79,6 +80,11 @@ export default function Lobby({ navigation, route }) {
       navigation.replace('GameScreen', { gameID, gameData, teamMembers, tv: isTv });
     }
   }, [gameData, gameID, isFocused, navigation, teamMembers]);
+
+  // Once the roster is complete, a later problem only shows after a new tap on START.
+  useEffect(() => {
+    if (readiness.isReady) setShowStartError(false);
+  }, [readiness.isReady]);
 
   const runRosterAction = async (actionKey, mutate) => {
     if (!host || pendingRosterAction) return false;
@@ -217,7 +223,11 @@ export default function Lobby({ navigation, route }) {
   };
 
   const handleNextButton = async () => {
-    if (!host || !readiness.isReady || isStarting) return;
+    if (!host || !teamMembers || isStarting) return;
+    if (!readiness.isReady) {
+      setShowStartError(true);
+      return;
+    }
     setIsStarting(true);
     try {
       const result = await startCharacterSelection({ gameID, hostDeviceID: localDeviceID });
@@ -238,13 +248,22 @@ export default function Lobby({ navigation, route }) {
         style={[styles.keyboardView, isTv && styles.tvLobby]}
       >
         <View style={styles.upperContainer}>
-          <BackButton navigation={navigation} onPress={handleBack} />
-          {host && !isTv && isPartyEvent(getPlannedScenario(gameData)) ? (
-            <CastButton connected={Boolean(gameData.tvHost)} gameID={gameID} />
-          ) : null}
+          <View style={styles.headerSide}>
+            <BackButton navigation={navigation} onPress={handleBack} />
+          </View>
           <View style={styles.gamePinContainer}>
-            <Text style={styles.gamePinText}>GAME ID</Text>
-            <Text style={styles.gamePinText}>{gameID}</Text>
+            <Text style={styles.gamePinLabel}>GAME ID</Text>
+            <Text adjustsFontSizeToFit numberOfLines={1} style={styles.gamePin}>{gameID}</Text>
+          </View>
+          <View style={[styles.headerSide, styles.headerRight]}>
+            {host && !isTv && isPartyEvent(getPlannedScenario(gameData)) ? (
+              <CastButton
+                connected={Boolean(gameData.tvHost)}
+                gameID={gameID}
+                size={28}
+                style={styles.castButton}
+              />
+            ) : null}
           </View>
         </View>
 
@@ -306,16 +325,12 @@ export default function Lobby({ navigation, route }) {
           </View>
         )}
 
-        <View style={[styles.readinessBanner, readiness.isReady && styles.readinessBannerReady]}>
-          <Text style={styles.readinessTitle}>
-            {readiness.isReady ? 'LOBBY READY' : 'NOT READY'}
-          </Text>
-          <Text style={styles.readinessText}>
-            {readiness.isReady
-              ? 'Continue so each team leader can select a vehicle.'
-              : readiness.reason || 'Loading roster…'}
-          </Text>
-        </View>
+        {showStartError && !readiness.isReady ? (
+          <View accessibilityLiveRegion="polite" accessibilityRole="alert" style={styles.readinessBanner}>
+            <Text style={styles.readinessTitle}>NOT READY</Text>
+            <Text style={styles.readinessText}>{readiness.reason}</Text>
+          </View>
+        ) : null}
 
         <LowerButtonContainer
           LeftButtonVisible
@@ -323,7 +338,7 @@ export default function Lobby({ navigation, route }) {
           handleLeftButton={handleRules}
           RightButtonCopy={isStarting ? 'STARTING' : host ? 'START' : 'WAITING'}
           handleRightButton={handleNextButton}
-          RightButtonDisabled={!host || !readiness.isReady || isStarting}
+          RightButtonDisabled={!host || isStarting}
         />
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -337,11 +352,14 @@ const styles = StyleSheet.create({
   keyboardView: { flex: 1, width: '100%' },
   tvContainer: { flexDirection: 'row', justifyContent: 'center', gap: 48 },
   tvLobby: { width: 520, flexGrow: 0, flexBasis: 520 },
-  upperContainer: { width: '100%', justifyContent: 'space-between', flexDirection: 'row' },
-  gamePinContainer: { justifyContent: 'flex-end', marginTop: 4 },
-  gamePinText: {
-    textAlign: 'right', fontFamily: 'dogicapixel', marginBottom: 10, fontSize: 18,
-  },
+  upperContainer: { width: '100%', height: 60, flexDirection: 'row' },
+  // Equal sides keep the game code centered, with or without the cast button.
+  headerSide: { width: 78, flexDirection: 'row' },
+  headerRight: { justifyContent: 'flex-end' },
+  castButton: { width: 60, height: 60, borderWidth: 2, borderRadius: 12 },
+  gamePinContainer: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8 },
+  gamePinLabel: { color: '#2C3E50', fontFamily: 'dogicapixel', fontSize: 10 },
+  gamePin: { color: '#2C3E50', fontFamily: 'dogicapixelbold', fontSize: 28 },
   teamScroll: { width: '100%', flex: 1 },
   teamContainerWrapper: { paddingTop: 12, paddingBottom: 8 },
   addPlayerSection: { width: '100%', marginBottom: 12 },
@@ -366,7 +384,6 @@ const styles = StyleSheet.create({
     width: '100%', backgroundColor: '#FADBD8', borderColor: '#A93226',
     borderWidth: 2, borderRadius: 12, padding: 10, marginBottom: 10,
   },
-  readinessBannerReady: { backgroundColor: '#D5F5E3', borderColor: '#1E8449' },
   readinessTitle: { color: '#2C3E50', fontFamily: 'dogicapixelbold', fontSize: 10 },
   readinessText: {
     color: '#2C3E50', fontFamily: 'dogicapixel', fontSize: 9, lineHeight: 15, marginTop: 5,

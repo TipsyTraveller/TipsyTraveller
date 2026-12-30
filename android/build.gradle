@@ -1,6 +1,10 @@
 // Top-level build file where you can add configuration options common to all sub-projects/modules.
 
 buildscript {
+  ext {
+    // Fixed, because react-native-google-cast otherwise takes the newest version at every build.
+    castFrameworkVersion = '22.3.1'
+  }
   repositories {
     google()
     mavenCentral()

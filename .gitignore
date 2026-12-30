@@ -8,6 +8,7 @@ node_modules/
 dist/
 dist-web/
 web-build/
+.firebase/
 expo-env.d.ts
 
 # Native
