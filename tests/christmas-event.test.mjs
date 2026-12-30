@@ -63,7 +63,7 @@ test('the result sign lists the penalty and the bets', () => {
   assert.equal(describeBet(bets[0], getLabel), 'Team 2 gokte juist: Anna drinkt 1');
   assert.deepEqual(drinks('completed'), [['Anna', 'Team 2 gokte juist', 1]]);
   assert.deepEqual(drinks('failed'), [['Heel Team 1', 'Opdracht mislukt', 2], ['Anna', 'Team 2 gokte juist', 1]]);
-  assert.deepEqual(drinks('missed', { type: 'personal-match', drinkRules: undefined })[0], ['Team 1', 'Iedereen behalve Anna', 2]);
+  assert.deepEqual(drinks('missed', { type: 'personalMatch', drinkRules: undefined })[0], ['Team 1', 'Iedereen behalve Anna', 2]);
 });
 
 test('each finished round opens exactly one gift and nobody gets two', () => {

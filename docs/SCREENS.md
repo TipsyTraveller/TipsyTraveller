@@ -33,7 +33,9 @@ Development may start on `GameScreen` when `START_ON_DEV_GAME_SCREEN` in
   player. With a TV host (`tvHost`), phones skip the tutorial and route overview.
   In the party event the TV opens each turn with a road sign (`TurnSign`) and replays the
   phone's roll with the same dice throw. `movementStartsAt` is later in a `tvHost` room, so
-  every device waits for that replay.
+  every device waits for that replay. A judged challenge ends on the TV with a second road
+  sign (`ResultSign`): the verdict plus one arrow per penalty or bet, from `getResultDrinks`
+  in `party.js`. Special cards first show their own answer for five seconds.
 - `CreateGameScreen`: three-step difficulty, duration, and player-range selection.
   Edit mode updates the same lobby; reducing capacity is rejected when the roster or
   Team 3 would no longer fit. Changing duration creates a new room route snapshot.
