@@ -168,11 +168,16 @@ detour ends there.
 
 For Blinde Synchroon-Slok the active leader starts a shared 15-second countdown.
 The TV displays the countdown while the active team counts silently with eyes
-closed, takes one sip, and sets down their glasses. The team can decide for itself
-or ask the other teams whether at most one second passed between the first and
-last glass touching down. After the countdown the active leader records that
-decision on the phone. The ledger records one sip per player, plus one if the
-team missed, awarding 10 points for success and zero for failure.
+closed, takes one sip, and sets down their glasses. After the countdown each
+opposing team leader votes yes if at most one second passed between the first and
+last glass touching down. The active team sees each vote and any changes. The
+jury can discuss and change its votes while the outcome is open. Changing a vote
+clears its confirmation and any agreement to accept a split. The round resolves
+when both leaders confirm matching votes or both explicitly accept the split
+verdict. Two confirmed yes votes award 10 points. An accepted split or two no
+votes award zero points and add one extra sip per active player, on top of the sip
+taken during the round. The host screen is a read-only display. This round uses jury
+votes in place of party bets.
 
 Hive Mind names a player from another team on the phone and TV to supply a
 category while the active team tries to say a matching word (at least two

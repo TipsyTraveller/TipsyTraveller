@@ -10,7 +10,7 @@ import {
   WEATHER_SIPS,
 } from '../constants/partyActivities';
 import { fitText, LINE_HEIGHT } from '../fitText';
-import { getHiveCategoryPicker } from '../partyActivity';
+import { getHiveCategoryPicker, getSipJuryTeamIds, hasConfirmedSipSplit } from '../partyActivity';
 import { getCurrentTemperature } from '../services/weather';
 
 function Action({ label, onPress, disabled }) {
@@ -522,20 +522,39 @@ function HiveMindActivity({
   );
 }
 
-function SynchronizedSipActivity({ canAct, canComplete, challenge, compact, isHostScreen, remainingSeconds, send }) {
+function SynchronizedSipActivity({
+  activeTeamId, canAct, canComplete, canVote, challenge, compact, gamePieces, isHostScreen,
+  localTeamId, multiplayerEnabled, remainingSeconds, send,
+}) {
   const [pending, setPending] = useState(false);
   const [actionFailed, setActionFailed] = useState(false);
-  const { stage } = challenge;
+  const { stage, sipVotes = {}, sipConfirmedVotes = {} } = challenge;
   const duration = Number(challenge.durationSeconds) || PARTY_ACTIVITIES[SYNCHRONIZED_SIP].durationSeconds;
   const points = challenge.activitySuccessPoints || CHRISTMAS_CHALLENGE_POINTS;
   const waitingToStart = stage === 'ready';
-  const judging = !waitingToStart && remainingSeconds === 0;
-  const showClock = isHostScreen || (!canComplete && !waitingToStart);
-  const seconds = waitingToStart ? duration : remainingSeconds;
-  const disabled = !canAct || pending;
+  const judging = stage === 'playing' && remainingSeconds === 0;
+  const isPlayingTeam = !isHostScreen && localTeamId === activeTeamId;
+  const showClock = isHostScreen || (!isPlayingTeam && !waitingToStart);
+  const seconds = waitingToStart ? duration : Math.min(duration, remainingSeconds);
+  const juryTeamIds = getSipJuryTeamIds(challenge, gamePieces.map(({ id }) => id), activeTeamId);
+  const getTeamLabel = (teamId) => gamePieces.find(({ id }) => id === teamId)?.label || teamId;
+  const isJury = !isHostScreen && juryTeamIds.includes(localTeamId);
+  const hasVoted = (teamId) => typeof sipVotes[teamId] === 'boolean';
+  const juryIsSplit = judging && hasConfirmedSipSplit(challenge, juryTeamIds);
+  const voterTeamId = multiplayerEnabled ? localTeamId : juryTeamIds.find((teamId) => (
+    juryIsSplit ? !challenge.sipSplitAccepted?.[teamId] : !sipConfirmedVotes[teamId]
+  ));
+  const canSubmitVote = judging && voterTeamId
+    && (multiplayerEnabled ? isJury && canVote : canAct);
+  const showVotes = judging && isPlayingTeam;
+  const ownVote = sipVotes[voterTeamId];
+  const ownVoteConfirmed = sipConfirmedVotes[voterTeamId] === true;
+  const acceptedSplit = challenge.sipSplitAccepted?.[voterTeamId] === true;
+  const canConfirmDecision = juryIsSplit ? !acceptedSplit : hasVoted(voterTeamId) && !ownVoteConfirmed;
+  const confirmedCount = juryTeamIds.filter((teamId) => sipConfirmedVotes[teamId]).length;
 
   const submit = async (action) => {
-    if (disabled) return;
+    if (pending) return;
     setPending(true);
     setActionFailed(false);
     try {
@@ -547,11 +566,15 @@ function SynchronizedSipActivity({ canAct, canComplete, challenge, compact, isHo
 
   let instruction;
   if (waitingToStart) {
-    instruction = `De teamleider start de timer en geeft het startsein. Sluit je ogen, tel zelf in stilte tot ${duration}, neem één slok en zet je glas meteen neer.`;
+    instruction = `De teamleider geeft het startsein. Sluit je ogen, tel zelf stil tot ${duration}, neem één slok en zet je glas meteen neer.`;
+  } else if (juryIsSplit) {
+    instruction = isJury || !multiplayerEnabled
+      ? 'Overleg met het andere juryteam. Wissel je stem of leg samen de verdeelde uitslag vast.'
+      : 'De jury overlegt. Beide teams kunnen hun stem nog wijzigen.';
   } else if (judging) {
     instruction = 'Zat er maximaal 1 seconde tussen het eerste en het laatste glas dat neerkwam?';
   } else {
-    instruction = canComplete && !isHostScreen
+    instruction = isPlayingTeam
       ? `Ogen dicht. Tel zelf tot ${duration}, neem één slok en zet je glas neer.`
       : 'Kijk wanneer het eerste en het laatste glas neerkomen. Laat het team in stilte tellen.';
   }
@@ -559,13 +582,13 @@ function SynchronizedSipActivity({ canAct, canComplete, challenge, compact, isHo
   return (
     <View style={[styles.sipContainer, compact && styles.sipContainerCompact]}>
       <View>
-        <Text style={styles.charadesEyebrow}>{waitingToStart ? 'ZO SPEEL JE' : judging ? 'BESLIS AAN TAFEL' : 'RONDE BEZIG'}</Text>
+        <Text style={styles.charadesEyebrow}>{waitingToStart ? 'ZO SPEEL JE' : judging ? 'JURYSTEMMING' : 'RONDE BEZIG'}</Text>
         <Text style={[styles.charadesTitle, compact && styles.charadesTitleCompact]}>
-          {judging ? 'Was het synchroon?' : challenge.title}
+          {juryIsSplit ? 'Jury is verdeeld' : judging ? 'Is het gelukt?' : challenge.title}
         </Text>
       </View>
       <View style={[styles.sipPanel, compact && styles.sipPanelCompact]}>
-        {showClock && (
+        {showClock && (!judging || isHostScreen) && (
           <Text
             accessibilityLabel={`${seconds} seconden`}
             style={[styles.sipClock, compact && styles.sipClockCompact, isHostScreen && !compact && styles.sipClockHost]}
@@ -576,33 +599,86 @@ function SynchronizedSipActivity({ canAct, canComplete, challenge, compact, isHo
         <Text style={[styles.sipInstructions, compact && styles.sipInstructionsCompact]}>{instruction}</Text>
         {waitingToStart && (
           <Text style={[styles.sipRules, compact && styles.sipInstructionsCompact]}>
-            {`Beslis met je team of laat de andere teams oordelen. Maximaal 1 seconde verschil = ${points} punten. Anders neemt elke speler één extra slok.`}
+            {`De andere teams stemmen. Je krijgt ${points} punten als alle juryteams ja stemmen. Anders neemt elke speler één extra slok.`}
           </Text>
         )}
       </View>
-      {canComplete && (waitingToStart || judging) ? (
-        <View style={styles.hiveActionRow}>
-          {judging && (
+      {showVotes && (
+        <View accessibilityLiveRegion="polite" style={styles.hiveChipRow}>
+          {juryTeamIds.map((teamId) => (
+            <View key={teamId} style={[styles.hiveChip, styles.hiveChipNavy]}>
+              <Text style={styles.hiveChipLightText}>
+                {`${getTeamLabel(teamId)} · ${hasVoted(teamId) ? (sipVotes[teamId] ? 'Ja' : 'Nee') : 'Wacht op stem'}${sipConfirmedVotes[teamId] ? ' ✓' : ''}`}
+              </Text>
+            </View>
+          ))}
+        </View>
+      )}
+      {waitingToStart && canComplete && (
+        <Pressable
+          accessibilityRole="button"
+          disabled={!canAct || pending}
+          onPress={() => submit({ type: 'startActivity' })}
+          style={[styles.hiveFullButton, (!canAct || pending) && styles.disabled]}
+        >
+          <Text style={styles.hiveButtonDarkText}>{`Start ${duration} seconden`}</Text>
+        </Pressable>
+      )}
+      {canSubmitVote ? (
+        <>
+          {!multiplayerEnabled && <Text style={styles.charadesStatusText}>{`Stem voor ${getTeamLabel(voterTeamId)}`}</Text>}
+          <View style={styles.hiveActionRow}>
             <Pressable
               accessibilityRole="button"
-              disabled={disabled}
-              onPress={() => submit({ type: 'judgeActivity', success: false })}
-              style={[styles.hiveActionButton, styles.hiveFailButton, disabled && styles.disabled]}
+              accessibilityState={{ selected: ownVote === false }}
+              disabled={pending || ownVote === false}
+              onPress={() => submit({ type: 'voteSynchronizedSip', success: false, voterTeamId })}
+              style={[styles.hiveActionButton, styles.hiveFailButton, pending && styles.disabled]}
             >
-              <Text style={styles.hiveButtonLightText}>Meer dan 1 seconde</Text>
+              <Text style={styles.hiveButtonLightText}>Nee, mislukt</Text>
             </Pressable>
-          )}
-          <Pressable
-            accessibilityRole="button"
-            disabled={disabled}
-            onPress={() => submit(judging ? { type: 'judgeActivity', success: true } : { type: 'startActivity' })}
-            style={[styles.hiveActionButton, styles.hiveSuccessButton, disabled && styles.disabled]}
-          >
-            <Text style={styles.hiveButtonDarkText}>{judging ? 'Maximaal 1 seconde' : `Start ${duration} seconden`}</Text>
-          </Pressable>
-        </View>
-      ) : judging ? (
-        <Text style={styles.charadesStatusText}>De teamleider legt de uitslag vast op de telefoon</Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ selected: ownVote === true }}
+              disabled={pending || ownVote === true}
+              onPress={() => submit({ type: 'voteSynchronizedSip', success: true, voterTeamId })}
+              style={[styles.hiveActionButton, styles.hiveSuccessButton, pending && styles.disabled]}
+            >
+              <Text style={styles.hiveButtonDarkText}>Ja, gelukt</Text>
+            </Pressable>
+          </View>
+          <View style={styles.sipConfirmation}>
+            <Text accessibilityLiveRegion="polite" style={styles.charadesStatusText}>
+              {juryIsSplit
+                ? acceptedSplit ? 'Wacht op het andere juryteam. Je kunt nog wisselen.' : `Jullie stem staat op ${ownVote ? 'ja' : 'nee'}.`
+                : ownVoteConfirmed
+                  ? 'Stem bevestigd. Je kunt nog wijzigen.'
+                  : hasVoted(voterTeamId)
+                    ? `Jullie stem staat op ${ownVote ? 'ja' : 'nee'}. Wissel of bevestig.`
+                    : 'Kies en bevestig je stem.'}
+            </Text>
+            {canConfirmDecision && (
+              <Pressable
+                accessibilityRole="button"
+                disabled={pending}
+                onPress={() => submit({
+                  type: juryIsSplit ? 'acceptSynchronizedSipSplit' : 'confirmSynchronizedSipVote',
+                  success: ownVote,
+                  voterTeamId,
+                })}
+                style={[styles.hiveFullButton, pending && styles.disabled]}
+              >
+                <Text style={styles.hiveButtonDarkText}>
+                  {juryIsSplit ? 'Verdeelde uitslag vastleggen' : 'Bevestig stem'}
+                </Text>
+              </Pressable>
+            )}
+          </View>
+        </>
+      ) : judging && !showVotes && !juryIsSplit ? (
+        <Text accessibilityLiveRegion="polite" style={styles.charadesStatusText}>
+          {`${confirmedCount} van ${juryTeamIds.length} stemmen bevestigd`}
+        </Text>
       ) : null}
       {actionFailed && (
         <Text accessibilityLiveRegion="polite" style={styles.charadesEyebrow}>Kon niet opslaan. Probeer opnieuw.</Text>
@@ -615,10 +691,13 @@ export default function PartyActivityView({
   activeTeamId,
   challenge,
   canComplete,
+  canVote,
   ready = true,
   compact = false,
   gamePieces = [],
   isHostScreen,
+  localTeamId,
+  multiplayerEnabled,
   onAction,
   players,
   remainingSeconds,
@@ -652,11 +731,16 @@ export default function PartyActivityView({
   if (kind === SYNCHRONIZED_SIP) {
     return (
       <SynchronizedSipActivity
+        activeTeamId={activeTeamId}
         canAct={canAct}
         canComplete={canComplete}
+        canVote={canVote && ready}
         challenge={challenge}
         compact={compact}
+        gamePieces={gamePieces}
         isHostScreen={isHostScreen}
+        localTeamId={localTeamId}
+        multiplayerEnabled={multiplayerEnabled}
         remainingSeconds={remainingSeconds}
         send={send}
       />
@@ -900,6 +984,7 @@ const styles = StyleSheet.create({
   sipContainerCompact: {
     gap: 6,
   },
+  sipConfirmation: { gap: 5 },
   sipPanel: {
     alignItems: 'center',
     backgroundColor: '#2C3E50',

@@ -23,7 +23,7 @@ export const CHRISTMAS_PRESET = {
     activity(
       SYNCHRONIZED_SIP,
       'Blinde Synchroon-Slok',
-      'De teamleider start de timer en geeft het startsein. Sluit je ogen, tel in stilte tot 15, neem één slok en zet je glas meteen neer. Beslis met je team of laat de andere teams oordelen. Maximaal 1 seconde verschil levert 10 punten op. Anders neemt elke speler één extra slok.',
+      'De teamleider start de timer en geeft het startsein. Sluit je ogen, tel in stilte tot 15, neem één slok en zet je glas meteen neer. De andere teams stemmen elk ja of nee. Ze stemmen ja bij maximaal 1 seconde verschil. Twee ja-stemmen leveren 10 punten op. Anders neemt elke speler één extra slok.',
     ),
   ],
   'united-kingdom': [
@@ -75,7 +75,7 @@ export const CHRISTMAS_PRESET = {
     activity(
       SYNCHRONIZED_SIP,
       'Blinde Synchroon-Slok',
-      'Zodra de teamleider start zegt, sluit iedereen de ogen en telt zelf in stilte tot 15. Neem één slok en zet je glas meteen neer. Vergelijk het eerste en laatste glas met je team, of vraag de andere teams om te oordelen. Maximaal 1 seconde verschil is 10 punten waard. Bij meer verschil neemt iedereen één extra slok.',
+      'Zodra de teamleider start zegt, sluit iedereen de ogen en telt zelf in stilte tot 15. Neem één slok en zet je glas meteen neer. De andere teams stemmen elk over het verschil tussen het eerste en laatste glas. Maximaal 1 seconde verschil is een ja-stem. Bij twee ja-stemmen krijg je 10 punten. Anders neemt elke speler één extra slok.',
     ),
     charades('glühweinkraam'),
   ],

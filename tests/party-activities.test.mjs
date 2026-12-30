@@ -56,7 +56,7 @@ test('the charades assignment catches up at the finish, starts timer on ready, a
   assert.equal(round(alreadyPlayed), null);
 });
 
-test('charades times out after 30 seconds, awards 1 point just before expiry, and sync sip verdict requires 15 seconds', async () => {
+test('charades times out after 30 seconds, awards 1 point just before expiry', async () => {
   const h = setup();
   await land(h, 'andorra', 'team2');
   assert.equal(await act(h, 'revealCharades'), true);
@@ -77,29 +77,96 @@ test('charades times out after 30 seconds, awards 1 point just before expiry, an
   assert.equal(await act(buzzer, 'judgeActivity', { success: true }), true);
   assert.equal(round(buzzer).pointsAwarded, 1);
   assert.equal(progress(buzzer, 'team3').score, beforeBuzzerScore + 1);
-
-  const sync = setup();
-  await land(sync, 'ireland', 'team3');
-  await act(sync, 'startActivity');
-  assert.equal(await act(sync, 'judgeActivity', { success: false }), false);
-  sync.setTime(getActivityDeadline(round(sync)));
-  assert.equal(await act(sync, 'judgeActivity', { success: false }), true);
-  assert.equal(await act(sync, 'judgeActivity', { success: false }), false);
-  assert.equal(getTeamDrinkTotal(progress(sync, 'team3').playerDrinks), 6);
-  assert.equal(round(sync).pointsAwarded, 0);
 });
 
-test('a successful Blinde Synchroon-Slok awards Team 3 ten points once', async () => {
+test('both opponent leaders must vote after 15 seconds, with unanimous yes worth ten points', async () => {
   const h = setup();
   await land(h, 'ireland', 'team3');
+  assert.deepEqual(round(h).sipJuryTeamIds, ['team1', 'team2']);
+  assert.equal(canBet(h.room.gameplay, 'team1'), false);
   const score = progress(h, 'team3').score;
-  await act(h, 'startActivity');
+  const vote = (teamId, success, extra = {}) => act(h, 'voteSynchronizedSip', { success, ...extra }, teamId);
+  assert.equal(await vote('team1', true), false);
+  assert.equal(await act(h, 'startActivity', {}, 'team1'), false);
+  assert.equal(await act(h, 'startActivity'), true);
+  h.setTime(getActivityDeadline(round(h)) - 1);
+  assert.equal(await vote('team1', true), false);
   h.setTime(getActivityDeadline(round(h)));
-  assert.equal(await act(h, 'judgeActivity', { success: true }), true);
+
+  assert.equal(await vote('team3', true, { voterTeamId: 'team1' }), false);
+  assert.equal(await vote('team1', true, { roundId: 'older-round' }), false);
+  assert.equal(await h.client('team1', 'lobby-observer').updateChallenge({
+    type: 'voteSynchronizedSip', roundId: round(h).activityRoundId, success: true,
+  }), false);
   assert.equal(await act(h, 'judgeActivity', { success: true }), false);
+  assert.equal(await vote('team1', true, { voterTeamId: 'team2' }), true);
+  assert.deepEqual(round(h).sipVotes, { team1: true });
+  assert.equal(round(h).stage, 'playing');
+  assert.equal(progress(h, 'team3').score, score);
+  const confirm = (teamId, success) => act(h, 'confirmSynchronizedSipVote', { success }, teamId);
+  assert.equal(await confirm('team2', true), false);
+  assert.equal(await confirm('team1', true), true);
+  assert.equal(await vote('team1', false), true);
+  assert.equal(round(h).sipConfirmedVotes.team1, false);
+  assert.equal(await confirm('team1', true), false);
+  assert.equal(await vote('team1', true), true);
+  assert.equal(await vote('team2', true), true);
+  assert.equal(round(h).stage, 'playing');
+  assert.equal(await confirm('team2', true), true);
+  assert.equal(await confirm('team1', true), true);
+  assert.equal(await vote('team2', false), false);
+  assert.deepEqual(round(h).sipVotes, { team1: true, team2: true });
+  assert.equal(round(h).result, 'completed');
   assert.equal(round(h).pointsAwarded, 10);
   assert.equal(progress(h, 'team3').score, score + 10);
   assert.equal(getTeamDrinkTotal(progress(h, 'team3').playerDrinks), 3);
+});
+
+const splitJury = async () => {
+  const h = setup();
+  await land(h, 'ireland', 'team3');
+  assert.equal(await act(h, 'startActivity'), true);
+  h.setTime(getActivityDeadline(round(h)));
+  // A room already in progress may not have snapshotted its jury.
+  delete round(h).sipJuryTeamIds;
+  assert.equal(await act(h, 'voteSynchronizedSip', { success: false }, 'team2'), true);
+  assert.equal(await act(h, 'voteSynchronizedSip', { success: true }, 'team1'), true);
+  assert.equal(await act(h, 'confirmSynchronizedSipVote', { success: false }, 'team2'), true);
+  assert.equal(await act(h, 'acceptSynchronizedSipSplit', { success: false }, 'team2'), false);
+  assert.equal(await act(h, 'confirmSynchronizedSipVote', { success: true }, 'team1'), true);
+  assert.deepEqual(round(h).sipVotes, { team2: false, team1: true });
+  assert.equal(round(h).stage, 'playing');
+  assert.equal(getTeamDrinkTotal(progress(h, 'team3').playerDrinks), 0);
+  return h;
+};
+
+test('a split jury can switch after both confirmations and clear an earlier split acceptance', async () => {
+  const h = await splitJury();
+  const score = progress(h, 'team3').score;
+  assert.equal(await act(h, 'acceptSynchronizedSipSplit', { success: true }, 'team1'), true);
+  assert.equal(await act(h, 'voteSynchronizedSip', { success: true }, 'team2'), true);
+  assert.equal(round(h).sipSplitAccepted, null);
+  assert.equal(round(h).sipConfirmedVotes.team2, false);
+  assert.equal(await act(h, 'acceptSynchronizedSipSplit', { success: false }, 'team2'), false);
+  assert.equal(await act(h, 'confirmSynchronizedSipVote', { success: true }, 'team2'), true);
+  assert.equal(round(h).result, 'completed');
+  assert.equal(progress(h, 'team3').score, score + 10);
+  assert.equal(getTeamDrinkTotal(progress(h, 'team3').playerDrinks), 3);
+});
+
+test('both jurors have to accept a split before recording failure and one extra sip', async () => {
+  const h = await splitJury();
+  const score = progress(h, 'team3').score;
+  assert.equal(await act(h, 'acceptSynchronizedSipSplit', { success: true }, 'team3'), false);
+  assert.equal(await act(h, 'acceptSynchronizedSipSplit', { success: false }, 'team1'), false);
+  assert.equal(await act(h, 'acceptSynchronizedSipSplit', { success: true }, 'team1'), true);
+  assert.equal(await act(h, 'acceptSynchronizedSipSplit', { success: true }, 'team1'), false);
+  assert.equal(round(h).stage, 'playing');
+  assert.equal(await act(h, 'acceptSynchronizedSipSplit', { success: false }, 'team2'), true);
+  assert.equal(round(h).result, 'failed');
+  assert.equal(round(h).pointsAwarded, 0);
+  assert.equal(progress(h, 'team3').score, score);
+  assert.equal(getTeamDrinkTotal(progress(h, 'team3').playerDrinks), 6);
 });
 
 for (const result of ['COMPLETED', 'FAILED']) {

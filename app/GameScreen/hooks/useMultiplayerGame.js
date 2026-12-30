@@ -71,7 +71,7 @@ import { isBetaScenario, getBetaRequiredLanding } from '../betaPlannedContent';
 import { resolveLandingChallenge } from '../landingChallenge';
 import { QUIZ_CHALLENGE_TYPE } from '../constants/quiz';
 import { applyQuizAction } from '../quizRound';
-import { HIVE_MIND, PARTY_ACTIVITY_TYPE } from '../constants/partyActivities';
+import { HIVE_MIND, PARTY_ACTIVITY_TYPE, SYNCHRONIZED_SIP } from '../constants/partyActivities';
 import {
   applyPartyActivityAction,
   getHiveCategoryPicker,
@@ -1079,6 +1079,8 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
     if (!enabled || !gameID || !isConnected || isRoomExpired) return false;
 
     const actionType = typeof action === 'object' && action !== null ? action.type : action;
+    const isSipVote = actionType === 'voteSynchronizedSip' || actionType === 'confirmSynchronizedSipVote'
+      || actionType === 'acceptSynchronizedSipSplit';
     const isGeoPlayerAction = actionType === 'submitPin' || actionType === 'openGeoMap';
     const isHostObserver = isHost && !identity.localTeamId;
     const isCountryWordDismissAction = actionType === 'dismissInstructions';
@@ -1093,6 +1095,8 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
 
     if (isGeoPlayerAction) {
       if (!identity.localPlayerId || !identity.localTeamId) return false;
+    } else if (isSipVote) {
+      if (!identity.isTeamLeader || !identity.localTeamId) return false;
     } else if (isAutomaticDeadlineAction) {
       if (!isConnected || isRoomExpired) return false;
     } else if (isCountryWordDismissAction) {
@@ -1114,11 +1118,17 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
       );
       const updatedAt = now();
 
+      if (isSipVote && (challenge.type !== PARTY_ACTIVITY_TYPE || round.activityKind !== SYNCHRONIZED_SIP)) {
+        return undefined;
+      }
+
       if (challenge.type === PARTY_ACTIVITY_TYPE) {
-        if (actionType !== 'timeoutCharades' && (!identity.isTeamLeader || current.activeTeamId !== identity.localTeamId)) return undefined;
+        if (!isSipVote && actionType !== 'timeoutCharades'
+          && (!identity.isTeamLeader || current.activeTeamId !== identity.localTeamId)) return undefined;
         const changes = applyPartyActivityAction({
           round, action, teamId: current.activeTeamId, teamProgress: current.teamProgress,
-          teamMembers: teamMembersRef.current, teamIds: getRequiredTeamIds(gameDataRef.current), now: updatedAt,
+          teamMembers: teamMembersRef.current, teamIds: getRequiredTeamIds(gameDataRef.current),
+          voterTeamId: identity.localTeamId, now: updatedAt,
         });
         return changes && { ...current, ...changes, revision: (current.revision || 0) + 1, updatedAt };
       }

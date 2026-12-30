@@ -69,7 +69,7 @@ import { canBet, describeBet, getChallengeOutcome, getResultDrinks } from './par
 import { resolveLandingChallenge } from './landingChallenge';
 import { QUIZ_CHALLENGE_TYPE } from './constants/quiz';
 import { applyQuizAction } from './quizRound';
-import { HIVE_MIND, PARTY_ACTIVITY_TYPE } from './constants/partyActivities';
+import { HIVE_MIND, PARTY_ACTIVITY_TYPE, SYNCHRONIZED_SIP } from './constants/partyActivities';
 import {
   applyPartyActivityAction,
   getHiveCategoryPicker,
@@ -934,7 +934,7 @@ const GameScreen = ({ navigation, route }) => {
       const applyAction = currentChallenge.type === QUIZ_CHALLENGE_TYPE ? applyQuizAction : applyPartyActivityAction;
       const changes = applyAction({
         round, action, teamId: activePiece?.id, teamProgress, teamMembers: currentTeamMembers,
-        teamIds: gamePieces.map(({ id }) => id), now: Date.now(),
+        teamIds: gamePieces.map(({ id }) => id), voterTeamId: action?.voterTeamId, now: Date.now(),
       });
       if (!changes) return false;
       localActivityRoundRef.current = { roundId, challenge: changes.challengeRound };
@@ -2198,10 +2198,11 @@ const GameScreen = ({ navigation, route }) => {
   const betLines = betResult?.map((bet) => describeBet(bet, getLabel)) || null;
   const ownBet = multiplayer.gameplay?.bets?.[multiplayer.localTeamId];
   const hasOwnBet = ownBet?.turnNumber === turnNumber;
-  // Waiting teams get the betting panel instead of the card. Place Duel is played by all.
+  // Waiting teams get the betting panel except during challenges they participate in.
   const showBetPanel = isPartyRoom && !route?.params?.tv && state === 'challenge' && multiplayer.isTeamLeader
     && multiplayer.localTeamId !== activePiece?.id
     && currentChallenge?.type !== GEO_GUESSR_CHALLENGE_TYPE
+    && currentChallenge?.activityKind !== SYNCHRONIZED_SIP
     && (hasOwnBet || betResult !== null || canBet(multiplayer.gameplay, multiplayer.localTeamId));
   const outcome = isPartyRoom && state === 'challenge' ? getChallengeOutcome(currentChallenge) : null;
   // Special cards first reveal their answer to the table until the active team taps Show Result.

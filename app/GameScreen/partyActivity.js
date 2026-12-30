@@ -48,6 +48,16 @@ export const getHiveCategoryPicker = ({ teamMembers, teamIds = [], teamId, previ
   return candidates[nextIndex].player;
 };
 
+export const getSipJuryTeamIds = (round, teamIds = [], activeTeamId) => (
+  round.sipJuryTeamIds || [...new Set(teamIds)].filter((teamId) => teamId && teamId !== activeTeamId)
+);
+
+export const hasConfirmedSipSplit = (round, juryTeamIds) => (
+  juryTeamIds.every((id) => round.sipConfirmedVotes?.[id] === true)
+  && juryTeamIds.some((id) => round.sipVotes?.[id] === true)
+  && juryTeamIds.some((id) => round.sipVotes?.[id] === false)
+);
+
 export const createPartyActivityRound = (challenge, content, actionId, player, roster) => ({
   type: PARTY_ACTIVITY_TYPE,
   activityRoundId: actionId,
@@ -65,7 +75,10 @@ export const createPartyActivityRound = (challenge, content, actionId, player, r
     hiveCategoryPicker: getHiveCategoryPicker(roster),
     hiveMisses: 0,
   } : {}),
-  ...(content.kind === SYNCHRONIZED_SIP ? { durationSeconds: challenge.durationSeconds } : {}),
+  ...(content.kind === SYNCHRONIZED_SIP ? {
+    durationSeconds: challenge.durationSeconds,
+    sipJuryTeamIds: getSipJuryTeamIds({}, roster?.teamIds, roster?.teamId),
+  } : {}),
   ...(content.kind === WEATHER_SIPS ? { weatherLocation: content.location } : {}),
   ...(challenge.successPoints ? { activitySuccessPoints: challenge.successPoints } : {}),
   resolvedPenaltySips: 0,
@@ -84,7 +97,7 @@ export const getCharadesRemainingSeconds = (round, now) => {
 
 export const isValidTemperature = (celsius) => Number.isFinite(celsius) && celsius >= -100 && celsius <= 70;
 
-export const applyPartyActivityAction = ({ round, action, teamId, teamProgress, teamMembers, teamIds, now }) => {
+export const applyPartyActivityAction = ({ round, action, teamId, teamProgress, teamMembers, teamIds, voterTeamId, now }) => {
   const progress = teamProgress?.[teamId];
   if (!progress || action?.roundId !== round.activityRoundId || round.stage === 'result') return undefined;
   const { activityKind: kind, stage } = round;
@@ -116,9 +129,37 @@ export const applyPartyActivityAction = ({ round, action, teamId, teamProgress, 
     if (stage === 'ready' && action.type === 'startActivity') {
       return { teamProgress, challengeRound: { ...round, stage: 'playing', startedAt: now } };
     }
-    if (stage !== 'playing' || action.type !== 'judgeActivity' || typeof action.success !== 'boolean'
-      || now < getActivityDeadline(round)) return undefined;
-    completed = action.success;
+    const deadline = getActivityDeadline(round);
+    const confirming = action.type === 'confirmSynchronizedSipVote';
+    const acceptingSplit = action.type === 'acceptSynchronizedSipSplit';
+    if (stage !== 'playing' || (!confirming && !acceptingSplit && action.type !== 'voteSynchronizedSip')
+      || typeof action.success !== 'boolean' || !Number.isFinite(deadline) || now < deadline) return undefined;
+    const juryTeamIds = getSipJuryTeamIds(round, teamIds, teamId);
+    if (voterTeamId === teamId || !juryTeamIds.includes(voterTeamId)) return undefined;
+
+    const currentVote = round.sipVotes?.[voterTeamId];
+    if (acceptingSplit) {
+      if (currentVote !== action.success || !hasConfirmedSipSplit(round, juryTeamIds)
+        || round.sipSplitAccepted?.[voterTeamId]) return undefined;
+      const sipSplitAccepted = { ...round.sipSplitAccepted, [voterTeamId]: true };
+      nextRound = { ...round, sipSplitAccepted };
+      if (juryTeamIds.some((id) => !sipSplitAccepted[id])) {
+        return { teamProgress, challengeRound: nextRound };
+      }
+      completed = false;
+    } else {
+      const confirmed = round.sipConfirmedVotes?.[voterTeamId] === true;
+      if (confirming ? (currentVote !== action.success || confirmed) : currentVote === action.success) {
+        return undefined;
+      }
+      const sipVotes = confirming ? round.sipVotes : { ...round.sipVotes, [voterTeamId]: action.success };
+      const sipConfirmedVotes = { ...round.sipConfirmedVotes, [voterTeamId]: confirming };
+      nextRound = { ...round, sipJuryTeamIds: juryTeamIds, sipVotes, sipConfirmedVotes, sipSplitAccepted: null };
+      if (juryTeamIds.some((id) => !sipConfirmedVotes[id]) || hasConfirmedSipSplit(nextRound, juryTeamIds)) {
+        return { teamProgress, challengeRound: nextRound };
+      }
+      completed = juryTeamIds.every((id) => sipVotes[id] === true);
+    }
     sips = completed ? 1 : 2;
   } else if (kind === HIVE_MIND) {
     const misses = round.hiveMisses || 0;

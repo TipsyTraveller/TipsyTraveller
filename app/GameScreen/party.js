@@ -10,7 +10,7 @@ import {
   PERSONAL_MATCH_CHALLENGE_TYPE,
   SIZE_IT_UP_CHALLENGE_TYPE,
 } from './constants/challenges';
-import { HIVE_MIND, PARTY_ACTIVITY_TYPE, WEATHER_SIPS } from './constants/partyActivities';
+import { HIVE_MIND, PARTY_ACTIVITY_TYPE, SYNCHRONIZED_SIP, WEATHER_SIPS } from './constants/partyActivities';
 import { QUIZ_CHALLENGE_TYPE } from './constants/quiz';
 import { addDrinksByRule } from './drinkLedger';
 
@@ -40,6 +40,7 @@ export const canBet = (gameplay, teamId) => Boolean(
   && gameplay.challengeRound
   && gameplay.challengeRound.stage !== 'result'
   && gameplay.challengeRound.activityKind !== WEATHER_SIPS
+  && gameplay.challengeRound.activityKind !== SYNCHRONIZED_SIP
   && (gameplay.challengeRound.activityKind !== HIVE_MIND
     || (gameplay.challengeRound.stage === 'playing' && !(gameplay.challengeRound.hiveMisses > 0)))
   && (gameplay.challengeRound.type !== QUIZ_CHALLENGE_TYPE || gameplay.challengeRound.stage === 'answering')

@@ -828,13 +828,19 @@ const ChallengePopup = ({
       };
     } else if (isSynchronizedSip) {
       const success = challenge.result === 'completed';
+      const juryVotes = (challenge.sipJuryTeamIds || [])
+        .filter((id) => typeof challenge.sipVotes?.[id] === 'boolean')
+        .map((id) => {
+          const label = gamePieces.find((piece) => piece.id === id)?.label || id;
+          return `${label} · ${challenge.sipVotes[id] ? 'Ja' : 'Nee'}`;
+        });
       result = {
         success,
         title: success ? 'SYNCHROON!' : 'NIET SYNCHROON',
-        detail: success ? 'Maximaal 1 seconde verschil' : 'Neem elk nog één slok',
+        detail: juryVotes.join('   /   ') || (success ? 'Maximaal 1 seconde verschil' : null),
         points: challenge.pointsAwarded ?? 0,
         drinkers: getDrinkers('wholeTeam'),
-        drinkHeading: success ? '1 SLOK PER SPELER, AL GENOMEN' : '2 SLOKKEN TOTAAL PER SPELER',
+        drinkHeading: success ? '1 SLOK PER SPELER, AL GENOMEN' : 'ELKE SPELER NEEMT NOG ÉÉN SLOK',
       };
     } else if (isHiveMindActivity) {
       const success = challenge.result === 'completed';
@@ -1250,8 +1256,9 @@ const ChallengePopup = ({
                   gamePieces={gamePieces} onChallengeAction={onChallengeAction} teamLabel={teamLabel} />
               ) : isPartyActivity ? (
                 <PartyActivityView key={challenge.activityRoundId} activeTeamId={activeTeamId} challenge={challenge}
-                  canComplete={canComplete} ready={ready}
+                  canComplete={canComplete} canVote={isTeamLeader && canFinalizeTimeout} ready={ready}
                   compact={compact} gamePieces={gamePieces} isHostScreen={isHostDisplay}
+                  localTeamId={localTeamId} multiplayerEnabled={multiplayerEnabled}
                   onAction={onChallengeAction} players={teamPlayers} remainingSeconds={remainingSeconds}
                   teamMembers={teamMembers} />
               ) : isCountryWordChallenge ? renderCountryWordContent() : (

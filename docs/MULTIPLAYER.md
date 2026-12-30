@@ -155,6 +155,14 @@ adjustments apply the delta once to every current roster player.
 Christmas bets settle in the challenge result transaction and use the same personal
 ledger. Turn completion also settles a result saved by an older client if needed.
 
+Blinde Synchroon-Slok snapshots eligible opposing team IDs in `sipJuryTeamIds`
+and stores each team’s current vote and confirmation in `sipVotes` and
+`sipConfirmedVotes`. The transaction derives the voter from the submitting team
+leader and enforces the shared countdown deadline. Changing a vote clears that
+team’s confirmation and any split acceptances. The transaction commits the score
+and drinks after matching confirmed votes or after both jurors accept the split
+in `sipSplitAccepted`.
+
 Roster entries may include a badge and a persistent local `profileId`. The latter is
 used only to associate that device's saved profile with career statistics; names are
 never used to merge career records.
