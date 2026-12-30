@@ -34,6 +34,16 @@ export const compareTeamStandings = (left = {}, right = {}, rankByPoints = false
   return scoreDifference || (Number(right.currentLeg) || 0) - (Number(left.currentLeg) || 0);
 };
 
+export const awardChallengePoints = (teamProgress, teamId, pointsAwarded) => {
+  const progress = teamProgress?.[teamId];
+  if (!progress || !pointsAwarded) return teamProgress;
+  const challengePoints = (Number(progress.challengePoints) || 0) + pointsAwarded;
+  return {
+    ...teamProgress,
+    [teamId]: { ...progress, challengePoints, score: getTeamScore({ ...progress, challengePoints }) },
+  };
+};
+
 export const createSessionId = () => (
   `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
 );

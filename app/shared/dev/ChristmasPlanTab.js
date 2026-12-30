@@ -7,6 +7,7 @@ import {
 import {
   QUIZ_CHALLENGE_TYPE, QUIZ_OPTION_COUNT, QUIZ_SIPS_PER_PLAYER, QUIZ_SUCCESS_POINTS,
 } from '../../GameScreen/constants/quiz';
+import { CHARADES, PARTY_ACTIVITY_TYPE } from '../../GameScreen/constants/partyActivities';
 import { loadChristmasPlan, saveChristmasPlan } from '../christmas/christmasPlanStorage';
 
 const teamLabel = (teamId) => `Team ${CHRISTMAS_TEAM_IDS.indexOf(teamId) + 1}`;
@@ -63,6 +64,8 @@ function AssignmentEditor({ stop, assignments, teamId, pending, onSave }) {
   const [challengeId, setChallengeId] = useState('');
   const [query, setQuery] = useState('');
   const [title, setTitle] = useState(current.title || '');
+  const [secretWord, setSecretWord] = useState(current.word || '');
+  const authoredActivity = current.type === PARTY_ACTIVITY_TYPE;
   const [prompt, setPrompt] = useState(authoredQuiz ? '' : current.prompt || '');
   const taken = new Set(CHRISTMAS_TEAM_IDS.filter((id) => id !== teamId)
     .map((id) => getChristmasAssignmentKey(assignments[id])));
@@ -93,8 +96,15 @@ function AssignmentEditor({ stop, assignments, teamId, pending, onSave }) {
           <TextInput accessibilityLabel="Opdrachttekst" placeholder="Wat moet het team doen?" placeholderTextColor="#a9b8c4"
             style={[styles.input, styles.multiline]} value={prompt} onChangeText={setPrompt}
             multiline maxLength={1000} editable={!pending} />
-          <Action label="Sla tekstopdracht op" disabled={pending || !title.trim() || !prompt.trim()}
-            onPress={() => onSave({ title, prompt })} />
+          {authoredActivity && current.kind === CHARADES && (
+            <TextInput accessibilityLabel="Geheim uitbeeldwoord" placeholder="Geheim uitbeeldwoord" placeholderTextColor="#a9b8c4"
+              style={styles.input} value={secretWord} onChangeText={setSecretWord} maxLength={100} editable={!pending} />
+          )}
+          <Action label={authoredActivity ? 'Sla feestopdracht op' : 'Sla tekstopdracht op'}
+            disabled={pending || !title.trim() || !prompt.trim() || (current.kind === CHARADES && !secretWord.trim())}
+            onPress={() => onSave(authoredActivity
+              ? { ...current, title, prompt, ...(current.kind === CHARADES ? { word: secretWord } : {}) }
+              : { title, prompt })} />
         </>
       ) : (
         <>
@@ -250,7 +260,7 @@ export default function ChristmasPlanTab({ onPreview }) {
                                 ? `Quizvraag · ${assignment.prompt}`
                                 : displayTitle(challenge?.title || assignment.title)}
                             </Text>
-                            {content && <Text style={styles.muted}>{content.label}</Text>}
+                            {(content || assignment.word) && <Text style={styles.muted}>{content?.label || assignment.word}</Text>}
                           </Pressable>
                           {id === teamId && (
                             <AssignmentEditor stop={stop} teamId={id} assignments={assignments} pending={pending} onSave={save} />

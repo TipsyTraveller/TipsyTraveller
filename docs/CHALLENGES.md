@@ -21,8 +21,8 @@ per-team role cursor are snapshotted with gameplay so reconnects cannot retarget
 card. Selection excludes session `usedChallengeKeys` and cards that need more players
 than the active team has.
 
-Ordinary cards are social instructions: they do not record pass/fail or change score.
-Only the active leader may complete them. Completion transactionally closes the card,
+Ordinary Christmas country cards award 10 points on success and zero on failure.
+Only the active leader may complete ordinary cards. Completion transactionally closes the card,
 selects the next unfinished team, clears the roll, and enters `waiting` (or `done`).
 
 The React Native `ChallengePopup` is a two-part travel ticket. It animates from the
@@ -144,6 +144,27 @@ The room snapshots the question and choices. The synchronized round moves from
 `answering` to `result` on a wrong answer or through `assigning` on a correct
 answer. A single result transaction applies score and drink changes. Party bets
 close once the leader answers and settle when the result is committed.
+
+## Christmas party activities
+
+The active leader hands the phone to the named performer for charades. The word
+appears on that phone after reveal. A separate start action begins a 30-second
+countdown on the phone and TV. A successful guess awards 10 points. A miss or
+timeout awards zero. If a team misses the scheduled stop, its charades card is
+played at the finish, including when a detour ends there.
+
+For Blinde Synchroon-Slok the TV shows 15 seconds. The other teams judge whether
+everyone sipped and set down their glasses within one second of each other. The
+leader records the verdict. The ledger records one sip per player, plus one if
+the team missed. Hive Mind adds one sip per player for each miss and lets the
+leader stop or attempt another simultaneous answer. Both award 10 points for
+success and zero points for failure.
+
+Slokken op temperatuur loads the current temperature for the planned city from
+Open-Meteo and freezes it for the round. The leader distributes the nonnegative
+rounded Celsius value as a total across teammates. A failed request can be
+retried or skipped. The round commits confirmed per-player sips transactionally
+and awards no points.
 
 ## Content and UI extension points
 

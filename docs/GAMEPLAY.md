@@ -36,7 +36,9 @@ new route for the same duration. Christmas rematches start on the fixed 25-stop
 Iceland-to-Greece itinerary and keep the room's challenge plan. New Christmas
 rooms snapshot the fixed challenge and round content for each team at each
 playable stop. A team plays its own assignment when it lands. Stops passed
-during a roll are skipped as usual. The bundled catalogue provides at least
+during a roll are skipped as usual. Each team gets one Christmas charades
+challenge. If it skipped the scheduled country, it plays charades when it
+reaches the finish. The bundled catalogue provides at least
 six valid route variants for every duration, and route generation avoids the five
 most recently selected variants for that duration while alternatives remain.
 
@@ -45,8 +47,9 @@ most recently selected variants for that duration while alternatives remain.
 - Each route leg reached is worth 10 points.
 - Finishing bonuses are 30, 15, and 5 for first, second, and third.
 - Challenge points are added separately. Guess the Country Word, Match Your
-  Teammate, and Quiz award 10 for success. GeoGuessr awards 15 to the winning team.
-  Size It Up and ordinary text challenges award no points.
+  Teammate and Quiz award 10 for success. In Christmas rooms, ordinary country
+  cards, charades, Blinde Synchroon-Slok and Hive Mind also award 10 for success.
+  GeoGuessr awards 15 to the winning team. Size It Up awards no points.
 - Christmas standings use total points, with finish order breaking ties once teams
   have finished. The finish bonus is included in the total.
 - Rolls never overshoot the finish. Landing at the finish marks the team done without

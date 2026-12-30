@@ -18,6 +18,8 @@ import GeoGuessrDuelView from './GeoGuessrDuelView';
 import SizeItUpView from './SizeItUpView';
 import PersonalMatchView from './PersonalMatchView';
 import QuizView from './QuizView';
+import PartyActivityView from './PartyActivityView';
+import { PARTY_ACTIVITY_TYPE } from '../constants/partyActivities';
 import { QUIZ_CHALLENGE_TYPE } from '../constants/quiz';
 import {
   getGeoPhotoDeadline,
@@ -184,6 +186,7 @@ const ChallengePopup = ({
   pieceRefs,
   routeModel,
   teamLabel,
+  teamPlayers = [],
   visible,
 }) => {
   const insets = useSafeAreaInsets();
@@ -271,6 +274,7 @@ const ChallengePopup = ({
   const isSizeItUpChallenge = challenge?.type === SIZE_IT_UP_CHALLENGE_TYPE;
   const isPersonalMatchChallenge = challenge?.type === PERSONAL_MATCH_CHALLENGE_TYPE;
   const isQuizChallenge = challenge?.type === QUIZ_CHALLENGE_TYPE;
+  const isPartyActivity = challenge?.type === PARTY_ACTIVITY_TYPE;
   const sharedStage = challenge?.stage || (
     isGeoGuessrChallenge ? 'photo' : (isCountryWordChallenge || isPersonalMatchChallenge) ? 'result' : 'playing'
   );
@@ -425,7 +429,7 @@ const ChallengePopup = ({
   useEffect(() => {
     const resultAt = Number(challenge?.resultAt) || 0;
     const isTypedResult = (
-      isCountryWordChallenge || isGeoGuessrChallenge || isSizeItUpChallenge || isPersonalMatchChallenge || isQuizChallenge
+      isCountryWordChallenge || isGeoGuessrChallenge || isSizeItUpChallenge || isPersonalMatchChallenge || isQuizChallenge || isPartyActivity
     )
       && challengeStage === 'result';
     const shouldCountDown = visible
@@ -464,6 +468,7 @@ const ChallengePopup = ({
     isGeoGuessrChallenge,
     isPersonalMatchChallenge,
     isQuizChallenge,
+    isPartyActivity,
     isSizeItUpChallenge,
     visible,
   ]);
@@ -627,7 +632,7 @@ const ChallengePopup = ({
     return 'No drinks are assigned.';
   };
   const canFinishChallenge = canComplete
-    && ((!challenge.stage && !isCountryWordChallenge && !isGeoGuessrChallenge && !isSizeItUpChallenge && !isPersonalMatchChallenge && !isQuizChallenge)
+    && ((!challenge.stage && !isCountryWordChallenge && !isGeoGuessrChallenge && !isSizeItUpChallenge && !isPersonalMatchChallenge && !isQuizChallenge && !isPartyActivity)
       || challengeStage === 'result');
   const missionCode = challenge.code
     ? `MISSION ${challenge.code}-${String(challenge.stopIndex).padStart(2, '0')}`
@@ -945,6 +950,10 @@ const ChallengePopup = ({
               ) : isQuizChallenge ? (
                 <QuizView key={challenge.quizRoundId} challenge={challenge} canComplete={canComplete && ready}
                   gamePieces={gamePieces} onChallengeAction={onChallengeAction} teamLabel={teamLabel} />
+              ) : isPartyActivity ? (
+                <PartyActivityView key={challenge.activityRoundId} challenge={challenge}
+                  canComplete={canComplete && ready} canFinalizeTimeout={canFinalizeTimeout}
+                  isHostScreen={party?.large} getNow={getNow} onAction={onChallengeAction} players={teamPlayers} />
               ) : isCountryWordChallenge ? renderCountryWordContent() : challengeStage === 'result' ? (
                 <View style={styles.wordCenteredContent}>
                   <Text style={[styles.title, compact && styles.titleCompact, roomy && styles.titleRoomy]}>
@@ -952,6 +961,11 @@ const ChallengePopup = ({
                       ? 'COMPLETED!'
                       : 'CHALLENGE FAILED'}
                   </Text>
+                  {Number.isFinite(challenge.pointsAwarded) && (
+                    <Text style={styles.resultPoints}>
+                      {challenge.pointsAwarded > 0 ? '+' : ''}{challenge.pointsAwarded} punten
+                    </Text>
+                  )}
                   <Text style={[styles.prompt, compact && styles.promptCompact, roomy && styles.promptRoomy]}>
                     {challenge.result === 'completed'
                       // Bet drinks are shown separately, so do not claim that nobody drinks.

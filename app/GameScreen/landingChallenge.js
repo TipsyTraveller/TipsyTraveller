@@ -17,6 +17,8 @@ import {
 import { getBetaLandingPlan, getBetaRequiredLanding } from './betaPlannedContent';
 import { CHRISTMAS_EVENT_ID } from './constants/christmasEvent';
 import { QUIZ_CHALLENGE_TYPE } from './constants/quiz';
+import { CHARADES, PARTY_ACTIVITY_TYPE } from './constants/partyActivities';
+import { createPartyActivityRound } from './partyActivity';
 import { createQuizRound } from './quizRound';
 import { isPartyEvent, toPlannedRoundContent } from './plannedScenario';
 
@@ -92,6 +94,12 @@ export const resolveLandingChallenge = ({
 
   if (challenge.type === QUIZ_CHALLENGE_TYPE && plannedContent?.type === QUIZ_CHALLENGE_TYPE) {
     challengeRound = createQuizRound(challenge, plannedContent, actionId);
+  } else if (challenge.type === PARTY_ACTIVITY_TYPE && plannedContent?.type === PARTY_ACTIVITY_TYPE) {
+    const cursorKey = getTargetCursorKey(teamId, 'performer');
+    const cursor = Number(targetCursors[cursorKey]) || 0;
+    const performer = players[cursor % players.length];
+    challengeRound = createPartyActivityRound(challenge, plannedContent, actionId, performer);
+    if (plannedContent.kind === CHARADES && performer) targetCursors[cursorKey] = cursor + 1;
   } else if (challenge.type === GEO_GUESSR_CHALLENGE_TYPE) {
     const geoData = getGeoGuessrRound({
       challenge,

@@ -1,3 +1,4 @@
+import { CHARADES, HIVE_MIND, PARTY_ACTIVITY_TYPE, SYNCHRONIZED_SIP, WEATHER_SIPS } from './partyActivities';
 import { QUIZ_CHALLENGE_TYPE } from './quiz';
 
 const geoGuessr = (contentId) => ({ challengeId: 'geo-guessr-duel', contentId });
@@ -6,6 +7,9 @@ const personalMatch = (contentId) => ({ challengeId: 'personal-match', contentId
 const word = (contentId) => ({ challengeId: 'guess-country-word', contentId });
 const text = (title, prompt) => ({ title, prompt });
 const quiz = (prompt, options, correctIndex) => ({ type: QUIZ_CHALLENGE_TYPE, prompt, options, correctIndex });
+
+const activity = (kind, title, prompt, details = {}) => ({ type: PARTY_ACTIVITY_TYPE, kind, title, prompt, ...details });
+const charades = (secretWord) => activity(CHARADES, 'Beeld het woord uit', 'Beeld het geheime woord uit zonder te praten of geluid te maken. Je team heeft 30 seconden om te raden.', { word: secretWord });
 
 // Each row is in Team 1, Team 2, Team 3 order.
 export const CHRISTMAS_PRESET = {
@@ -16,10 +20,10 @@ export const CHRISTMAS_PRESET = {
       0,
     ),
     sizeItUp('cross-dog-guitar'),
-    text('Rendier op rijm', 'Bedenk samen vier regels over een rendier dat de weg kwijt is. Draag ze binnen 30 seconden voor. De tweede en vierde regel moeten rijmen.'),
+    activity(SYNCHRONIZED_SIP, 'Blinde Synchroon-Slok', 'Sluit allemaal je ogen en tel in stilte tot 15. Probeer op hetzelfde moment één slok te nemen en je glas neer te zetten. De andere teams zijn jury. Zit er meer dan één seconde tussen, dan neemt iedereen van jullie team nog één slok.'),
   ],
   'united-kingdom': [
-    text('Pakjespaniek', 'Kies een voorwerp dat in deze kamer staat. Doe zonder geluid alsof je het inpakt, zonder het aan te raken of aan te wijzen. Je team moet het voorwerp binnen 30 seconden raden.'),
+    charades('sneeuwengel'),
     word('Stonehenge'),
     personalMatch('party-role'),
   ],
@@ -30,7 +34,7 @@ export const CHRISTMAS_PRESET = {
   ],
   andorra: [
     sizeItUp('cross-human-tuktuk'),
-    text('Noodpakket voor de Noordpool', 'Noem om de beurt een voorwerp uit deze kamer en verzin er een ander gebruik voor tijdens een sneeuwstorm. Haal samen vijf verschillende voorwerpen in 30 seconden.'),
+    charades('sneeuwballengevecht'),
     word('ski lift'),
   ],
   monaco: [
@@ -65,7 +69,7 @@ export const CHRISTMAS_PRESET = {
   netherlands: [
     sizeItUp('cross-palm-bus'),
     personalMatch('couple-costume'),
-    text('De sneeuwpopfabriek', 'Geef om de beurt een instructie van precies één woord aan de gekozen speler, die een denkbeeldige sneeuwpop bouwt. Binnen 30 seconden moet die drie sneeuwballen, een neus en een hoed hebben uitgebeeld.'),
+    charades('glühweinkraam'),
   ],
   germany: [
     word('Christmas market'),
@@ -73,7 +77,7 @@ export const CHRISTMAS_PRESET = {
     geoGuessr('dk-nyhavn'),
   ],
   denmark: [
-    text('Kerst zonder K', 'Noem samen in 30 seconden acht verschillende dingen die op een kerstmarkt te koop kunnen zijn. Geen van de antwoorden mag met een K beginnen.'),
+    activity(HIVE_MIND, 'Hive Mind', 'De tegenstanders noemen een categorie, bijvoorbeeld een biersoort, kleur, Europees land of snack. Tel samen af van drie en roep tegelijk elk één antwoord. Zeggen minstens twee spelers hetzelfde? Dan is het gelukt. Zonder match neemt iedereen van je team één slok.'),
     geoGuessr('ee-tallinn-old-town'),
     personalMatch('midnight-adventure'),
   ],
@@ -142,6 +146,6 @@ export const CHRISTMAS_PRESET = {
   albania: [
     personalMatch('confession-method'),
     geoGuessr('gr-santorini-oia'),
-    text('De laatste kersttoost', 'Breng in 30 seconden een toost met drie concrete momenten uit dit spel. Noem elk team minstens één keer en sluit af met een wens voor volgend jaar.'),
+    activity(WEATHER_SIPS, 'Slokken op temperatuur', 'Verdeel de slokken over je teamgenoten op basis van de actuele temperatuur.'),
   ],
 };

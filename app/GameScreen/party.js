@@ -10,6 +10,7 @@ import {
   PERSONAL_MATCH_CHALLENGE_TYPE,
   SIZE_IT_UP_CHALLENGE_TYPE,
 } from './constants/challenges';
+import { HIVE_MIND, PARTY_ACTIVITY_TYPE, WEATHER_SIPS } from './constants/partyActivities';
 import { QUIZ_CHALLENGE_TYPE } from './constants/quiz';
 import { addDrinksByRule } from './drinkLedger';
 
@@ -38,6 +39,7 @@ export const canBet = (gameplay, teamId) => Boolean(
   && teamId !== gameplay.activeTeamId
   && gameplay.challengeRound
   && gameplay.challengeRound.stage !== 'result'
+  && gameplay.challengeRound.activityKind !== WEATHER_SIPS
   && (gameplay.challengeRound.type !== QUIZ_CHALLENGE_TYPE || gameplay.challengeRound.stage === 'answering')
   && gameplay.challengeId !== GEO_GUESSR_CHALLENGE_ID
   && !String(gameplay.challengeId || '').startsWith('guess-the-place')
@@ -114,8 +116,8 @@ const DEFAULT_DRINK_RULES = {
 /** Everyone who drinks after a challenge: its own penalty first, then the bets. */
 export const getResultDrinks = ({ bets = [], challenge, difficulty, getLabel, teamId }) => {
   const outcome = getChallengeOutcome(challenge) ? 'success' : 'failure';
-  const rule = challenge.drinkRules?.[outcome] || DEFAULT_DRINK_RULES[challenge.type]?.[outcome] || 'none';
-  const sips = getResolvedPenaltySips(challenge, difficulty);
+  const rule = challenge.type === PARTY_ACTIVITY_TYPE ? 'wholeTeam' : challenge.drinkRules?.[outcome] || DEFAULT_DRINK_RULES[challenge.type]?.[outcome] || 'none';
+  const sips = challenge.activityKind === HIVE_MIND ? (challenge.hiveMisses || 0) : getResolvedPenaltySips(challenge, difficulty);
   const reason = outcome === 'success' ? 'Opdracht gelukt' : 'Opdracht mislukt';
   const player = challenge.selectedPlayerName || 'Speler';
   const quizRecipientId = challenge.quizDrinkTeamId;
@@ -134,6 +136,9 @@ export const getResultDrinks = ({ bets = [], challenge, difficulty, getLabel, te
 
   return [
     ...(penalty && sips > 0 ? [{ key: 'penalty', teamId, sips, ...penalty }] : []),
+    ...(challenge.weatherDistribution || []).map(({ playerId, name, sips: amount }) => ({
+      key: playerId, teamId, name, sips: amount, reason: 'Slokken op temperatuur',
+    })),
     ...bets.map((bet) => ({
       key: bet.teamId, teamId: bet.teamId, name: bet.name, sips: bet.sips, reason: describeGuess(bet, getLabel),
     })),

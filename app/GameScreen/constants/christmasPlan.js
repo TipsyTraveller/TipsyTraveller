@@ -1,6 +1,8 @@
 import { getBetaContentOptions } from './betaScenario';
 import { buildChristmasRoute, buildChristmasScenario, CHRISTMAS_CARDS } from './christmasEvent';
 import { CHRISTMAS_PRESET } from './christmasPreset';
+import { COUNTRY_CITY_COORDINATES } from './countryStops';
+import { CHARADES, PARTY_ACTIVITIES, PARTY_ACTIVITY_TYPE, WEATHER_SIPS } from './partyActivities';
 import { QUIZ_CHALLENGE_TYPE, QUIZ_OPTION_COUNT, QUIZ_SIPS_PER_PLAYER, QUIZ_SUCCESS_POINTS } from './quiz';
 
 export const CHRISTMAS_TEAM_IDS = ['team1', 'team2', 'team3'];
@@ -36,7 +38,7 @@ const normalizeCopy = (value) => value.trim().replace(/\s+/g, ' ').toLowerCase()
 
 export const getChristmasAssignmentKey = (assignment) => assignment.challengeId
   ? JSON.stringify([assignment.challengeId, assignment.contentId || ''])
-  : JSON.stringify([assignment.type || 'text', normalizeCopy(assignment.prompt)]);
+  : JSON.stringify([assignment.type || 'text', normalizeCopy(assignment.prompt), assignment.word || '']);
 
 const compileAssignment = (stop, teamId, assignment) => {
   if (assignment?.type === QUIZ_CHALLENGE_TYPE) {
@@ -88,6 +90,21 @@ const compileAssignment = (stop, teamId, assignment) => {
   const prompt = typeof assignment?.prompt === 'string' ? assignment.prompt.trim() : '';
   if (!title || !prompt || title.length > 100 || prompt.length > 1000) {
     throw new Error('Vul een titel (max. 100 tekens) en opdrachttekst (max. 1000 tekens) in.');
+  }
+  if (assignment.type === PARTY_ACTIVITY_TYPE) {
+    const { kind } = assignment;
+    const settings = PARTY_ACTIVITIES[kind];
+    const word = typeof assignment.word === 'string' ? assignment.word.trim() : '';
+    const location = COUNTRY_CITY_COORDINATES.get(stop.id);
+    if (!Object.hasOwn(PARTY_ACTIVITIES, kind) || (kind === CHARADES && (!word || word.length > 100))
+      || (kind === WEATHER_SIPS && !location)) throw new Error('Ongeldige feestopdracht.');
+    return {
+      assignment: { type: PARTY_ACTIVITY_TYPE, kind, title, prompt, ...(word ? { word } : {}) },
+      challenge: { id: `christmas-activity-${stop.id}-${teamId}`, type: PARTY_ACTIVITY_TYPE,
+        title, prompt, minPlayers: 1, penaltySips: 0, ...settings },
+      fixedContent: { type: PARTY_ACTIVITY_TYPE, kind, ...(word ? { word } : {}),
+        ...(kind === WEATHER_SIPS ? { location: { city: stop.city, latitude: location.latitude, longitude: location.longitude } } : {}) },
+    };
   }
   return {
     assignment: { title, prompt },

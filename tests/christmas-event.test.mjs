@@ -78,7 +78,7 @@ test('every playable Christmas stop has three different fixed assignments and pl
   const assignments = Object.values(plan.stops).flatMap(Object.values);
   assert.equal(assignments.length, 69);
   assert.equal(new Set(assignments.map(getChristmasAssignmentKey)).size, assignments.length);
-  assert.equal(assignments.filter(({ title }) => title).length, 15);
+  assert.equal(assignments.filter(({ title, type }) => title && !type).length, 9);
 
   const typesByTeam = Object.fromEntries(teamIds.map((teamId) => [teamId, new Set()]));
   const quizCountByTeam = Object.fromEntries(teamIds.map((teamId) => [teamId, 0]));
@@ -100,7 +100,8 @@ test('every playable Christmas stop has three different fixed assignments and pl
       typesByTeam[teamId].add(landing.challenge.type || 'text');
       const content = expected.fixedContent;
       if (content?.monument) assert.equal(landing.challengeRound.monumentId, content.monument.id);
-      if (content?.word) assert.equal(landing.challengeRound.secretWord, content.word);
+      if (content?.type === 'countryWordGuess') assert.equal(landing.challengeRound.secretWord, content.word);
+      if (content?.kind === 'charades') assert.equal(landing.challengeRound.activityWord, content.word);
       if (content?.question) assert.equal(landing.challengeRound.personalQuestionId, content.question.id);
       if (content?.round) assert.equal(landing.challengeRound.sizeRoundId, content.round.id);
       if (content?.type === 'quiz') {
@@ -112,7 +113,7 @@ test('every playable Christmas stop has three different fixed assignments and pl
   }
   for (const teamId of teamIds) {
     assert.equal(quizCountByTeam[teamId], 2);
-    assert.deepEqual(typesByTeam[teamId], new Set(['geoGuessr', 'sizeItUp', 'personalMatch', 'countryWordGuess', 'text', 'quiz']));
+    assert.deepEqual(typesByTeam[teamId], new Set(['geoGuessr', 'sizeItUp', 'personalMatch', 'countryWordGuess', 'text', 'quiz', 'partyActivity']));
   }
 });
 
