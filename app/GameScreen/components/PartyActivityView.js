@@ -136,6 +136,13 @@ export default function PartyActivityView({ challenge, canComplete, canFinalizeT
         </>
       ) : (
         <>
+          {hiveMind && stage === 'playing' && (
+            <Text style={styles.categoryPicker} accessibilityLiveRegion="polite">
+              {challenge.hiveCategoryPicker
+                ? `${challenge.hiveCategoryPicker.name} kiest de categorie.`
+                : 'Iemand van een ander team kiest de categorie.'}
+            </Text>
+          )}
           <Text style={styles.copy}>{challenge.prompt}</Text>
           {charades && stage === 'handoff' && <Text style={styles.copy}>Geef de telefoon aan {selectedPlayerName}.</Text>}
           {secretlyShowingWord && <Text style={styles.secret}>{challenge.activityWord}</Text>}
@@ -173,6 +180,7 @@ const styles = StyleSheet.create({
   content: { gap: 8, paddingVertical: 2 },
   title: { color: '#20272b', fontSize: 19, fontWeight: '700' },
   copy: { color: '#20272b', fontSize: 15 },
+  categoryPicker: { color: '#22372f', fontSize: 19, fontWeight: '800' },
   credit: { color: '#58504c', fontSize: 11 },
   secret: { color: '#20272b', fontSize: 23, fontWeight: '800' },
   clock: { color: '#20272b', fontSize: 38, fontWeight: '800', fontVariant: ['tabular-nums'] },

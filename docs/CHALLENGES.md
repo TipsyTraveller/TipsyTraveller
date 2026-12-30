@@ -156,9 +156,10 @@ played at the finish, including when a detour ends there.
 For Blinde Synchroon-Slok the TV shows 15 seconds. The other teams judge whether
 everyone sipped and set down their glasses within one second of each other. The
 leader records the verdict. The ledger records one sip per player, plus one if
-the team missed. Hive Mind adds one sip per player for each miss and lets the
-leader stop or attempt another simultaneous answer. Both award 10 points for
-success and zero points for failure.
+the team missed. Hive Mind names a player from another team on the phone and
+TV to supply the category. It rotates to another player on a retry. Each miss
+adds one sip per player, and the leader can stop or attempt another answer.
+Both award 10 points for success and zero points for failure.
 
 Slokken op temperatuur loads the current temperature for the planned city from
 Open-Meteo and freezes it for the round. The leader distributes the nonnegative

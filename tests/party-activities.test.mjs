@@ -101,11 +101,19 @@ for (const result of ['COMPLETED', 'FAILED']) {
 test('Hive Mind assigns one sip per player per miss, with optional retries', async () => {
   const h = setup();
   await land(h, 'denmark', 'team1');
+  const firstPicker = round(h).hiveCategoryPicker;
+  assert.equal(firstPicker.teamId, 'team2');
+  assert.equal(firstPicker.name, h.members.team2[firstPicker.playerId].name);
   assert.equal(await act(h, 'judgeActivity', { success: false, misses: 0 }), true);
   assert.equal(await act(h, 'retryHive', { misses: 1 }), true);
+  const secondPicker = round(h).hiveCategoryPicker;
+  assert.equal(secondPicker.teamId, 'team3');
+  assert.equal(secondPicker.name, h.members.team3[secondPicker.playerId].name);
   assert.equal(await act(h, 'judgeActivity', { success: false, misses: 0 }), false);
   assert.equal(await act(h, 'judgeActivity', { success: false, misses: 1 }), true);
   assert.equal(await act(h, 'retryHive', { misses: 2 }), true);
+  assert.equal(round(h).hiveCategoryPicker.teamId, 'team2');
+  assert.notEqual(round(h).hiveCategoryPicker.playerId, firstPicker.playerId);
   assert.equal(await act(h, 'judgeActivity', { success: true, misses: 2 }), true);
   assert.equal(getTeamDrinkTotal(progress(h, 'team1').playerDrinks), 6);
   assert.equal(round(h).pointsAwarded, 10);

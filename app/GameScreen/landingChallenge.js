@@ -44,6 +44,7 @@ export const resolveLandingChallenge = ({
   startedAt,
   stopIndex,
   teamId,
+  teamMembers,
   fromLeg,
   timerPace,
 }) => {
@@ -98,7 +99,9 @@ export const resolveLandingChallenge = ({
     const cursorKey = getTargetCursorKey(teamId, 'performer');
     const cursor = Number(targetCursors[cursorKey]) || 0;
     const performer = players[cursor % players.length];
-    challengeRound = createPartyActivityRound(challenge, plannedContent, actionId, performer);
+    challengeRound = createPartyActivityRound(challenge, plannedContent, actionId, performer, {
+      teamMembers, teamIds: requiredTeamIds, teamId,
+    });
     if (plannedContent.kind === CHARADES && performer) targetCursors[cursorKey] = cursor + 1;
   } else if (challenge.type === GEO_GUESSR_CHALLENGE_TYPE) {
     const geoData = getGeoGuessrRound({

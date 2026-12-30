@@ -7,7 +7,7 @@ import { BET_SIPS } from '../party';
 import { getChallengeCardSize } from './ChallengePopup';
 
 /** Waiting teams bet sips on the active team while its challenge runs. */
-export default function BetPanel({ activeTeamColor, activeTeamLabel, bet, challengeTitle, onBet, performer, resultLines }) {
+export default function BetPanel({ activeTeamColor, activeTeamLabel, bet, categoryPicker, challengeTitle, onBet, performer, resultLines }) {
   const [sips, setSips] = useState(1);
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
@@ -32,7 +32,9 @@ export default function BetPanel({ activeTeamColor, activeTeamLabel, bet, challe
           <View style={[styles.teamChip, { backgroundColor: activeTeamColor || '#1BA39C' }]}>
             <Text style={styles.teamText}>{activeTeamLabel.toUpperCase()}</Text>
           </View>
-          {performer ? <Text numberOfLines={2} style={styles.performer}>{performer}</Text> : null}
+          {categoryPicker ? (
+            <Text style={styles.categoryPicker} accessibilityLiveRegion="polite">{categoryPicker} kiest de categorie.</Text>
+          ) : performer ? <Text numberOfLines={2} style={styles.performer}>{performer}</Text> : null}
         </View>
         <View style={styles.main}>
           <SnowCap />
@@ -91,6 +93,7 @@ const styles = StyleSheet.create({
   sideEyebrow: { fontFamily: 'dogicapixel', fontSize: 11, color: '#FFF1CD' },
   teamChip: { paddingVertical: 8, paddingHorizontal: 12, borderRadius: 22, borderWidth: 3, borderColor: '#111111' },
   teamText: { fontFamily: 'dogicapixelbold', fontSize: 13, color: '#FFFFFF' },
+  categoryPicker: { fontSize: 15, fontWeight: '700', color: '#FFF1CD', textAlign: 'center' },
   performer: { fontFamily: 'dogicapixelbold', fontSize: 20, color: '#FFF1CD', textAlign: 'center' },
   main: { flex: 1, justifyContent: 'space-between', paddingTop: 24, paddingBottom: 16, paddingHorizontal: 22 },
   title: { fontFamily: 'dogicapixelbold', fontSize: 24, lineHeight: 31, color: '#2C3E50' },

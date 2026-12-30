@@ -971,6 +971,7 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
           fromLeg: action.fromLeg,
           monumentPool: getCachedMonumentPool(),
           players: getTeamPlayers(teamMembersRef.current, action.teamId),
+          teamMembers: teamMembersRef.current,
           requiredTeamIds: teamIds,
           routeStops: routeModel.countryStops,
           startedAt: completedAt,
@@ -1069,7 +1070,7 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
         if (actionType !== 'timeoutCharades' && (!identity.isTeamLeader || current.activeTeamId !== identity.localTeamId)) return undefined;
         const changes = applyPartyActivityAction({
           round, action, teamId: current.activeTeamId, teamProgress: current.teamProgress,
-          teamMembers: teamMembersRef.current, now: updatedAt,
+          teamMembers: teamMembersRef.current, teamIds: getRequiredTeamIds(gameDataRef.current), now: updatedAt,
         });
         return changes && { ...current, ...changes, revision: (current.revision || 0) + 1, updatedAt };
       }
@@ -1659,6 +1660,7 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
           betaScenario, actionId: `${current.currentAction?.id || current.turnNumber}:required:${current.revision}`,
           current, difficulty: gameDataRef.current?.difficulty, monumentPool: getCachedMonumentPool(),
           players: getTeamPlayers(teamMembersRef.current, current.activeTeamId),
+          teamMembers: teamMembersRef.current,
           requiredTeamIds: getRequiredTeamIds(gameDataRef.current), routeStops: routeModel.countryStops,
           startedAt: updatedAt, stopIndex, teamId: current.activeTeamId, fromLeg: stopIndex,
           timerPace: getRoomRules(gameDataRef.current).challengeTimerPace,

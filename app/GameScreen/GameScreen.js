@@ -562,6 +562,7 @@ const GameScreen = ({ navigation, route }) => {
           usedPersonalQuestionIds: usedPersonalQuestionIdsRef.current, targetCursors: targetCursorsRef.current,
           playedBetaStopIdsByTeam: playedBetaStopIdsByTeamRef.current },
         difficulty: gameData?.difficulty, monumentPool: getCachedMonumentPool(), players,
+        teamMembers: currentTeamMembers,
         requiredTeamIds: gamePieces.map((piece) => piece.id), routeStops, startedAt: Date.now(),
         stopIndex, teamId: pieceId, fromLeg, timerPace: roomRules.challengeTimerPace,
       });
@@ -2416,6 +2417,7 @@ const GameScreen = ({ navigation, route }) => {
           activeTeamColor={activePiece?.color}
           activeTeamLabel={activePiece?.label || 'Team'}
           bet={hasOwnBet ? ownBet : null}
+          categoryPicker={currentChallenge?.stage === 'playing' ? currentChallenge.hiveCategoryPicker?.name : null}
           challengeTitle={(currentChallenge?.title || 'Opdracht')
             .replace(/\{targetPlayerName\}/g, currentChallenge?.selectedPlayerName || 'Speler')}
           onBet={(success, sips) => partyActions.bet({ teamId: multiplayer.localTeamId, success, sips })}

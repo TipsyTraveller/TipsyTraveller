@@ -21,7 +21,18 @@ export const hasPartyActivityLanding = (scenario, routeStops, targetLeg, teamId,
   || (targetLeg === routeStops.length - 1 && getPendingCharadesIndex(scenario, routeStops, teamId, progress) >= 0)
 );
 
-export const createPartyActivityRound = (challenge, content, actionId, player) => ({
+const getHiveCategoryPicker = ({ teamMembers, teamIds, teamId, previousPlayerId }) => {
+  const candidates = teamIds.filter((id) => id !== teamId).flatMap((opponentId) => (
+    getTeamPlayers(teamMembers, opponentId).map(({ playerId, name }, index) => (
+      { index, player: { playerId, name, teamId: opponentId } }
+    ))
+  )).sort((left, right) => left.index - right.index);
+  if (!candidates.length) return null;
+  const previousIndex = candidates.findIndex(({ player }) => player.playerId === previousPlayerId);
+  return candidates[(previousIndex + 1) % candidates.length].player;
+};
+
+export const createPartyActivityRound = (challenge, content, actionId, player, roster) => ({
   type: PARTY_ACTIVITY_TYPE,
   activityRoundId: actionId,
   activityKind: content.kind,
@@ -34,6 +45,7 @@ export const createPartyActivityRound = (challenge, content, actionId, player) =
     selectedPlayerName: player?.name || 'een teamgenoot',
     durationSeconds: challenge.durationSeconds,
   } : {}),
+  ...(content.kind === HIVE_MIND ? { hiveCategoryPicker: getHiveCategoryPicker(roster) } : {}),
   ...(content.kind === SYNCHRONIZED_SIP ? { durationSeconds: challenge.durationSeconds } : {}),
   ...(content.kind === WEATHER_SIPS ? { weatherLocation: content.location } : {}),
   ...(challenge.successPoints ? { activitySuccessPoints: challenge.successPoints } : {}),
@@ -46,7 +58,7 @@ export const getActivityDeadline = (round) => round.startedAt + round.durationSe
 
 export const isValidTemperature = (celsius) => Number.isFinite(celsius) && celsius >= -100 && celsius <= 70;
 
-export const applyPartyActivityAction = ({ round, action, teamId, teamProgress, teamMembers, now }) => {
+export const applyPartyActivityAction = ({ round, action, teamId, teamProgress, teamMembers, teamIds, now }) => {
   const progress = teamProgress?.[teamId];
   if (!progress || action?.roundId !== round.activityRoundId || round.stage === 'result') return undefined;
   const { activityKind: kind, stage } = round;
@@ -79,7 +91,10 @@ export const applyPartyActivityAction = ({ round, action, teamId, teamProgress, 
   } else if (kind === HIVE_MIND) {
     if (action.misses !== (round.hiveMisses || 0)) return undefined;
     if (stage === 'retry' && action.type === 'retryHive') {
-      return { teamProgress, challengeRound: { ...round, stage: 'playing' } };
+      const hiveCategoryPicker = getHiveCategoryPicker({
+        teamMembers, teamIds, teamId, previousPlayerId: round.hiveCategoryPicker?.playerId,
+      });
+      return { teamProgress, challengeRound: { ...round, stage: 'playing', hiveCategoryPicker } };
     }
     if (stage === 'playing' && action.type === 'judgeActivity' && typeof action.success === 'boolean') {
       if (!action.success) {

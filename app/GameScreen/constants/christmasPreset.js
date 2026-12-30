@@ -77,7 +77,7 @@ export const CHRISTMAS_PRESET = {
     geoGuessr('dk-nyhavn'),
   ],
   denmark: [
-    activity(HIVE_MIND, 'Hive Mind', 'De tegenstanders noemen een categorie, bijvoorbeeld een biersoort, kleur, Europees land of snack. Tel samen af van drie en roep tegelijk elk één antwoord. Zeggen minstens twee spelers hetzelfde? Dan is het gelukt. Zonder match neemt iedereen van je team één slok.'),
+    activity(HIVE_MIND, 'Hive Mind', 'De aangeduide speler van een ander team noemt een categorie, bijvoorbeeld een biersoort, kleur, Europees land of snack. Tel samen af van drie en roep tegelijk elk één antwoord. Zeggen minstens twee spelers hetzelfde? Dan is het gelukt. Zonder match neemt iedereen van je team één slok.'),
     geoGuessr('ee-tallinn-old-town'),
     personalMatch('midnight-adventure'),
   ],
