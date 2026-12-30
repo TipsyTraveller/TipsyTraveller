@@ -246,6 +246,12 @@ import {
   selectMonumentFromPool,
 } from './monumentPool.js';
 import { getTeamPlayers } from '../drinkLedger';
+import {
+  HIVE_MIND_CHALLENGE,
+  HIVE_MIND_CHALLENGE_ID,
+  HIVE_MIND_FALLBACK_CHALLENGE,
+  HIVE_MIND_FALLBACK_CHALLENGE_ID,
+} from './partyActivities';
 import { resolveTimerSeconds } from './roomRules';
 import {
   selectSizeItUpRound,
@@ -284,7 +290,7 @@ export {
 };
 
 export const COUNTRY_WORD_CHALLENGE_TYPE = 'countryWordGuess';
-export const COUNTRY_WORD_EXPLANATION_SECONDS = 7;
+export const COUNTRY_WORD_EXPLANATION_SECONDS = 15;
 export const CHALLENGE_TARGET_ROLES = ['describer', 'performer', 'judge', 'captain', 'respondent'];
 export const CHALLENGE_DRINK_RECIPIENTS = [
   'target',
@@ -556,6 +562,7 @@ export const getCountryWordRound = (
     selectedPlayerName: selectedPlayer.name,
     secretWord: plannedWord || words[hashSeed(`${seed}:word`) % words.length],
     startedAt: null,
+    guessStartedAt: null,
     result: null,
     pointsAwarded: 0,
     durationSeconds: resolveTimerSeconds(Number(challenge.durationSeconds) || 30, timerPace),
@@ -773,7 +780,10 @@ export const getChallengeForStop = (stopIndex, routeStops, challengeId) => {
   const challenges = Array.isArray(stop?.challenges)
     ? stop.challenges
     : Object.values(stop?.challenges || {});
-  const selected = challenges.find((challenge) => challenge.id === challengeId) || challenges[0];
+  const selected = challenges.find((challenge) => challenge.id === challengeId)
+    || (challengeId === HIVE_MIND_CHALLENGE_ID ? HIVE_MIND_CHALLENGE : null)
+    || (challengeId === HIVE_MIND_FALLBACK_CHALLENGE_ID ? HIVE_MIND_FALLBACK_CHALLENGE : null)
+    || challenges[0];
 
   if (stop && selected) {
     const defaultVisuals = STOP_VISUALS[stop.id] || {};

@@ -1,5 +1,11 @@
 import {
-  CHARADES, CHRISTMAS_CHALLENGE_POINTS, HIVE_MIND, PARTY_ACTIVITY_TYPE, SYNCHRONIZED_SIP, WEATHER_SIPS,
+  CHARADES,
+  CHRISTMAS_CHALLENGE_POINTS,
+  HIVE_MIND,
+  HIVE_MIND_MAX_SCORED_ATTEMPTS,
+  PARTY_ACTIVITY_TYPE,
+  SYNCHRONIZED_SIP,
+  WEATHER_SIPS,
 } from './constants/partyActivities';
 import { addDrinksByRule, addDrinksToPlayer, createPlayerDrinkLedger, getTeamPlayers } from './drinkLedger';
 import { CHRISTMAS_EVENT_ID } from './constants/christmasEvent';
@@ -16,20 +22,30 @@ export const getPendingCharadesIndex = (scenario, routeStops, teamId, progress) 
     scenario?.stops?.[stop.id]?.[teamId]?.fixedContent?.kind === CHARADES)
 );
 
-export const hasPartyActivityLanding = (scenario, routeStops, targetLeg, teamId, progress) => (
-  scenario?.stops?.[routeStops[targetLeg]?.id]?.[teamId]?.fixedContent?.type === PARTY_ACTIVITY_TYPE
-  || (targetLeg === routeStops.length - 1 && getPendingCharadesIndex(scenario, routeStops, teamId, progress) >= 0)
-);
+export const hasPartyActivityLanding = (scenario, routeStops, targetLeg, teamId, progress) => {
+  const fixedContent = scenario?.stops?.[routeStops[targetLeg]?.id]?.[teamId]?.fixedContent;
+  const isPlannedActivity = fixedContent?.type === PARTY_ACTIVITY_TYPE
+    && !(fixedContent.kind === HIVE_MIND && progress?.hiveMindPlayed);
+  return isPlannedActivity
+    || (targetLeg === routeStops.length - 1 && getPendingCharadesIndex(scenario, routeStops, teamId, progress) >= 0);
+};
 
-const getHiveCategoryPicker = ({ teamMembers, teamIds, teamId, previousPlayerId }) => {
-  const candidates = teamIds.filter((id) => id !== teamId).flatMap((opponentId) => (
+export const getHiveCategoryPicker = ({ teamMembers, teamIds = [], teamId, previousPlayerId, offset = 0 } = {}) => {
+  const rosterTeamIds = Object.keys(teamMembers || {}).filter((id) => id.startsWith('team'));
+  const orderedTeamIds = [...new Set([...(Array.isArray(teamIds) ? teamIds : []), ...rosterTeamIds])];
+  const candidates = orderedTeamIds.filter((id) => id && id !== teamId).flatMap((opponentId) => (
     getTeamPlayers(teamMembers, opponentId).map(({ playerId, name }, index) => (
       { index, player: { playerId, name, teamId: opponentId } }
     ))
   )).sort((left, right) => left.index - right.index);
   if (!candidates.length) return null;
-  const previousIndex = candidates.findIndex(({ player }) => player.playerId === previousPlayerId);
-  return candidates[(previousIndex + 1) % candidates.length].player;
+  const previousIndex = previousPlayerId
+    ? candidates.findIndex(({ player }) => player.playerId === previousPlayerId)
+    : -1;
+  const nextIndex = previousIndex >= 0
+    ? (previousIndex + 1) % candidates.length
+    : ((Number(offset) || 0) % candidates.length + candidates.length) % candidates.length;
+  return candidates[nextIndex].player;
 };
 
 export const createPartyActivityRound = (challenge, content, actionId, player, roster) => ({
@@ -45,7 +61,10 @@ export const createPartyActivityRound = (challenge, content, actionId, player, r
     selectedPlayerName: player?.name || 'een teamgenoot',
     durationSeconds: challenge.durationSeconds,
   } : {}),
-  ...(content.kind === HIVE_MIND ? { hiveCategoryPicker: getHiveCategoryPicker(roster) } : {}),
+  ...(content.kind === HIVE_MIND ? {
+    hiveCategoryPicker: getHiveCategoryPicker(roster),
+    hiveMisses: 0,
+  } : {}),
   ...(content.kind === SYNCHRONIZED_SIP ? { durationSeconds: challenge.durationSeconds } : {}),
   ...(content.kind === WEATHER_SIPS ? { weatherLocation: content.location } : {}),
   ...(challenge.successPoints ? { activitySuccessPoints: challenge.successPoints } : {}),
@@ -102,23 +121,27 @@ export const applyPartyActivityAction = ({ round, action, teamId, teamProgress, 
     completed = action.success;
     sips = completed ? 1 : 2;
   } else if (kind === HIVE_MIND) {
-    if (action.misses !== (round.hiveMisses || 0)) return undefined;
+    const misses = round.hiveMisses || 0;
+    if (action.misses !== misses) return undefined;
     if (stage === 'retry' && action.type === 'retryHive') {
       const hiveCategoryPicker = getHiveCategoryPicker({
-        teamMembers, teamIds, teamId, previousPlayerId: round.hiveCategoryPicker?.playerId,
+        teamMembers,
+        teamIds,
+        teamId,
+        previousPlayerId: round.hiveCategoryPicker?.playerId,
+        offset: misses,
       });
       return { teamProgress, challengeRound: { ...round, stage: 'playing', hiveCategoryPicker } };
     }
     if (stage === 'playing' && action.type === 'judgeActivity' && typeof action.success === 'boolean') {
       if (!action.success) {
-        const hiveMisses = (round.hiveMisses || 0) + 1;
+        const hiveMisses = misses + 1;
         return {
           teamProgress: addDrinksByRule({ amount: 1, rule: 'wholeTeam', teamId, teamProgress, teamMembers }),
           challengeRound: { ...round, hiveMisses, stage: 'retry' },
         };
       }
-    } else if (stage === 'retry' && action.type === 'finishHive') {
-      completed = false;
+      completed = misses < HIVE_MIND_MAX_SCORED_ATTEMPTS;
     } else {
       return undefined;
     }
@@ -160,10 +183,14 @@ export const applyPartyActivityAction = ({ round, action, teamId, teamProgress, 
       ? getCharadesRemainingSeconds(round, now)
       : (round.activitySuccessPoints || CHRISTMAS_CHALLENGE_POINTS);
   const resultActionId = `${round.activityRoundId}:result`;
+  const playedFlags = {
+    ...(kind === CHARADES ? { charadesPlayed: true } : {}),
+    ...(kind === HIVE_MIND ? { hiveMindPlayed: true } : {}),
+  };
   return {
     teamProgress: awardChallengePoints({
       ...nextProgress,
-      [teamId]: { ...activeProgress, ...(kind === CHARADES ? { charadesPlayed: true } : {}) },
+      [teamId]: { ...activeProgress, ...playedFlags },
     }, teamId, pointsAwarded),
     challengeRound: {
       ...nextRound, stage: 'result', result: completed ? 'completed' : 'failed',

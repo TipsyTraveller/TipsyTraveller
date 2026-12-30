@@ -15,9 +15,15 @@ import {
   SIZE_IT_UP_CHALLENGE_TYPE,
 } from './constants/challenges';
 import { getBetaLandingPlan, getBetaRequiredLanding } from './betaPlannedContent';
-import { CHRISTMAS_EVENT_ID, withPartyRules } from './constants/christmasEvent';
+import { CHRISTMAS_EVENT_ID, withChristmasWordPool, withPartyRules } from './constants/christmasEvent';
 import { QUIZ_CHALLENGE_TYPE } from './constants/quiz';
-import { CHARADES, PARTY_ACTIVITY_TYPE } from './constants/partyActivities';
+import {
+  CHARADES,
+  HIVE_MIND,
+  HIVE_MIND_CHALLENGE_ID,
+  HIVE_MIND_FALLBACK_CHALLENGE_ID,
+  PARTY_ACTIVITY_TYPE,
+} from './constants/partyActivities';
 import { createPartyActivityRound } from './partyActivity';
 import { createQuizRound } from './quizRound';
 import { isPartyEvent, toPlannedRoundContent } from './plannedScenario';
@@ -49,9 +55,17 @@ export const resolveLandingChallenge = ({
   timerPace,
 }) => {
   // At a party every card needs an outcome, otherwise there is nothing to bet on.
-  const landingStop = isPartyEvent(betaScenario) && routeStops[stopIndex]
-    ? { ...routeStops[stopIndex], challenges: routeStops[stopIndex].challenges.filter((item) => item.type || item.targeting?.role).map(withPartyRules) }
-    : routeStops[stopIndex];
+  const routeStop = routeStops[stopIndex];
+  const isChristmas = betaScenario?.eventId === CHRISTMAS_EVENT_ID;
+  const landingStop = isPartyEvent(betaScenario) && routeStop
+    ? {
+      ...routeStop,
+      challenges: routeStop.challenges
+        .filter((item) => item.type || item.targeting?.role)
+        .map(withPartyRules)
+        .map((challenge) => isChristmas ? withChristmasWordPool(challenge) : challenge),
+    }
+    : routeStop;
   const playedStopIds = current.playedBetaStopIdsByTeam?.[teamId] || [];
   const required = getBetaRequiredLanding(betaScenario, routeStops, stopIndex, playedStopIds);
   const stop = required ? {
@@ -64,23 +78,45 @@ export const resolveLandingChallenge = ({
     teamProgress: current.teamProgress,
   });
   const landingPlan = getBetaLandingPlan({ betaScenario, stop: required?.stop || stop, stopIndex, teamId });
-  const christmasPlan = betaScenario?.eventId === CHRISTMAS_EVENT_ID
+  const christmasPlan = isChristmas
     ? betaScenario.stops?.[stop?.id]?.[teamId]
     : null;
-  const challengeId = christmasPlan?.challengeId || getChallengeIdForStop(stop, actionId, {
+  let challengeId = christmasPlan?.challengeId || getChallengeIdForStop(stop, actionId, {
     teamPlayerCount: players.length,
     forceType: isRoadsideDuel ? GEO_GUESSR_CHALLENGE_TYPE : null,
     usedChallengeKeys: current.usedChallengeKeys,
     plannedChallengeId: landingPlan.plannedChallengeId,
   });
-  const challenge = {
+  let plannedContent = christmasPlan
+    ? toPlannedRoundContent(christmasPlan.fixedContent)
+    : landingPlan.getContent(challengeId);
+  let challenge = {
     ...getChallengeForStop(required || isPartyEvent(betaScenario) ? 0 : stopIndex, required || isPartyEvent(betaScenario) ? [stop] : routeStops, challengeId),
     stopIndex,
     ...(required ? { betaSourceStopId: required.stop.id } : {}),
   };
-  const plannedContent = christmasPlan
-    ? toPlannedRoundContent(christmasPlan.fixedContent)
-    : landingPlan.getContent(challengeId);
+
+  if (christmasPlan) {
+    const teamProgressEntry = current?.teamProgress?.[teamId];
+    const hiveMindPlayed = Boolean(teamProgressEntry?.hiveMindPlayed);
+    const isPlannedHiveMind = challenge.type === PARTY_ACTIVITY_TYPE && plannedContent?.kind === HIVE_MIND;
+    const isOrdinaryChristmasCard = !challenge.type && !plannedContent;
+    if (teamProgressEntry && !hiveMindPlayed && isOrdinaryChristmasCard) {
+      challengeId = HIVE_MIND_CHALLENGE_ID;
+      plannedContent = { type: PARTY_ACTIVITY_TYPE, kind: HIVE_MIND };
+      challenge = {
+        ...getChallengeForStop(0, [stop], challengeId),
+        stopIndex,
+      };
+    } else if (hiveMindPlayed && isPlannedHiveMind) {
+      challengeId = HIVE_MIND_FALLBACK_CHALLENGE_ID;
+      plannedContent = null;
+      challenge = {
+        ...getChallengeForStop(0, [stop], challengeId),
+        stopIndex,
+      };
+    }
+  }
   let challengeRound = null;
   let usedMonumentIds = Array.isArray(current.usedMonumentIds) ? current.usedMonumentIds : [];
   let usedSizeRoundIds = Array.isArray(current.usedSizeRoundIds) ? current.usedSizeRoundIds : [];

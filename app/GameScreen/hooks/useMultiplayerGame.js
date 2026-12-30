@@ -32,6 +32,7 @@ import {
 } from '../gameplayState';
 import {
   COUNTRY_WORD_CHALLENGE_TYPE,
+  COUNTRY_WORD_EXPLANATION_SECONDS,
   GEO_GUESSR_CHALLENGE_TYPE,
   getChallengeForStop,
   getChallengeIdForStop,
@@ -70,8 +71,14 @@ import { isBetaScenario, getBetaRequiredLanding } from '../betaPlannedContent';
 import { resolveLandingChallenge } from '../landingChallenge';
 import { QUIZ_CHALLENGE_TYPE } from '../constants/quiz';
 import { applyQuizAction } from '../quizRound';
-import { PARTY_ACTIVITY_TYPE } from '../constants/partyActivities';
-import { applyPartyActivityAction, getOrdinaryChristmasPoints, getPendingCharadesIndex, hasPartyActivityLanding } from '../partyActivity';
+import { HIVE_MIND, PARTY_ACTIVITY_TYPE } from '../constants/partyActivities';
+import {
+  applyPartyActivityAction,
+  getHiveCategoryPicker,
+  getOrdinaryChristmasPoints,
+  getPendingCharadesIndex,
+  hasPartyActivityLanding,
+} from '../partyActivity';
 import {
   getBestGeoTeamGuesses,
   getGeoPhotoDeadline,
@@ -293,13 +300,30 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
       if (!current?.teamProgress || current.sessionId !== gameplay.sessionId) return undefined;
       const teamProgress = normalizeTeamProgressDrinks(current.teamProgress, liveTeamMembers);
       const careerCounters = normalizeCareerCounters(current.careerCounters, liveTeamMembers);
-      const challengeRound = current.phase === 'challenge'
+      let challengeRound = current.phase === 'challenge'
         ? normalizeTargetedChallengeRound(getChallengeForStop(
             current.challengeStopData ? 0 : current.challengeStop,
             current.challengeStopData ? [current.challengeStopData] : routeModel.countryStops,
             current.challengeId
           ), current.challengeRound)
         : current.challengeRound;
+      if (
+        current.phase === 'challenge'
+        && challengeRound?.type === PARTY_ACTIVITY_TYPE
+        && challengeRound.activityKind === HIVE_MIND
+        && challengeRound.stage !== 'result'
+        && !challengeRound.hiveCategoryPicker
+      ) {
+        const hiveCategoryPicker = getHiveCategoryPicker({
+          teamMembers: liveTeamMembers,
+          teamIds: getRequiredTeamIds(gameDataRef.current),
+          teamId: current.activeTeamId,
+          offset: challengeRound.hiveMisses || 0,
+        });
+        if (hiveCategoryPicker) {
+          challengeRound = { ...challengeRound, hiveCategoryPicker };
+        }
+      }
       // RTDB omits empty arrays. Challenge history readers already default missing lists to [].
       if (
         isStructurallyEqual(teamProgress, current.teamProgress)
@@ -793,6 +817,7 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
     gameplay?.roadblock?.id,
     identity.localTeamId,
     isConnected,
+    isHost,
     isRoomExpired,
     now,
     routeModel,
@@ -1049,6 +1074,8 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
 
     const actionType = typeof action === 'object' && action !== null ? action.type : action;
     const isGeoPlayerAction = actionType === 'submitPin' || actionType === 'openGeoMap';
+    const isHostObserver = isHost && !identity.localTeamId;
+    const isCountryWordDismissAction = actionType === 'dismissInstructions';
     const isAutomaticDeadlineAction = [
       'startPinning',
       'timeoutPinning',
@@ -1062,6 +1089,8 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
       if (!identity.localPlayerId || !identity.localTeamId) return false;
     } else if (isAutomaticDeadlineAction) {
       if (!isConnected || isRoomExpired) return false;
+    } else if (isCountryWordDismissAction) {
+      if (!isConnected || isRoomExpired || (!canControlTurn && !isHostObserver)) return false;
     } else if (!canControlTurn) {
       return false;
     }
@@ -1435,6 +1464,24 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
         };
       }
 
+      if (actionType === 'dismissInstructions') {
+        if (challenge.type !== COUNTRY_WORD_CHALLENGE_TYPE || round.stage !== 'playing') {
+          return undefined;
+        }
+        const canDismiss = isHostObserver || (identity.isTeamLeader && current.activeTeamId === identity.localTeamId);
+        if (!canDismiss) return undefined;
+        const currentGuessStartedAt = Number(round.guessStartedAt);
+        if (!Number.isFinite(currentGuessStartedAt) || currentGuessStartedAt <= updatedAt) {
+          return undefined;
+        }
+        return {
+          ...current,
+          revision: (current.revision || 0) + 1,
+          challengeRound: { ...round, guessStartedAt: updatedAt },
+          updatedAt,
+        };
+      }
+
       if (current.activeTeamId !== identity.localTeamId && actionType !== 'timeout') {
         return undefined;
       }
@@ -1443,7 +1490,14 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
         return {
           ...current,
           revision: (current.revision || 0) + 1,
-          challengeRound: { ...round, stage: 'playing', startedAt: updatedAt },
+          challengeRound: {
+            ...round,
+            stage: 'playing',
+            startedAt: updatedAt,
+            ...(challenge.type === COUNTRY_WORD_CHALLENGE_TYPE
+              ? { guessStartedAt: updatedAt + COUNTRY_WORD_EXPLANATION_SECONDS * 1000 }
+              : {}),
+          },
           updatedAt,
         };
       }
@@ -1493,7 +1547,8 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
       }
 
       if (challenge.type !== COUNTRY_WORD_CHALLENGE_TYPE) return undefined;
-      const challengeDeadline = Number(round.startedAt)
+      const wordStart = Number(round.guessStartedAt) || Number(round.startedAt);
+      const challengeDeadline = wordStart
         + (Number(round.durationSeconds) || Number(challenge.durationSeconds) || 30) * 1000;
       if (actionType === 'timeout'
         ? (!challengeDeadline || updatedAt < challengeDeadline)
@@ -1591,6 +1646,7 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
     identity.localPlayerId,
     identity.localTeamId,
     isConnected,
+    isHost,
     isRoomExpired,
     now,
     routeModel.countryStops,

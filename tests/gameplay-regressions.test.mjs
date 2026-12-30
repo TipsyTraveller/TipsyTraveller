@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMultiplayerHarness } from '../scripts/test-support/multiplayerHarness.mjs';
 import {
+  COUNTRY_WORD_EXPLANATION_SECONDS,
   getChallengeIdForStop, getPersonalMatchRound, getTargetedChallengeRound,
   normalizeTargetedChallengeRound, selectTeamTargetPlayer,
 } from '../app/GameScreen/constants/challenges.js';
@@ -255,4 +256,45 @@ test('resolveLandingChallenge rotates players fairly between Describe the Word a
   }
   // Describe the Word -> Match Your Teammate -> Describe the Word picks all 3 teammates once each.
   assert.deepEqual([...picked].sort(), ['Anna', 'Bram', 'Cleo']);
+});
+
+test('countryWordGuess schedules full guessing window after explanation and supports dismissing instructions', async () => {
+  const h = createMultiplayerHarness();
+  await h.land('countryWordGuess');
+  assert.equal(await h.client().updateChallenge('start'), true);
+
+  const started = h.room.gameplay.challengeRound;
+  assert.equal(started.stage, 'playing');
+  assert.equal(started.guessStartedAt, started.startedAt + COUNTRY_WORD_EXPLANATION_SECONDS * 1000);
+  assert.equal(COUNTRY_WORD_EXPLANATION_SECONDS, 15);
+
+  // Rival team cannot dismiss instructions, even if hostDeviceID belongs to a rival player.
+  h.room.hostDeviceID = 'team2-phone';
+  h.advance(3000);
+  assert.equal(await h.client('team2').updateChallenge('dismissInstructions'), false);
+  assert.equal(h.room.gameplay.challengeRound.guessStartedAt, started.guessStartedAt);
+
+  // Active team leader can dismiss instructions early and gets the full guessing duration from that moment.
+  assert.equal(await h.client('team1').updateChallenge('dismissInstructions'), true);
+  const dismissedAt = h.room.gameplay.challengeRound.guessStartedAt;
+  assert.equal(dismissedAt, started.startedAt + 3000);
+  assert.equal(await h.client('team1').updateChallenge('dismissInstructions'), false, 'second dismiss is a no-op');
+
+  // Timeout is rejected before dismissedAt + durationSeconds, then accepted at deadline.
+  h.setTime(dismissedAt + started.durationSeconds * 1000 - 1);
+  assert.equal(await h.client().updateChallenge('timeout'), false);
+  h.advance(1);
+  assert.equal(await h.client().updateChallenge('timeout'), true);
+});
+
+test('countryWordGuess dedicated host screen can dismiss instructions for the room', async () => {
+  const h = createMultiplayerHarness();
+  h.room.hostDeviceID = 'host-laptop';
+  await h.land('countryWordGuess');
+  assert.equal(await h.client('team1').updateChallenge('start'), true);
+  const startedAt = h.room.gameplay.challengeRound.startedAt;
+
+  h.advance(4000);
+  assert.equal(await h.client('host', 'host-laptop').updateChallenge('dismissInstructions'), true);
+  assert.equal(h.room.gameplay.challengeRound.guessStartedAt, startedAt + 4000);
 });

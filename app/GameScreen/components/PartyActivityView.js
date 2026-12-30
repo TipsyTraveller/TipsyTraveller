@@ -1,8 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { CHARADES, HIVE_MIND, SYNCHRONIZED_SIP, WEATHER_SIPS } from '../constants/partyActivities';
+import {
+  CHARADES,
+  CHRISTMAS_CHALLENGE_POINTS,
+  HIVE_MIND,
+  HIVE_MIND_MAX_SCORED_ATTEMPTS,
+  SYNCHRONIZED_SIP,
+  WEATHER_SIPS,
+} from '../constants/partyActivities';
 import { fitText, LINE_HEIGHT } from '../fitText';
-import { getActivityDeadline } from '../partyActivity';
+import { getActivityDeadline, getHiveCategoryPicker } from '../partyActivity';
 import { getCurrentTemperature } from '../services/weather';
 
 function Action({ label, onPress, disabled }) {
@@ -322,17 +329,235 @@ function CharadesActivity({ canAct, canComplete, challenge, compact, isHostScree
   );
 }
 
+function HiveMindActivity({
+  activeTeamId,
+  canAct,
+  canComplete,
+  challenge,
+  compact,
+  gamePieces = [],
+  isHostScreen,
+  send,
+  teamMembers,
+}) {
+  const [pending, setPending] = useState(false);
+  const [bannerWidth, setBannerWidth] = useState(240);
+  const { stage } = challenge;
+  const misses = Number(challenge.hiveMisses) || 0;
+  const attempt = misses + 1;
+  const withinPointLimit = misses < HIVE_MIND_MAX_SCORED_ATTEMPTS;
+  const remainingScored = Math.max(0, HIVE_MIND_MAX_SCORED_ATTEMPTS - misses);
+  const pointsWorth = Number(challenge.activitySuccessPoints) || CHRISTMAS_CHALLENGE_POINTS;
+  const activeController = canComplete && !isHostScreen;
+
+  const picker = challenge.hiveCategoryPicker || getHiveCategoryPicker({
+    teamMembers,
+    teamIds: gamePieces.map((piece) => piece.id),
+    teamId: activeTeamId,
+    offset: misses,
+  });
+  const pickerTeamLabel = picker?.teamId
+    ? (gamePieces.find((piece) => piece.id === picker.teamId)?.label || null)
+    : null;
+  const pickerName = (picker?.name || 'Iemand van een ander team').toUpperCase();
+  const fittedPickerName = fitText(pickerName, {
+    max: isHostScreen ? 28 : compact ? 15 : 20,
+    width: Math.max(120, bannerWidth - 24),
+    height: isHostScreen ? 44 : compact ? 26 : 34,
+  });
+
+  useEffect(() => {
+    setPending(false);
+  }, [challenge.activityRoundId, misses, stage]);
+
+  const submit = async (action) => {
+    if (pending || !canAct) return;
+    setPending(true);
+    try {
+      await send(action);
+    } finally {
+      setPending(false);
+    }
+  };
+
+  if (stage === 'result') {
+    const succeeded = challenge.result === 'completed';
+    const points = Number(challenge.pointsAwarded) || 0;
+    return (
+      <View style={styles.hiveCentered}>
+        <Text style={styles.charadesEyebrow}>{succeeded ? 'HIVE MIND!' : 'GEEN PUNTEN'}</Text>
+        <Text style={[styles.charadesTitle, compact && styles.charadesTitleCompact]}>
+          {succeeded ? `+${points} PUNTEN` : '0 PUNTEN'}
+        </Text>
+        <Text style={[styles.hiveCopy, compact && styles.hiveCopyCompact]}>
+          {`Match bij poging ${attempt}.${misses ? ` ${misses} ${misses === 1 ? 'slok' : 'slokken'} per speler gedronken.` : ''}`}
+        </Text>
+      </View>
+    );
+  }
+
+  if (stage === 'retry') {
+    return (
+      <View style={[styles.hiveContainer, compact && styles.hiveContainerCompact]}>
+        <View style={styles.hiveChipRow}>
+          <View style={[styles.hiveChip, styles.hiveChipDanger]}>
+            <Text style={styles.hiveChipLightText}>{`POGING ${misses} MISLUKT`}</Text>
+          </View>
+          <View style={[styles.hiveChip, styles.hiveChipGold]}>
+            <Text style={styles.hiveChipDarkText}>{`${misses} ${misses === 1 ? 'SLOK' : 'SLOKKEN'}`}</Text>
+          </View>
+        </View>
+
+        <View style={[styles.hiveDrinkBox, compact && styles.hiveDrinkBoxCompact]}>
+          <Text style={styles.hiveDrinkEyebrow}>GEEN MATCH · EERST DRINKEN!</Text>
+          <Text style={[styles.hiveDrinkTitle, compact && styles.hiveDrinkTitleCompact]}>
+            HEEL JULLIE TEAM NEEMT 1 SLOK
+          </Text>
+          <Text style={[styles.hiveDrinkSub, compact && styles.hiveDrinkSubCompact]}>
+            {withinPointLimit
+              ? `Nog ${remainingScored} ${remainingScored === 1 ? 'poging' : 'pogingen'} voor +${pointsWorth} punten.`
+              : `Meer dan ${HIVE_MIND_MAX_SCORED_ATTEMPTS} pogingen: geen punten meer, maar ga door tot het lukt!`}
+          </Text>
+        </View>
+
+        <Text style={[styles.hiveCopy, compact && styles.hiveCopyCompact]}>
+          Na het drinken noemt een nieuwe speler van een ander team een nieuwe categorie.
+        </Text>
+
+        {activeController ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Gedronken, kies nieuwe speler voor volgende categorie"
+            disabled={!canAct || pending}
+            onPress={() => submit({ type: 'retryHive' })}
+            style={({ pressed }) => [
+              styles.hiveFullButton,
+              compact && styles.hiveButtonCompact,
+              (!canAct || pending) && styles.disabled,
+              pressed && canAct && !pending && styles.charadesPressed,
+            ]}
+          >
+            <Text style={[styles.hiveButtonDarkText, compact && styles.hiveButtonTextCompact]}>
+              GEDRONKEN · NIEUWE CATEGORIE
+            </Text>
+          </Pressable>
+        ) : (
+          <View style={[styles.hiveStatusChip, compact && styles.hiveStatusChipCompact]}>
+            <Text style={styles.charadesStatusText}>EERST DRINKEN · DAARNA NIEUWE CATEGORIE</Text>
+          </View>
+        )}
+      </View>
+    );
+  }
+
+  return (
+    <View style={[styles.hiveContainer, compact && styles.hiveContainerCompact]}>
+      <View style={styles.hiveChipRow}>
+        <View style={[styles.hiveChip, withinPointLimit ? styles.hiveChipNavy : styles.hiveChipDanger]}>
+          <Text style={withinPointLimit ? styles.hiveChipGoldText : styles.hiveChipLightText}>
+            {withinPointLimit
+              ? `POGING ${attempt}/${HIVE_MIND_MAX_SCORED_ATTEMPTS} · +${pointsWorth} PTN`
+              : `POGING ${attempt} · 0 PTN`}
+          </Text>
+        </View>
+        {misses > 0 ? (
+          <View style={[styles.hiveChip, styles.hiveChipGold]}>
+            <Text style={styles.hiveChipDarkText}>{`${misses} ${misses === 1 ? 'SLOK' : 'SLOKKEN'}`}</Text>
+          </View>
+        ) : null}
+      </View>
+
+      <View
+        onLayout={(event) => setBannerWidth(event.nativeEvent.layout.width)}
+        style={[styles.hivePickerBox, compact && styles.hivePickerBoxCompact]}
+      >
+        <Text style={styles.hivePickerEyebrow}>
+          {pickerTeamLabel ? `CATEGORIE DOOR · ${pickerTeamLabel.toUpperCase()}` : 'CATEGORIE DOOR'}
+        </Text>
+        <Text
+          allowFontScaling={false}
+          accessibilityLiveRegion="polite"
+          numberOfLines={fittedPickerName.lines}
+          style={[
+            styles.hivePickerName,
+            { fontSize: fittedPickerName.fontSize, lineHeight: fittedPickerName.fontSize * LINE_HEIGHT },
+          ]}
+        >
+          {fittedPickerName.text}
+        </Text>
+        <Text style={[styles.hivePickerHint, compact && styles.hivePickerHintCompact]}>
+          Noemt een categorie (bv. bier, kleur, land of snack)
+        </Text>
+      </View>
+
+      <Text style={[styles.hiveCopy, compact && styles.hiveCopyCompact]}>
+        Tel af van 3 en roep tegelijk 1 woord. Minstens 2 hetzelfde = match! Geen match = eerst drinken en nieuwe categorie.
+      </Text>
+
+      {activeController ? (
+        <View style={styles.hiveActionRow}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Geen match, eerst drinken en opnieuw proberen"
+            disabled={!canAct || pending}
+            onPress={() => submit({ type: 'judgeActivity', success: false })}
+            style={({ pressed }) => [
+              styles.hiveActionButton,
+              styles.hiveFailButton,
+              compact && styles.hiveButtonCompact,
+              (!canAct || pending) && styles.disabled,
+              pressed && canAct && !pending && styles.charadesPressed,
+            ]}
+          >
+            <Text style={[styles.hiveButtonLightText, compact && styles.hiveButtonTextCompact]}>
+              GEEN MATCH
+            </Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Match, minstens twee spelers zeiden hetzelfde woord"
+            disabled={!canAct || pending}
+            onPress={() => submit({ type: 'judgeActivity', success: true })}
+            style={({ pressed }) => [
+              styles.hiveActionButton,
+              styles.hiveSuccessButton,
+              compact && styles.hiveButtonCompact,
+              (!canAct || pending) && styles.disabled,
+              pressed && canAct && !pending && styles.charadesPressed,
+            ]}
+          >
+            <Text style={[styles.hiveButtonDarkText, compact && styles.hiveButtonTextCompact]}>
+              MATCH! (2+)
+            </Text>
+          </Pressable>
+        </View>
+      ) : (
+        <View style={[styles.hiveStatusChip, compact && styles.hiveStatusChipCompact]}>
+          <Text style={styles.charadesStatusText}>
+            {withinPointLimit
+              ? 'TEL AF VAN 3 · ROEP TEGELIJK 1 WOORD!'
+              : 'GEEN PUNTEN MEER · GA DOOR TOT EEN MATCH!'}
+          </Text>
+        </View>
+      )}
+    </View>
+  );
+}
+
 export default function PartyActivityView({
+  activeTeamId,
   challenge,
   canComplete,
   ready = true,
   canFinalizeTimeout,
   compact = false,
+  gamePieces = [],
   isHostScreen,
   getNow,
   onAction,
   players,
   remainingSeconds,
+  teamMembers,
 }) {
   const { stage, activityKind: kind, activityRoundId } = challenge;
   const [syncReady, setSyncReady] = useState(false);
@@ -361,6 +586,22 @@ export default function PartyActivityView({
     );
   }
 
+  if (hiveMind) {
+    return (
+      <HiveMindActivity
+        activeTeamId={activeTeamId}
+        canAct={canAct}
+        canComplete={canComplete}
+        challenge={challenge}
+        compact={compact}
+        gamePieces={gamePieces}
+        isHostScreen={isHostScreen}
+        send={send}
+        teamMembers={teamMembers}
+      />
+    );
+  }
+
   return (
     <ScrollView style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <Text style={styles.title}>{challenge.title}</Text>
@@ -375,17 +616,9 @@ export default function PartyActivityView({
           {syncSip && <Text style={styles.copy}>
             {challenge.result === 'failed' ? 'Iedereen van het spelende team neemt nog één slok.' : 'Dat was tegelijk.'}
           </Text>}
-          {hiveMind && Boolean(challenge.hiveMisses) && <Text style={styles.copy}>{challenge.hiveMisses} {challenge.hiveMisses === 1 ? 'slok' : 'slokken'} per speler voor de missers.</Text>}
         </>
       ) : (
         <>
-          {hiveMind && stage === 'playing' && (
-            <Text style={styles.categoryPicker} accessibilityLiveRegion="polite">
-              {challenge.hiveCategoryPicker
-                ? `${challenge.hiveCategoryPicker.name} kiest de categorie.`
-                : 'Iemand van een ander team kiest de categorie.'}
-            </Text>
-          )}
           <Text style={styles.copy}>{challenge.prompt}</Text>
           {timed && <ActivityClock key={challenge.startedAt}
             deadline={getActivityDeadline(challenge)} getNow={getNow}
@@ -393,19 +626,10 @@ export default function PartyActivityView({
           {canAct && stage === 'ready' && (
             <Action label="Start 15 seconden" onPress={() => send({ type: 'startActivity' })} />
           )}
-          {hiveMind && stage === 'retry' && (
-            <>
-              <Text style={styles.copy}>Geen match. Iedereen van het spelende team neemt één slok.</Text>
-              {canAct && <View style={styles.row}>
-                <Action label="Probeer opnieuw" onPress={() => send({ type: 'retryHive' })} />
-                <Action label="Stoppen" onPress={() => send({ type: 'finishHive' })} />
-              </View>}
-            </>
-          )}
           {canAct && stage === 'playing' && (!syncSip || syncReady) && (
             <View style={styles.row}>
-              <Action label={syncSip ? 'Tegelijk' : 'Match'} onPress={() => judge(true)} />
-              <Action label={syncSip ? 'Meer dan 1 seconde verschil' : 'Geen match'} onPress={() => judge(false)} />
+              <Action label="Tegelijk" onPress={() => judge(true)} />
+              <Action label="Meer dan 1 seconde verschil" onPress={() => judge(false)} />
             </View>
           )}
         </>
@@ -419,7 +643,6 @@ const styles = StyleSheet.create({
   content: { gap: 8, paddingVertical: 2 },
   title: { color: '#20272b', fontSize: 19, fontWeight: '700' },
   copy: { color: '#20272b', fontSize: 15 },
-  categoryPicker: { color: '#22372f', fontSize: 19, fontWeight: '800' },
   credit: { color: '#58504c', fontSize: 11 },
   clock: { color: '#20272b', fontSize: 38, fontWeight: '800', fontVariant: ['tabular-nums'] },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' },
@@ -620,5 +843,229 @@ const styles = StyleSheet.create({
   charadesPressed: {
     opacity: 0.86,
     transform: [{ translateY: 2 }],
+  },
+  hiveCentered: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 8,
+  },
+  hiveContainer: {
+    flex: 1,
+    justifyContent: 'space-between',
+    gap: 8,
+    paddingTop: 6,
+  },
+  hiveContainerCompact: {
+    gap: 5,
+    paddingTop: 4,
+  },
+  hiveChipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 6,
+  },
+  hiveChip: {
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: '#111111',
+  },
+  hiveChipNavy: {
+    backgroundColor: '#2C3E50',
+  },
+  hiveChipDanger: {
+    backgroundColor: '#D71920',
+  },
+  hiveChipGold: {
+    backgroundColor: '#FFD166',
+  },
+  hiveChipGoldText: {
+    color: '#E7B44C',
+    fontFamily: 'dogicapixelbold',
+    fontSize: 8,
+    textTransform: 'uppercase',
+  },
+  hiveChipLightText: {
+    color: '#FFFFFF',
+    fontFamily: 'dogicapixelbold',
+    fontSize: 8,
+    textTransform: 'uppercase',
+  },
+  hiveChipDarkText: {
+    color: '#111111',
+    fontFamily: 'dogicapixelbold',
+    fontSize: 8,
+    textTransform: 'uppercase',
+  },
+  hivePickerBox: {
+    alignSelf: 'stretch',
+    alignItems: 'center',
+    backgroundColor: '#2C3E50',
+    borderWidth: 3,
+    borderColor: '#111111',
+    borderRadius: 9,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    gap: 4,
+  },
+  hivePickerBoxCompact: {
+    borderWidth: 2,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    gap: 2,
+  },
+  hivePickerEyebrow: {
+    color: '#E7B44C',
+    fontFamily: 'dogicapixelbold',
+    fontSize: 8,
+    textAlign: 'center',
+    textTransform: 'uppercase',
+  },
+  hivePickerName: {
+    color: '#FFF1CD',
+    fontFamily: 'dogicapixelbold',
+    textAlign: 'center',
+    textTransform: 'uppercase',
+  },
+  hivePickerHint: {
+    color: '#DCE6F0',
+    fontFamily: 'dogicapixel',
+    fontSize: 8,
+    lineHeight: 12,
+    textAlign: 'center',
+  },
+  hivePickerHintCompact: {
+    fontSize: 7,
+    lineHeight: 10,
+  },
+  hiveDrinkBox: {
+    alignSelf: 'stretch',
+    alignItems: 'center',
+    backgroundColor: '#B3261E',
+    borderWidth: 3,
+    borderColor: '#111111',
+    borderRadius: 9,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    gap: 5,
+  },
+  hiveDrinkBoxCompact: {
+    borderWidth: 2,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    gap: 3,
+  },
+  hiveDrinkEyebrow: {
+    color: '#FFD166',
+    fontFamily: 'dogicapixelbold',
+    fontSize: 8,
+    textAlign: 'center',
+    textTransform: 'uppercase',
+  },
+  hiveDrinkTitle: {
+    color: '#FFFFFF',
+    fontFamily: 'dogicapixelbold',
+    fontSize: 13,
+    lineHeight: 19,
+    textAlign: 'center',
+    textTransform: 'uppercase',
+  },
+  hiveDrinkTitleCompact: {
+    fontSize: 10,
+    lineHeight: 15,
+  },
+  hiveDrinkSub: {
+    color: '#FFF1CD',
+    fontFamily: 'dogicapixel',
+    fontSize: 8,
+    lineHeight: 13,
+    textAlign: 'center',
+  },
+  hiveDrinkSubCompact: {
+    fontSize: 7,
+    lineHeight: 11,
+  },
+  hiveCopy: {
+    color: '#111111',
+    fontFamily: 'dogicapixel',
+    fontSize: 9,
+    lineHeight: 14,
+    textAlign: 'center',
+  },
+  hiveCopyCompact: {
+    fontSize: 8,
+    lineHeight: 12,
+  },
+  hiveActionRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  hiveActionButton: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 44,
+    paddingVertical: 10,
+    paddingHorizontal: 8,
+    borderColor: '#111111',
+    borderRadius: 9,
+    borderWidth: 3,
+    borderBottomWidth: 6,
+  },
+  hiveFullButton: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 44,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    backgroundColor: '#1BA39C',
+    borderColor: '#111111',
+    borderRadius: 9,
+    borderWidth: 3,
+    borderBottomWidth: 6,
+  },
+  hiveButtonCompact: {
+    minHeight: 36,
+    paddingVertical: 7,
+  },
+  hiveSuccessButton: {
+    backgroundColor: '#1BA39C',
+  },
+  hiveFailButton: {
+    backgroundColor: '#E8412F',
+  },
+  hiveButtonDarkText: {
+    color: '#111111',
+    fontFamily: 'dogicapixelbold',
+    fontSize: 10,
+    textAlign: 'center',
+    textTransform: 'uppercase',
+  },
+  hiveButtonLightText: {
+    color: '#FFFFFF',
+    fontFamily: 'dogicapixelbold',
+    fontSize: 10,
+    textAlign: 'center',
+    textTransform: 'uppercase',
+  },
+  hiveButtonTextCompact: {
+    fontSize: 9,
+  },
+  hiveStatusChip: {
+    alignSelf: 'center',
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    backgroundColor: '#FAF3E0',
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: '#111111',
+  },
+  hiveStatusChipCompact: {
+    paddingVertical: 4,
+    paddingHorizontal: 8,
   },
 });

@@ -228,6 +228,18 @@ test('different teams can play the same Christmas minigame with fixed, different
   assert.throws(() => validateChristmasPlan(plan), /al gekozen/);
 });
 
+test('older Christmas plans load with Dutch word choices', () => {
+  const plan = createChristmasPlan();
+  plan.stops.france.team1.contentId = 'croissant';
+  const validated = validateChristmasPlan(plan);
+  const translated = validated.stops.france.team1;
+
+  assert.notEqual(translated.contentId, 'croissant');
+  assert.deepEqual(validateChristmasPlan(validated), validated);
+  const snapshot = createChristmasRoomSnapshot(plan);
+  assert.equal(snapshot.eventScenario.stops.france.team1.fixedContent.word, translated.contentId);
+});
+
 for (const solo of [false, true]) {
   test(`Christmas FR-03 ${solo ? 'lets a solo team move on' : 'runs the secret handoff and timed guess'}`, async () => {
     const h = createMultiplayerHarness({ christmasPlan: createChristmasPlan() });
@@ -305,7 +317,7 @@ test('Christmas word scores and personal sips settle with the bets before the tu
   const h = createMultiplayerHarness({ christmasPlan: createChristmasPlan() });
   await h.land('countryWordGuess');
   const initial = h.room.gameplay;
-  assert.equal(initial.challengeRound.secretWord.toLowerCase(), 'croissant');
+  assert.equal(initial.challengeRound.secretWord, 'chocolademousse');
   const { turnNumber } = initial;
   assert.equal(placeBet(initial, { teamId: 'team2', success: true, sips: 2, turnNumber: turnNumber - 1 }), undefined);
   h.room.gameplay = placeBet(initial, { teamId: 'team2', success: true, sips: 2, turnNumber });
@@ -480,7 +492,7 @@ test('in a Christmas room a guessed word is for the other teams, a missed one fo
   }).challengeRound;
   const snapshot = createChristmasRoomSnapshot();
   const round = land(snapshot.eventScenario, resolveGameRouteStops(snapshot));
-  assert.equal(round.secretWord, 'croissant');
+  assert.equal(round.secretWord, 'chocolademousse');
   assert.deepEqual(round.drinkRules, { success: 'opponents', failure: 'wholeTeam' });
   const names = (rule) => getDrinkRecipientNames({
     playerId: 'a', playerName: 'Anna', rule, teamId: 'team1', teamMembers: party,
@@ -501,10 +513,17 @@ test('in a Christmas room a guessed word is for the other teams, a missed one fo
   };
   assert.deepEqual(drinks(round.drinkRules.success), ['Cleo 2', 'Daan 2']);
   assert.deepEqual(drinks(round.drinkRules.failure), ['Anna 2', 'Bram 2']);
-  // The normal game keeps its own rule.
   const france = DEFAULT_COUNTRY_STOPS.find(({ id }) => id === 'france');
   const words = france.challenges.filter(({ type }) => type === 'countryWordGuess');
-  assert.deepEqual(land(null, [{ ...france, challenges: words }]).drinkRules, { success: 'teamExceptTarget', failure: 'target' });
+  const wordOnlyRoute = [{ ...france, challenges: words }];
+  const unplannedRound = land(buildChristmasScenario(), wordOnlyRoute);
+  const christmasOptions = getChristmasContentOptions(france, words[0].id);
+  assert.ok(christmasOptions.some(({ id }) => id === unplannedRound.secretWord));
+  assert.ok(christmasOptions.every(({ id }) => !words[0].words.includes(id)));
+
+  const normalRound = land(null, wordOnlyRoute);
+  assert.ok(words[0].words.includes(normalRound.secretWord));
+  assert.deepEqual(normalRound.drinkRules, { success: 'teamExceptTarget', failure: 'target' });
 });
 
 test('names on the result sign shrink or wrap instead of being cut off', () => {

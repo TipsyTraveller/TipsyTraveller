@@ -17,6 +17,7 @@ import TurnHandoff from './components/TurnHandoff';
 import TurnSign from './components/TurnSign';
 import {
   COUNTRY_WORD_CHALLENGE_TYPE,
+  COUNTRY_WORD_EXPLANATION_SECONDS,
   didTriggerRoadsideDuel,
   GEO_GUESSR_CHALLENGE_TYPE,
   getChallengeForStop,
@@ -68,8 +69,14 @@ import { canBet, describeBet, getChallengeOutcome, getResultDrinks } from './par
 import { resolveLandingChallenge } from './landingChallenge';
 import { QUIZ_CHALLENGE_TYPE } from './constants/quiz';
 import { applyQuizAction } from './quizRound';
-import { PARTY_ACTIVITY_TYPE } from './constants/partyActivities';
-import { applyPartyActivityAction, getOrdinaryChristmasPoints, getPendingCharadesIndex, hasPartyActivityLanding } from './partyActivity';
+import { HIVE_MIND, PARTY_ACTIVITY_TYPE } from './constants/partyActivities';
+import {
+  applyPartyActivityAction,
+  getHiveCategoryPicker,
+  getOrdinaryChristmasPoints,
+  getPendingCharadesIndex,
+  hasPartyActivityLanding,
+} from './partyActivity';
 import useRouteOverview, { getOverviewRouteSignature } from './hooks/useRouteOverview';
 import {
   addDrinksByRule,
@@ -1269,13 +1276,27 @@ const GameScreen = ({ navigation, route }) => {
     }
 
     if ((actionType === 'start' || actionType === 'ready') && (currentChallenge.stage === 'intro' || currentChallenge.stage === 'secret')) {
-      setCurrentChallenge({ ...currentChallenge, stage: 'playing', startedAt: Date.now() });
+      const startedAt = Date.now();
+      setCurrentChallenge({
+        ...currentChallenge,
+        stage: 'playing',
+        startedAt,
+        guessStartedAt: startedAt + COUNTRY_WORD_EXPLANATION_SECONDS * 1000,
+      });
+      return;
+    }
+    if (actionType === 'dismissInstructions' && currentChallenge.stage === 'playing') {
+      const now = Date.now();
+      if (Number(currentChallenge.guessStartedAt) > now) {
+        setCurrentChallenge({ ...currentChallenge, guessStartedAt: now });
+      }
       return;
     }
     if (!['guessed', 'failed', 'timeout'].includes(actionType) || currentChallenge.stage !== 'playing') {
       return;
     }
-    const wordDeadline = Number(currentChallenge.startedAt)
+    const wordStart = Number(currentChallenge.guessStartedAt) || Number(currentChallenge.startedAt);
+    const wordDeadline = wordStart
       + (Number(currentChallenge.durationSeconds) || 30) * 1000;
     if (actionType === 'timeout' ? Date.now() < wordDeadline : Date.now() >= wordDeadline) return;
 
@@ -2373,6 +2394,8 @@ const GameScreen = ({ navigation, route }) => {
         difficulty={gameData?.difficulty}
         gamePieces={gamePieces}
         getNow={multiplayerEnabled ? multiplayer.serverNow : Date.now}
+        isHost={!multiplayerEnabled || multiplayer.isHost}
+        isHostScreen={Boolean(route?.params?.tv)}
         isTeamLeader={!multiplayerEnabled || multiplayer.isTeamLeader}
         localPlayerId={multiplayer.localPlayerId}
         localTeamId={multiplayerEnabled ? multiplayer.localTeamId : activePiece?.id}
@@ -2468,7 +2491,14 @@ const GameScreen = ({ navigation, route }) => {
           activeTeamColor={activePiece?.color}
           activeTeamLabel={activePiece?.label || 'Team'}
           bet={hasOwnBet ? ownBet : null}
-          categoryPicker={currentChallenge?.stage === 'playing' ? currentChallenge.hiveCategoryPicker?.name : null}
+          categoryPicker={currentChallenge?.stage === 'playing' && currentChallenge?.activityKind === HIVE_MIND
+            ? (currentChallenge.hiveCategoryPicker || getHiveCategoryPicker({
+              teamMembers: currentTeamMembers,
+              teamIds: gamePieces.map((piece) => piece.id),
+              teamId: activePiece?.id,
+              offset: currentChallenge.hiveMisses || 0,
+            }))?.name || null
+            : null}
           challengeTitle={(currentChallenge?.title || 'Opdracht')
             .replace(/\{targetPlayerName\}/g, currentChallenge?.selectedPlayerName || 'Speler')}
           onBet={(success, sips) => partyActions.bet({ teamId: multiplayer.localTeamId, success, sips })}

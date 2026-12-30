@@ -22,7 +22,7 @@ import { fitText, LINE_HEIGHT } from '../fitText';
 import WordResult from './WordResult';
 import { getDrinkRecipientNames } from '../drinkLedger';
 import PartyActivityView from './PartyActivityView';
-import { CHARADES, PARTY_ACTIVITY_TYPE } from '../constants/partyActivities';
+import { CHARADES, HIVE_MIND, PARTY_ACTIVITY_TYPE } from '../constants/partyActivities';
 import { QUIZ_CHALLENGE_TYPE } from '../constants/quiz';
 import {
   getGeoPhotoDeadline,
@@ -141,6 +141,12 @@ const FlagStrip = ({ country }) => {
 };
 
 const BACK_STRIPES = ['#1BA39C', '#FFF1CD', '#E8412F'];
+const COUNTRY_WORD_RULES = [
+  'Describe the secret word to your team.',
+  'Do NOT say any part of the word or translate it.',
+  'No rhyming, gestures, or spelling.',
+  'Get your team to guess before time runs out!',
+];
 
 const CardBack = ({ compact, style }) => (
   <Animated.View pointerEvents="none" style={[styles.cardBackOverlay, style]}>
@@ -187,6 +193,8 @@ const ChallengePopup = ({
   difficulty = 'easy',
   gamePieces = [],
   getNow = Date.now,
+  isHost = false,
+  isHostScreen,
   isTeamLeader = true,
   localPlayerId,
   localTeamId = 'team1',
@@ -215,6 +223,7 @@ const ChallengePopup = ({
   const [remainingSeconds, setRemainingSeconds] = useState(30);
   const [geoClock, setGeoClock] = useState(getNow);
   const [explanationSeconds, setExplanationSeconds] = useState(COUNTRY_WORD_EXPLANATION_SECONDS);
+  const [dismissingExplanation, setDismissingExplanation] = useState(false);
   const [autoAdvanceSeconds, setAutoAdvanceSeconds] = useState(null);
   const timeoutReportedRef = useRef(false);
   const autoAdvanceSentRef = useRef(false);
@@ -289,6 +298,7 @@ const ChallengePopup = ({
   const isQuizChallenge = challenge?.type === QUIZ_CHALLENGE_TYPE;
   const isPartyActivity = challenge?.type === PARTY_ACTIVITY_TYPE;
   const isCharadesActivity = isPartyActivity && challenge?.activityKind === CHARADES;
+  const isHiveMindActivity = isPartyActivity && challenge?.activityKind === HIVE_MIND;
   const sharedStage = challenge?.stage || (
     isGeoGuessrChallenge ? 'photo' : (isCountryWordChallenge || isPersonalMatchChallenge) ? 'result' : 'playing'
   );
@@ -427,14 +437,25 @@ const ChallengePopup = ({
       return undefined;
     }
 
+    const startedAt = Number(challenge.startedAt) || getNow();
+    const explicitGuessStart = Number(challenge.guessStartedAt);
+    const hasExplicitGuessStart = Number.isFinite(explicitGuessStart) && explicitGuessStart > 0;
+    const guessStartedAt = hasExplicitGuessStart ? explicitGuessStart : startedAt;
+    const explanationEndsAt = hasExplicitGuessStart
+      ? guessStartedAt
+      : startedAt + COUNTRY_WORD_EXPLANATION_SECONDS * 1000;
+    const deadline = guessStartedAt + challengeDuration * 1000;
+
     const updateTimer = () => {
-      const elapsed = Math.max(0, getNow() - (Number(challenge.startedAt) || getNow()));
-      const elapsedSeconds = elapsed / 1000;
-      const nextRemaining = Math.max(0, Math.ceil(challengeDuration - elapsedSeconds));
-      const nextExplanation = Math.max(0, Math.ceil(COUNTRY_WORD_EXPLANATION_SECONDS - elapsedSeconds));
+      const now = getNow();
+      const nextExplanation = Math.max(0, Math.ceil((explanationEndsAt - now) / 1000));
+      const nextRemaining = Math.min(
+        challengeDuration,
+        Math.max(0, Math.ceil((deadline - now) / 1000))
+      );
       setRemainingSeconds(nextRemaining);
       setExplanationSeconds(nextExplanation);
-      if (nextRemaining === 0 && canFinalizeTimeout && !timeoutReportedRef.current) {
+      if (now >= deadline && canFinalizeTimeout && !timeoutReportedRef.current) {
         timeoutReportedRef.current = true;
         challengeActionRef.current?.('timeout');
       }
@@ -512,6 +533,24 @@ const ChallengePopup = ({
     isSizeItUpChallenge,
     visible,
   ]);
+
+  const isHostDisplay = Boolean(isHostScreen ?? party?.large);
+  const activeWordPerformer = canComplete && !isHostDisplay;
+  const canDismissExplanation = activeWordPerformer || (isHostDisplay && isHost);
+
+  useEffect(() => {
+    setDismissingExplanation(false);
+  }, [challengeKey, challengeStage, challenge?.guessStartedAt, visible]);
+
+  const handleDismissExplanation = useCallback(async () => {
+    if (dismissingExplanation || !canDismissExplanation) return;
+    setDismissingExplanation(true);
+    try {
+      await challengeActionRef.current?.('dismissInstructions');
+    } finally {
+      setDismissingExplanation(false);
+    }
+  }, [canDismissExplanation, dismissingExplanation]);
 
   const handleComplete = useCallback(() => {
     if (tearing) return;
@@ -731,13 +770,12 @@ const ChallengePopup = ({
   const usesWordResult = isResultCard
     && !isGeoGuessrChallenge
     && !isSizeItUpChallenge
-    && (!isPartyActivity || isCharadesActivity);
+    && (!isPartyActivity || isCharadesActivity || isHiveMindActivity);
   const resultBand = isResultCard ? {
     height: cardHeight - CARD_SHADOW - CARD_BORDER * 2,
     width: cardWidth - CARD_SHADOW - CARD_BORDER - (compact ? STUB_WIDTH_COMPACT : STUB_WIDTH),
   } : null;
-  const isExplaining = canComplete
-    && isCountryWordChallenge
+  const isExplaining = isCountryWordChallenge
     && challengeStage === 'playing'
     && explanationSeconds > 0;
 
@@ -778,6 +816,20 @@ const ChallengePopup = ({
         points: success ? Number(challenge.pointsAwarded) || 0 : 0,
         drinkers: [],
         sips: resolvedPenaltySips,
+      };
+    } else if (isHiveMindActivity) {
+      const success = challenge.result === 'completed';
+      const misses = Number(challenge.hiveMisses) || 0;
+      const attempts = misses + 1;
+      result = {
+        success,
+        title: success ? 'HIVE MIND!' : 'GEEN PUNTEN',
+        detail: success
+          ? `Match bij poging ${attempts}`
+          : `Match pas bij poging ${attempts} (>3)`,
+        points: success ? Number(challenge.pointsAwarded) || 0 : 0,
+        drinkers: misses > 0 ? getDrinkers('wholeTeam') : [],
+        sips: misses,
       };
     } else if (isQuizChallenge) {
       const success = challenge.result === 'completed';
@@ -835,14 +887,72 @@ const ChallengePopup = ({
       );
     }
 
-    if (!canComplete && challengeStage !== 'result') {
+    if (!activeWordPerformer && challengeStage !== 'result') {
+      if (challengeStage === 'playing') {
+        return (
+          <View style={styles.wordCenteredContent}>
+            <Text style={[styles.title, compact && styles.titleCompact, roomy && styles.titleRoomy, styles.wordWatchTitle]}>
+              {isExplaining
+                ? 'GET READY'
+                : challenge.selectedPlayerName
+                  ? `${challenge.selectedPlayerName.toUpperCase()} IS DESCRIBING!`
+                  : 'GUESS THE WORD'}
+            </Text>
+            <Text style={[styles.countdown, isHostDisplay && styles.countdownHost]}>
+              {`00:${String(remainingSeconds).padStart(2, '0')}`}
+            </Text>
+            <Text style={[styles.prompt, compact && styles.promptCompact, roomy && styles.promptRoomy, styles.wordWatchPrompt]}>
+              {isExplaining
+                ? 'Read the instructions! The timer starts shortly.'
+                : 'Guess the secret word before time runs out!'}
+            </Text>
+          </View>
+        );
+      }
+
       return (
-        <View style={styles.wordCenteredContent}>
-          <Text style={[styles.title, compact && styles.titleCompact, roomy && styles.titleRoomy]}>CHALLENGE IN PROGRESS</Text>
-          <Text style={[styles.prompt, compact && styles.promptCompact, roomy && styles.promptRoomy]}>
-            The active team is playing on their team leader's device.
+        <ScrollView
+          style={styles.textScroll}
+          contentContainerStyle={styles.wordWatchScrollContent}
+          showsVerticalScrollIndicator={false}
+        >
+          <Text style={[styles.title, compact && styles.titleCompact, roomy && styles.titleRoomy]}>
+            PASS THE PHONE
           </Text>
-        </View>
+          <Text style={[styles.prompt, compact && styles.promptCompact, roomy && styles.promptRoomy]}>
+            {challenge.selectedPlayerName
+              ? `Give the phone to ${challenge.selectedPlayerName}. Keep the screen hidden from the team.`
+              : 'The active team is getting ready on their team leader’s device.'}
+          </Text>
+          <View style={[styles.hostRulesBox, compact && styles.hostRulesBoxCompact]}>
+            <View style={styles.explanationBadge}>
+              <Text style={styles.explanationBadgeText}>HOW IT WORKS</Text>
+            </View>
+            <View style={styles.explanationList}>
+              {COUNTRY_WORD_RULES.map((rule) => (
+                <View key={rule} style={styles.explanationItem}>
+                  <Text style={styles.bulletPoint}>▸</Text>
+                  <Text
+                    style={[
+                      styles.explanationText,
+                      compact && styles.explanationTextCompact,
+                      isHostDisplay && styles.explanationTextHost,
+                    ]}
+                  >
+                    {rule}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          </View>
+          {challenge.selectedPlayerName ? (
+            <View style={styles.wordStatusChip}>
+              <Text style={styles.wordStatusChipText}>
+                {`WAITING FOR ${challenge.selectedPlayerName.toUpperCase()}`}
+              </Text>
+            </View>
+          ) : null}
+        </ScrollView>
       );
     }
 
@@ -972,7 +1082,9 @@ const ChallengePopup = ({
                           ? 'Team Match'
                           : isCharadesActivity
                             ? 'Beeld uit'
-                            : 'Country Challenge'}
+                            : isHiveMindActivity
+                              ? 'Hive Mind'
+                              : 'Country Challenge'}
                 </Text>
                 {challenge.landmark ? (
                   <View style={styles.landmark}>
@@ -1034,7 +1146,7 @@ const ChallengePopup = ({
                   <Text style={styles.completeButtonText}>
                     {canFinishChallenge
                       ? (challenge.isDetour ? 'Continue Detour' : 'Next Turn')
-                      : canComplete && (isPersonalMatchChallenge || isCharadesActivity) ? 'In Progress' : 'Watching'}
+                      : canComplete && (isPersonalMatchChallenge || isCharadesActivity || isHiveMindActivity) ? 'In Progress' : 'Watching'}
                   </Text>
                   {canFinishChallenge ? null : (
                     <Text style={styles.completeButtonSubText}>{canComplete ? 'Finish the challenge' : `Waiting for ${teamLabel}`}</Text>
@@ -1112,10 +1224,11 @@ const ChallengePopup = ({
                 <QuizView key={challenge.quizRoundId} challenge={challenge} canComplete={canComplete && ready}
                   gamePieces={gamePieces} onChallengeAction={onChallengeAction} teamLabel={teamLabel} />
               ) : isPartyActivity ? (
-                <PartyActivityView key={challenge.activityRoundId} challenge={challenge}
+                <PartyActivityView key={challenge.activityRoundId} activeTeamId={activeTeamId} challenge={challenge}
                   canComplete={canComplete} ready={ready} canFinalizeTimeout={canFinalizeTimeout}
-                  compact={compact} isHostScreen={party?.large} getNow={getNow}
-                  onAction={onChallengeAction} players={teamPlayers} remainingSeconds={remainingSeconds} />
+                  compact={compact} gamePieces={gamePieces} isHostScreen={isHostDisplay} getNow={getNow}
+                  onAction={onChallengeAction} players={teamPlayers} remainingSeconds={remainingSeconds}
+                  teamMembers={teamMembers} />
               ) : isCountryWordChallenge ? renderCountryWordContent() : (
                 <>
                   {/* Only the text scrolls, so the outcome buttons stay on screen on a small phone. */}
@@ -1206,9 +1319,21 @@ const ChallengePopup = ({
           {isExplaining && (
             <View style={styles.explanationOverlay} pointerEvents="auto">
               <View style={styles.explanationDim} />
-              <View style={[styles.explanationModalWrap, compact && styles.explanationModalWrapCompact]}>
+              <View
+                style={[
+                  styles.explanationModalWrap,
+                  compact && styles.explanationModalWrapCompact,
+                  isHostDisplay && styles.explanationModalWrapHost,
+                ]}
+              >
                 <View style={styles.explanationShadow} />
-                <View style={[styles.explanationCard, compact && styles.explanationCardCompact]}>
+                <View
+                  style={[
+                    styles.explanationCard,
+                    compact && styles.explanationCardCompact,
+                    isHostDisplay && styles.explanationCardHost,
+                  ]}
+                >
                   <View style={styles.explanationHeader}>
                     <View style={styles.explanationBadge}>
                       <Text style={styles.explanationBadgeText}>RULES</Text>
@@ -1218,35 +1343,31 @@ const ChallengePopup = ({
                     </Text>
                   </View>
 
-                  <Text style={[styles.explanationTitle, compact && styles.explanationTitleCompact]}>
+                  <Text
+                    style={[
+                      styles.explanationTitle,
+                      compact && styles.explanationTitleCompact,
+                      isHostDisplay && styles.explanationTitleHost,
+                    ]}
+                  >
                     WHAT YOU HAVE TO DO
                   </Text>
 
-                  <View style={styles.explanationList}>
-                    <View style={styles.explanationItem}>
-                      <Text style={styles.bulletPoint}>▸</Text>
-                      <Text style={[styles.explanationText, compact && styles.explanationTextCompact]}>
-                        Describe the secret word to your team.
-                      </Text>
-                    </View>
-                    <View style={styles.explanationItem}>
-                      <Text style={styles.bulletPoint}>▸</Text>
-                      <Text style={[styles.explanationText, compact && styles.explanationTextCompact]}>
-                        Do NOT say any part of the word or translate it.
-                      </Text>
-                    </View>
-                    <View style={styles.explanationItem}>
-                      <Text style={styles.bulletPoint}>▸</Text>
-                      <Text style={[styles.explanationText, compact && styles.explanationTextCompact]}>
-                        No rhyming, gestures, or spelling.
-                      </Text>
-                    </View>
-                    <View style={styles.explanationItem}>
-                      <Text style={styles.bulletPoint}>▸</Text>
-                      <Text style={[styles.explanationText, compact && styles.explanationTextCompact]}>
-                        Get your team to guess before time runs out!
-                      </Text>
-                    </View>
+                  <View style={[styles.explanationList, isHostDisplay && styles.explanationListHost]}>
+                    {COUNTRY_WORD_RULES.map((rule) => (
+                      <View key={rule} style={styles.explanationItem}>
+                        <Text style={[styles.bulletPoint, isHostDisplay && styles.bulletPointHost]}>▸</Text>
+                        <Text
+                          style={[
+                            styles.explanationText,
+                            compact && styles.explanationTextCompact,
+                            isHostDisplay && styles.explanationTextHost,
+                          ]}
+                        >
+                          {rule}
+                        </Text>
+                      </View>
+                    ))}
                   </View>
 
                   <View style={styles.explanationFooter}>
@@ -1254,6 +1375,22 @@ const ChallengePopup = ({
                       <Text style={styles.countdownBadgeLabel}>WORD REVEALS IN</Text>
                       <Text style={styles.countdownBadgeNumber}>{explanationSeconds}s</Text>
                     </View>
+                    {canDismissExplanation ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Skip instructions and reveal the word now"
+                        disabled={!ready || dismissingExplanation}
+                        onPress={handleDismissExplanation}
+                        style={({ pressed }) => [
+                          styles.explanationDismissButton,
+                          compact && styles.explanationDismissButtonCompact,
+                          (!ready || dismissingExplanation) && styles.completeButtonDisabled,
+                          pressed && ready && !dismissingExplanation && styles.completeButtonPressed,
+                        ]}
+                      >
+                        <Text style={styles.explanationDismissText}>SKIP</Text>
+                      </Pressable>
+                    ) : null}
                   </View>
                 </View>
               </View>
@@ -1824,6 +1961,55 @@ const styles = StyleSheet.create({
     lineHeight: 36,
     textAlign: 'center',
   },
+  countdownHost: {
+    marginTop: 14,
+    fontSize: 52,
+    lineHeight: 62,
+  },
+  wordWatchScrollContent: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    paddingVertical: 4,
+  },
+  wordWatchTitle: {
+    textAlign: 'center',
+  },
+  wordWatchPrompt: {
+    textAlign: 'center',
+  },
+  hostRulesBox: {
+    marginTop: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    backgroundColor: '#FAF3E0',
+    borderRadius: 10,
+    borderWidth: 3,
+    borderColor: '#111111',
+    alignItems: 'flex-start',
+  },
+  hostRulesBoxCompact: {
+    marginTop: 8,
+    paddingVertical: 7,
+    paddingHorizontal: 10,
+    borderWidth: 2,
+  },
+  wordStatusChip: {
+    alignSelf: 'center',
+    marginTop: 12,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    backgroundColor: '#FAF3E0',
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: '#111111',
+  },
+  wordStatusChipText: {
+    color: '#2C3E50',
+    fontFamily: 'dogicapixelbold',
+    fontSize: 8,
+    textAlign: 'center',
+    textTransform: 'uppercase',
+  },
   wordActionButtonTight: {
     marginTop: 8,
   },
@@ -1925,6 +2111,11 @@ const styles = StyleSheet.create({
     maxWidth: 440,
     maxHeight: '96%',
   },
+  explanationModalWrapHost: {
+    width: '92%',
+    maxWidth: 560,
+    maxHeight: '94%',
+  },
   explanationShadow: {
     position: 'absolute',
     top: 6,
@@ -1946,6 +2137,10 @@ const styles = StyleSheet.create({
   explanationCardCompact: {
     paddingVertical: 10,
     paddingHorizontal: 14,
+  },
+  explanationCardHost: {
+    paddingVertical: 18,
+    paddingHorizontal: 22,
   },
   explanationHeader: {
     flexDirection: 'row',
@@ -1986,9 +2181,18 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 16,
   },
+  explanationTitleHost: {
+    marginTop: 10,
+    fontSize: 16,
+    lineHeight: 22,
+  },
   explanationList: {
     marginTop: 8,
     gap: 4,
+  },
+  explanationListHost: {
+    marginTop: 10,
+    gap: 7,
   },
   explanationItem: {
     flexDirection: 'row',
@@ -2001,6 +2205,10 @@ const styles = StyleSheet.create({
     fontSize: 9,
     lineHeight: 14,
   },
+  bulletPointHost: {
+    fontSize: 11,
+    lineHeight: 18,
+  },
   explanationText: {
     flex: 1,
     color: '#111111',
@@ -2012,9 +2220,38 @@ const styles = StyleSheet.create({
     fontSize: 8,
     lineHeight: 12,
   },
+  explanationTextHost: {
+    fontSize: 11,
+    lineHeight: 18,
+  },
   explanationFooter: {
     marginTop: 10,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+  },
+  explanationDismissButton: {
+    paddingVertical: 7,
+    paddingHorizontal: 14,
+    backgroundColor: '#1BA39C',
+    borderRadius: 6,
+    borderWidth: 2,
+    borderBottomWidth: 4,
+    borderColor: '#111111',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  explanationDismissButtonCompact: {
+    paddingVertical: 5,
+    paddingHorizontal: 12,
+  },
+  explanationDismissText: {
+    color: '#111111',
+    fontFamily: 'dogicapixelbold',
+    fontSize: 9,
+    textTransform: 'uppercase',
   },
   countdownBadge: {
     flexDirection: 'row',

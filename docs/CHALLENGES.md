@@ -40,8 +40,11 @@ skip fixed Christmas assignments for this challenge.
 The action ID deterministically selects both explainer and secret word.
 
 The active leader device runs `intro → playing → result`: pass the phone, press
-`START`, show a seven-second explanation overlay while the timer runs, then reveal
-the secret for the remaining time. Other clients never receive a secret-display UI.
+`START`, show a 15-second dismissible explanation overlay on both the active phone
+and the host screen (with a `SKIP` button to reveal early), then reveal the secret
+word on the active phone and run the full 30-second guessing timer. Other clients
+and the host screen show the instructions and countdown without ever receiving a
+secret-display UI.
 The synchronized round snapshots `resolvedPenaltySips`. The result is `guessed`,
 `failed`, or `timeout`. A correct guess awards 10 points and assigns the resolved
 sips to everyone on the active team except the describer. Failure or timeout
@@ -165,10 +168,18 @@ detour ends there.
 For Blinde Synchroon-Slok the TV shows 15 seconds. The other teams judge whether
 everyone sipped and set down their glasses within one second of each other. The
 leader records the verdict. The ledger records one sip per player, plus one if
-the team missed. Hive Mind names a player from another team on the phone and
-TV to supply the category. It rotates to another player on a retry. Each miss
-adds one sip per player, and the leader can stop or attempt another answer.
-Both award 10 points for success and zero points for failure.
+the team missed, awarding 10 points for success and zero for failure.
+
+Hive Mind names a player from another team on the phone and TV to supply a
+category while the active team tries to say a matching word (at least two
+matching answers) simultaneously. On a miss, every active teammate drinks one
+sip first and a new opposing player is named for the next category; the team
+cannot quit early and continues until it matches. Matching within 3 attempts
+awards 10 points (`completed`); taking more than 3 attempts awards zero points
+(`failed`). Party bets close after the first miss. In Christmas rooms, each team
+plays Hive Mind once—on its planned Hive Mind stop or by upgrading its first
+ordinary text challenge—and is never forced to play it at the finish if it
+never landed on one.
 
 Slokken op temperatuur loads the current temperature for the planned city from
 Open-Meteo and freezes it for the round. The leader distributes the nonnegative

@@ -40,6 +40,8 @@ export const canBet = (gameplay, teamId) => Boolean(
   && gameplay.challengeRound
   && gameplay.challengeRound.stage !== 'result'
   && gameplay.challengeRound.activityKind !== WEATHER_SIPS
+  && (gameplay.challengeRound.activityKind !== HIVE_MIND
+    || (gameplay.challengeRound.stage === 'playing' && !(gameplay.challengeRound.hiveMisses > 0)))
   && (gameplay.challengeRound.type !== QUIZ_CHALLENGE_TYPE || gameplay.challengeRound.stage === 'answering')
   && gameplay.challengeId !== GEO_GUESSR_CHALLENGE_ID
   && !String(gameplay.challengeId || '').startsWith('guess-the-place')
@@ -118,7 +120,9 @@ export const getResultDrinks = ({ bets = [], challenge, difficulty, getLabel, te
   const outcome = getChallengeOutcome(challenge) ? 'success' : 'failure';
   const rule = challenge.type === PARTY_ACTIVITY_TYPE ? 'wholeTeam' : challenge.drinkRules?.[outcome] || DEFAULT_DRINK_RULES[challenge.type]?.[outcome] || 'none';
   const sips = challenge.activityKind === HIVE_MIND ? (challenge.hiveMisses || 0) : getResolvedPenaltySips(challenge, difficulty);
-  const reason = outcome === 'success' ? 'Opdracht gelukt' : 'Opdracht mislukt';
+  const reason = challenge.activityKind === HIVE_MIND
+    ? (sips === 1 ? '1 misser (al gedronken)' : `${sips} missers (al gedronken)`)
+    : outcome === 'success' ? 'Opdracht gelukt' : 'Opdracht mislukt';
   const player = challenge.selectedPlayerName || 'Speler';
   const quizRecipientId = challenge.quizDrinkTeamId;
   const penalty = challenge.type === QUIZ_CHALLENGE_TYPE

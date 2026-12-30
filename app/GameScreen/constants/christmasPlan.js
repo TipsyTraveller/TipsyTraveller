@@ -1,7 +1,7 @@
 import { getBetaContentOptions } from './betaScenario';
-import { buildChristmasRoute, buildChristmasScenario, CHRISTMAS_CARDS } from './christmasEvent';
+import { buildChristmasRoute, buildChristmasScenario, CHRISTMAS_CARDS, withChristmasWordPool } from './christmasEvent';
 import { CHRISTMAS_PRESET } from './christmasPreset';
-import { COUNTRY_CITY_COORDINATES } from './countryStops';
+import { COUNTRY_CITY_COORDINATES, DEFAULT_COUNTRY_STOPS } from './countryStops';
 import { CHARADES, PARTY_ACTIVITIES, PARTY_ACTIVITY_TYPE, WEATHER_SIPS } from './partyActivities';
 import { QUIZ_CHALLENGE_TYPE, QUIZ_OPTION_COUNT, QUIZ_SIPS_PER_PLAYER, QUIZ_SUCCESS_POINTS } from './quiz';
 
@@ -13,7 +13,7 @@ export const CHRISTMAS_PLAYABLE_STOPS = routeStops.slice(1, -1);
 
 export const getChristmasChallenges = (stop) => [
   ...new Map([...stop.challenges, ...CHRISTMAS_CARDS].map((challenge) => [challenge.id, challenge])).values(),
-].filter((challenge) => challenge.minPlayers <= 3);
+].filter((challenge) => challenge.minPlayers <= 3).map(withChristmasWordPool);
 
 export const getChristmasContentOptions = (stop, challengeId) => (
   getBetaContentOptions({ ...stop, challenges: getChristmasChallenges(stop) }, challengeId, {
@@ -74,7 +74,13 @@ const compileAssignment = (stop, teamId, assignment) => {
     const challenge = getChristmasChallenges(stop).find(({ id }) => id === assignment.challengeId);
     if (!challenge) throw new Error('Onbekende opdracht.');
     const options = getChristmasContentOptions(stop, challenge.id);
-    const option = options.find(({ id }) => id === assignment.contentId);
+    let option = options.find(({ id }) => id === assignment.contentId);
+    if (!option && challenge.type === 'countryWordGuess') {
+      // Older local plans used the bundled country words as content IDs.
+      const country = DEFAULT_COUNTRY_STOPS.find(({ id }) => id === stop.id);
+      const legacyChallenge = country?.challenges.find(({ id }) => id === challenge.id);
+      option = options[legacyChallenge?.words.indexOf(assignment.contentId)];
+    }
     if (options.length && !option) throw new Error('Kies de inhoud van de opdracht.');
     return {
       assignment: { challengeId: challenge.id, ...(option ? { contentId: option.id } : {}) },

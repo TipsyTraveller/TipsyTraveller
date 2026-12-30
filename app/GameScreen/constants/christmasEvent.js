@@ -3,6 +3,31 @@ import { svgPoint } from './mapCoordinates';
 
 export const CHRISTMAS_EVENT_ID = 'christmas';
 
+const CHRISTMAS_WORDS = [
+  'dubbeldekker',
+  'chocolademousse',
+  'sneeuwketting',
+  'maskerbal',
+  'bergpas',
+  'grenscontrole',
+  'kerstkrans',
+  'ijshotel',
+  'poolcirkel',
+  'hondenslee',
+  'schoorsteenveger',
+  'spookkasteel',
+  'winterbanden',
+  'sneeuwkanon',
+  'vuurwerkverbod',
+  'kerstpakket',
+];
+
+export const withChristmasWordPool = (challenge) => (
+  challenge.type === 'countryWordGuess'
+    ? { ...challenge, words: CHRISTMAS_WORDS, wordListVersion: 4 }
+    : challenge
+);
+
 export const isChristmasGame = (gameData) => (
   gameData?.event === CHRISTMAS_EVENT_ID
   || gameData?.eventScenario?.eventId === CHRISTMAS_EVENT_ID

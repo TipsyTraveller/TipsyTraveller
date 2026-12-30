@@ -24,18 +24,18 @@ export const CHRISTMAS_PRESET = {
   ],
   'united-kingdom': [
     charades('sneeuwengel'),
-    word('Stonehenge'),
+    word('dubbeldekker'),
     text('De kerstkoffer', 'Noem om de beurt een voorwerp voor een winterreis. Herhaal eerst de hele lijst in volgorde en voeg dan je voorwerp toe. Haal samen zes voorwerpen binnen 30 seconden.'),
   ],
   france: [
-    word('croissant'),
+    word('chocolademousse'),
     personalMatch('romantic-surprise'),
     geoGuessr('be-atomium'),
   ],
   andorra: [
     sizeItUp('cross-human-tuktuk'),
     charades('sneeuwballengevecht'),
-    word('ski lift'),
+    word('sneeuwketting'),
   ],
   monaco: [
     personalMatch('dance-floor-move'),
@@ -44,7 +44,7 @@ export const CHRISTMAS_PRESET = {
   ],
   italy: [
     geoGuessr('at-hallstatt'),
-    word('gondolier'),
+    word('maskerbal'),
     quiz(
       'Welk geschenk brachten de wijzen in het kerstverhaal mee, naast goud en wierook?',
       ['Saffraan', 'Zilver', 'Mirre', 'Zijde'],
@@ -57,14 +57,14 @@ export const CHRISTMAS_PRESET = {
     personalMatch('harmless-secret'),
   ],
   liechtenstein: [
-    word('Rhine River'),
+    word('bergpas'),
     geoGuessr('de-neuschwanstein'),
     sizeItUp('cross-airliner-arc'),
   ],
   luxembourg: [
-    activity(HIVE_MIND, 'Hive Mind', 'De aangeduide speler van een ander team kiest een categorie, bijvoorbeeld kersteten of winterkleding. Tel samen af van drie en roep tegelijk elk één antwoord. Zeggen minstens twee spelers hetzelfde? Dan is het gelukt. Zonder match neemt iedereen van je team één slok.'),
+    activity(HIVE_MIND, 'Hive Mind', 'De aangeduide speler van een ander team noemt een categorie, bijvoorbeeld kersteten of winterkleding. Tel af van 3 en roep tegelijk elk één woord. Zeggen minstens 2 spelers hetzelfde? Dan is het gelukt! Zonder match neemt heel je team eerst 1 slok en noemt een nieuwe speler een categorie. Binnen 3 pogingen krijg je 10 punten; daarna geen punten meer, maar je gaat door tot het lukt.'),
     text('Kerstkaart in drie talen', 'Breng binnen 30 seconden in drie verschillende talen een kerstgroet die de tafel herkent. Elk teamlid mag helpen.'),
-    word('Schengen'),
+    word('grenscontrole'),
   ],
   netherlands: [
     sizeItUp('cross-palm-bus'),
@@ -72,12 +72,12 @@ export const CHRISTMAS_PRESET = {
     charades('glühweinkraam'),
   ],
   germany: [
-    word('Christmas market'),
+    word('kerstkrans'),
     quiz('Hoeveel kaarsen zitten er op een traditionele adventskrans?', ['Twee', 'Drie', 'Vier', 'Vijf'], 2),
     geoGuessr('dk-nyhavn'),
   ],
   denmark: [
-    activity(HIVE_MIND, 'Hive Mind', 'De aangeduide speler van een ander team noemt een categorie, bijvoorbeeld een biersoort, kleur, Europees land of snack. Tel samen af van drie en roep tegelijk elk één antwoord. Zeggen minstens twee spelers hetzelfde? Dan is het gelukt. Zonder match neemt iedereen van je team één slok.'),
+    activity(HIVE_MIND, 'Hive Mind', 'De aangeduide speler van een ander team noemt een categorie, bijvoorbeeld een biersoort, kleur, Europees land of snack. Tel af van 3 en roep tegelijk elk één woord. Zeggen minstens 2 spelers hetzelfde? Dan is het gelukt! Zonder match neemt heel je team eerst 1 slok en noemt een nieuwe speler een categorie. Binnen 3 pogingen krijg je 10 punten; daarna geen punten meer, maar je gaat door tot het lukt.'),
     geoGuessr('ee-tallinn-old-town'),
     sizeItUp('cross-umbrella-elephant'),
   ],
@@ -93,16 +93,16 @@ export const CHRISTMAS_PRESET = {
       2,
     ),
     sizeItUp('cross-bicycle-ostrich'),
-    word('Dala horse'),
+    word('ijshotel'),
   ],
   finland: [
-    word('Santa Claus'),
+    word('poolcirkel'),
     text('Elfen op de klantenservice', 'De andere teams noemen elk één klacht over een denkbeeldige cadeaulevering. Los beide klachten binnen 30 seconden op met één voorstel per klacht. De woorden sorry en morgen zijn verboden.'),
-    word('reindeer'),
+    word('hondenslee'),
   ],
   estonia: [
     sizeItUp('cross-carryon-human'),
-    word('black bread'),
+    word('schoorsteenveger'),
     geoGuessr('cz-charles-bridge'),
   ],
   latvia: [
@@ -132,10 +132,10 @@ export const CHRISTMAS_PRESET = {
   romania: [
     text('De slechtste kerstuitvinding', 'Verzin in 30 seconden een nutteloze kerstuitvinding. Noem de productnaam, demonstreer hoe het werkt en geef hardop één eerlijke reden waarom niemand het zou kopen.'),
     text('De zoekgeraakte slee', 'Verzin samen in 30 seconden een zoekbericht voor de slee van de kerstman. Noem de plek waar ze voor het laatst gezien is, twee herkenningspunten en een beloning voor de vinder.'),
-    word('Transylvania'),
+    word('spookkasteel'),
   ],
   bulgaria: [
-    word('rose oil'),
+    word('winterbanden'),
     text('Kersttafel op z’n kop', 'De gekozen speler noemt zes dingen op een denkbeeldige kersttafel. Een teamgenoot herhaalt alle zes in omgekeerde volgorde, zonder hulp. Rond beide stappen af binnen 30 seconden.'),
     quiz(
       'Aan welke zee ligt de Bulgaarse havenstad Varna?',
