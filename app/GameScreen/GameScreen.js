@@ -9,6 +9,7 @@ import GameOnboarding from './components/GameOnboarding';
 import GameHud from './components/GameHud';
 import GameScene from './components/GameScene';
 import RaceProgressTracker from './components/RaceProgressTracker';
+import ResultSign from './components/ResultSign';
 import RoadblockOverlay from './components/RoadblockOverlay';
 import RoutePreview from './components/RoutePreview';
 import TurnHandoff from './components/TurnHandoff';
@@ -57,7 +58,7 @@ import BetResults from './components/BetResults';
 import GiftMoment from './components/GiftMoment';
 import useHostThrow from './hooks/useHostThrow';
 import useParty from './hooks/useParty';
-import { canBet } from './party';
+import { canBet, describeBet, getChallengeOutcome, getResultDrinks } from './party';
 import { resolveLandingChallenge } from './landingChallenge';
 import useRouteOverview, { getOverviewRouteSignature } from './hooks/useRouteOverview';
 import {
@@ -106,6 +107,7 @@ import {
 import useGameFeedback from './hooks/useGameFeedback';
 
 const EMPTY_GAME_DATA = {};
+const ANSWER_REVEAL_MS = 5000;
 
 const getFocusedPiece = (gamePieces, teamProgress) => (
   gamePieces.find((piece) => !teamProgress[piece.id]?.isDone) || gamePieces[0]
@@ -2068,8 +2070,10 @@ const GameScreen = ({ navigation, route }) => {
   const hostThrow = useHostThrow(isPartyTv ? multiplayer.gameplay?.currentAction : null, multiplayer.serverNow);
   const turnNumber = multiplayer.gameplay?.turnNumber;
   const betResult = party?.betResult?.turnNumber === turnNumber && state === 'challenge'
-    ? party.betResult.lines || []
+    ? party.betResult.bets || []
     : null;
+  const getLabel = (teamId) => gamePieces.find((piece) => piece.id === teamId)?.label || teamId;
+  const betLines = betResult?.map((bet) => describeBet(bet, getLabel)) || null;
   const ownBet = multiplayer.gameplay?.bets?.[multiplayer.localTeamId];
   const hasOwnBet = ownBet?.turnNumber === turnNumber;
   // Waiting teams get the betting panel instead of the card. Place Duel is played by all.
@@ -2077,6 +2081,19 @@ const GameScreen = ({ navigation, route }) => {
     && multiplayer.localTeamId !== activePiece?.id
     && currentChallenge?.type !== GEO_GUESSR_CHALLENGE_TYPE
     && (hasOwnBet || betResult !== null || canBet(multiplayer.gameplay, multiplayer.localTeamId));
+  const outcome = isPartyTv && state === 'challenge' ? getChallengeOutcome(currentChallenge) : null;
+  const [answerShown, setAnswerShown] = useState(false);
+  // Special cards first reveal their answer to the table; the others go straight to the sign.
+  const revealsAnswer = Boolean(currentChallenge?.type);
+  useEffect(() => {
+    if (outcome === null || !revealsAnswer) return undefined;
+    const reveal = setTimeout(() => setAnswerShown(true), ANSWER_REVEAL_MS);
+    return () => {
+      clearTimeout(reveal);
+      setAnswerShown(false);
+    };
+  }, [outcome, revealsAnswer, turnNumber]);
+  const showResultSign = outcome !== null && (!revealsAnswer || answerShown);
   const betTeams = gamePieces
     .filter((piece) => multiplayer.gameplay?.bets?.[piece.id]?.turnNumber === turnNumber)
     .map((piece) => piece.label);
@@ -2244,7 +2261,7 @@ const GameScreen = ({ navigation, route }) => {
         localTeamId={multiplayerEnabled ? multiplayer.localTeamId : activePiece?.id}
         multiplayerEnabled={multiplayerEnabled}
         teamLabel={activePiece?.label}
-        visible={state === 'challenge' && !showBetPanel}
+        visible={state === 'challenge' && !showBetPanel && !showResultSign}
         party={isPartyRoom ? {
           hasBetResults: Boolean(betResult?.length),
           large: Boolean(route?.params?.tv),
@@ -2293,8 +2310,22 @@ const GameScreen = ({ navigation, route }) => {
           <Text style={styles.hostIntroText}>Kijk naar het grote scherm: eerst de regels en de route.</Text>
         </View>
       ) : null}
-      {betResult?.length && !showBetPanel ? (
-        <BetResults large={Boolean(route?.params?.tv)} lines={betResult} />
+      {showResultSign ? (
+        <ResultSign
+          key={turnNumber}
+          drinks={getResultDrinks({
+            bets: betResult || [], challenge: currentChallenge, difficulty: gameData?.difficulty, getLabel, teamId: activePiece?.id,
+          })}
+          eyebrow={[
+            activePiece?.label || 'Team',
+            [currentChallenge.targetRole, currentChallenge.selectedPlayerName].filter(Boolean).join(' '),
+          ].filter(Boolean).join(' · ')}
+          success={outcome}
+          vehicleImage={activePiece?.model.image}
+        />
+      ) : null}
+      {betLines?.length && !showBetPanel && !showResultSign ? (
+        <BetResults large={Boolean(route?.params?.tv)} lines={betLines} />
       ) : null}
       {showBetPanel ? (
         <BetPanel
@@ -2306,7 +2337,7 @@ const GameScreen = ({ navigation, route }) => {
             .replace(/\{targetPlayerName\}/g, currentChallenge?.selectedPlayerName || 'Speler')}
           onBet={(success, sips) => partyActions.bet({ teamId: multiplayer.localTeamId, success, sips })}
           performer={currentChallenge?.selectedPlayerName}
-          resultLines={betResult}
+          resultLines={betLines}
         />
       ) : null}
       {route?.params?.tv ? (

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { buildChristmasRoute, buildChristmasScenario } from '../app/GameScreen/constants/christmasEvent.js';
 import { normalizeCountryStops, validateGeneratedRoute } from '../app/GameScreen/constants/countryStops.js';
 import { resolveLandingChallenge } from '../app/GameScreen/landingChallenge.js';
-import { canBet, closeGift, placeBet, stepParty } from '../app/GameScreen/party.js';
+import { canBet, closeGift, describeBet, getResultDrinks, placeBet, stepParty } from '../app/GameScreen/party.js';
 
 const routeStops = normalizeCountryStops(buildChristmasRoute());
 const teamIds = ['team1', 'team2', 'team3'];
@@ -45,8 +45,25 @@ test('bets are locked, settle once and make someone drink', () => {
   game = stepParty({ ...game, challengeRound: { ...game.challengeRound, stage: 'result', result: 'completed' } }, members);
   assert.equal(game.teamProgress.team1.playerDrinks['team1-p2'].drinks, 2);
   assert.equal(Object.values(game.teamProgress.team3.playerDrinks).reduce((total, player) => total + player.drinks, 0), 3);
-  assert.equal(game.party.betResult.lines.length, 2);
+  assert.deepEqual(game.party.betResult.bets.map(({ teamId, won, sips }) => ({ teamId, won, sips })), [
+    { teamId: 'team2', won: true, sips: 2 }, { teamId: 'team3', won: false, sips: 3 },
+  ]);
   assert.equal(stepParty(game, members), undefined);
+});
+
+test('the result sign lists the penalty and the bets', () => {
+  const getLabel = (teamId) => `Team ${teamId.slice(-1)}`;
+  const bets = [{ teamId: 'team2', won: true, name: 'Anna', sips: 1 }];
+  const challenge = {
+    stage: 'result', selectedPlayerName: 'Anna', resolvedPenaltySips: 2, drinkRules: { success: 'none', failure: 'wholeTeam' },
+  };
+  const drinks = (result, extra) => getResultDrinks({
+    bets, challenge: { ...challenge, result, ...extra }, getLabel, teamId: 'team1',
+  }).map(({ name, reason, sips }) => [name, reason, sips]);
+  assert.equal(describeBet(bets[0], getLabel), 'Team 2 gokte juist: Anna drinkt 1');
+  assert.deepEqual(drinks('completed'), [['Anna', 'Team 2 gokte juist', 1]]);
+  assert.deepEqual(drinks('failed'), [['Heel Team 1', 'Opdracht mislukt', 2], ['Anna', 'Team 2 gokte juist', 1]]);
+  assert.deepEqual(drinks('missed', { type: 'personal-match', drinkRules: undefined })[0], ['Team 1', 'Iedereen behalve Anna', 2]);
 });
 
 test('each finished round opens exactly one gift and nobody gets two', () => {

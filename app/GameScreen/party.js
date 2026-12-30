@@ -2,7 +2,13 @@
  * Party rules on top of the normal game: betting on the active team and one gift
  * per round. All functions are pure, so the host can run them in a transaction.
  */
-import { GEO_GUESSR_CHALLENGE_TYPE } from './constants/challenges';
+import {
+  COUNTRY_WORD_CHALLENGE_TYPE,
+  GEO_GUESSR_CHALLENGE_TYPE,
+  getResolvedPenaltySips,
+  PERSONAL_MATCH_CHALLENGE_TYPE,
+  SIZE_IT_UP_CHALLENGE_TYPE,
+} from './constants/challenges';
 import { addDrinksByRule } from './drinkLedger';
 
 export const BET_SIPS = [1, 2, 3];
@@ -60,7 +66,7 @@ const settleBets = (gameplay, teamMembers, party) => {
   const stats = { ...party.stats };
   if (round.selectedPlayerId) stats[success ? 'hero' : 'unlucky'] = round.selectedPlayerId;
   let teamProgress = gameplay.teamProgress;
-  const lines = [];
+  const bets = [];
 
   Object.entries(gameplay.bets || {}).forEach(([teamId, bet]) => {
     if (bet.turnNumber !== gameplay.turnNumber) return;
@@ -75,13 +81,46 @@ const settleBets = (gameplay, teamMembers, party) => {
       amount: bet.sips, rule: 'target', teamId: drinker.teamId, playerId: drinker.playerId, teamMembers, teamProgress,
     });
     if (!won) stats.gambler = drinker.playerId;
-    lines.push(`Team ${teamId.slice(-1)} gokte ${won ? 'juist' : 'fout'}: ${drinker.name} drinkt ${bet.sips}`);
+    bets.push({ teamId, won, name: drinker.name, sips: bet.sips });
   });
 
   return {
     teamProgress,
-    party: { ...party, stats, settledTurn: gameplay.turnNumber, betResult: { turnNumber: gameplay.turnNumber, lines } },
+    party: { ...party, stats, settledTurn: gameplay.turnNumber, betResult: { turnNumber: gameplay.turnNumber, bets } },
   };
+};
+
+const describeGuess = ({ teamId, won }, getLabel) => `${getLabel(teamId)} gokte ${won ? 'juist' : 'fout'}`;
+
+export const describeBet = (bet, getLabel) => `${describeGuess(bet, getLabel)}: ${bet.name} drinkt ${bet.sips}`;
+
+// Same fallbacks as the challenge actions that hand out these drinks.
+const DEFAULT_DRINK_RULES = {
+  [COUNTRY_WORD_CHALLENGE_TYPE]: { success: 'teamExceptTarget', failure: 'target' },
+  [PERSONAL_MATCH_CHALLENGE_TYPE]: { success: 'target', failure: 'teamExceptTarget' },
+  [SIZE_IT_UP_CHALLENGE_TYPE]: { success: 'none', failure: 'wholeTeam' },
+};
+
+/** Everyone who drinks after a challenge: its own penalty first, then the bets. */
+export const getResultDrinks = ({ bets = [], challenge, difficulty, getLabel, teamId }) => {
+  const outcome = getChallengeOutcome(challenge) ? 'success' : 'failure';
+  const rule = challenge.drinkRules?.[outcome] || DEFAULT_DRINK_RULES[challenge.type]?.[outcome] || 'none';
+  const sips = getResolvedPenaltySips(challenge, difficulty);
+  const reason = outcome === 'success' ? 'Opdracht gelukt' : 'Opdracht mislukt';
+  const player = challenge.selectedPlayerName || 'Speler';
+  const penalty = {
+    target: { name: player, reason },
+    teamExceptTarget: { name: getLabel(teamId), reason: `Iedereen behalve ${player}` },
+    wholeTeam: { name: `Heel ${getLabel(teamId)}`, reason },
+    opponents: { name: 'Andere teams', reason },
+  }[rule];
+
+  return [
+    ...(penalty && sips > 0 ? [{ key: 'penalty', teamId, sips, ...penalty }] : []),
+    ...bets.map((bet) => ({
+      key: bet.teamId, teamId: bet.teamId, name: bet.name, sips: bet.sips, reason: describeGuess(bet, getLabel),
+    })),
+  ];
 };
 
 export const pickGift = ({ gameplay, teamMembers, party }) => {
