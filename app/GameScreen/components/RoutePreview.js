@@ -4,16 +4,20 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Line, Path, Text as SvgText } from 'react-native-svg';
 import { Vector3 } from 'three';
 import { COUNTRY_CITY_COORDINATES, DURATION_TARGET_MINUTES } from '../constants/countryStops';
+import { CHRISTMAS_CITY_COORDINATES } from '../constants/christmasEvent';
 import { EUROPE_MAP_OVERVIEW_PATH_DATA } from '../constants/europeMapOverviewPath';
 import { geoToEuropeSvgCoords } from '../constants/europeMapPaths';
 import { boardToSvgCoords } from '../constants/monumentPool';
 import { TOURING_CREAM, TOURING_GOLD, TOURING_NAVY, TOURING_TEAL } from '../constants/touringPalette';
 import { FINISH_BONUSES, POINTS_PER_STOP } from '../gameplayState';
 
-const buildOverview = (routeModel) => {
+const buildOverview = (routeModel, isChristmas) => {
   const projectedStops = routeModel.markers.map(boardToSvgCoords);
   const stops = routeModel.countryStops.map((stop, index) => {
-    const center = COUNTRY_CITY_COORDINATES.get(stop.id);
+    const christmasCity = isChristmas ? CHRISTMAS_CITY_COORDINATES[stop.id] : null;
+    const center = christmasCity && christmasCity.city === stop.city
+      ? christmasCity
+      : COUNTRY_CITY_COORDINATES.get(stop.id);
     return center
       ? geoToEuropeSvgCoords(center.longitude, center.latitude)
       : projectedStops[index];
@@ -89,9 +93,9 @@ const placeMapBadges = (stops, scale, bounds) => {
   return positions;
 };
 
-const OverviewMap = ({ routeModel, stacked }) => {
+const OverviewMap = ({ routeModel, isChristmas, stacked }) => {
   const [size, setSize] = useState(null);
-  const overview = useMemo(() => buildOverview(routeModel), [routeModel]);
+  const overview = useMemo(() => buildOverview(routeModel, isChristmas), [routeModel, isChristmas]);
   const scale = size ? Math.max(
     Math.max(overview.spanX, 140) / Math.max(size.width - 48, 1),
     Math.max(overview.spanY, 140) / Math.max(size.height - 48, 1)
@@ -179,7 +183,8 @@ const Itinerary = ({ stops }) => (
 );
 
 const RoutePreview = ({
-  boardMapReady = true, duration = 'long', onClose, routeModel, stops = routeModel?.countryStops ?? [], visible,
+  boardMapReady = true, duration = 'long', isChristmas = false, onClose, routeModel,
+  stops = routeModel?.countryStops ?? [], visible,
 }) => {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -235,12 +240,12 @@ const RoutePreview = ({
 
           {stacked ? (
             <ScrollView focusable style={styles.body} contentContainerStyle={styles.stackedBody}>
-              {hasMap && <OverviewMap routeModel={routeModel} stacked />}
+              {hasMap && <OverviewMap routeModel={routeModel} isChristmas={isChristmas} stacked />}
               <Itinerary stops={stops} />
             </ScrollView>
           ) : (
             <View style={styles.splitBody}>
-              <OverviewMap routeModel={routeModel} />
+              <OverviewMap routeModel={routeModel} isChristmas={isChristmas} />
               <ScrollView focusable style={styles.itinerary}>
                 <Itinerary stops={stops} />
               </ScrollView>

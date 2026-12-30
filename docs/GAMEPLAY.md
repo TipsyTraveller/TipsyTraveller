@@ -31,8 +31,9 @@ Ireland, Portugal, Norway, or Finland and ending in Greece. Selection preserves
 geographic order, unique countries, at least 0.75 board units between stops, turns
 no sharper than 110 degrees, and non-crossing legs. The route families and the
 51-country fallback catalogue are in `constants/countryStops.js`; a session snapshot
-does not change when authored content later changes. A rematch replaces it with a
-new route generated for the same duration. The bundled catalogue provides at least
+does not change when authored content later changes. Regular rematches generate a
+new route for the same duration. Christmas rematches start on the fixed 25-stop
+Iceland-to-Greece itinerary. The bundled catalogue provides at least
 six valid route variants for every duration, and route generation avoids the five
 most recently selected variants for that duration while alternatives remain.
 

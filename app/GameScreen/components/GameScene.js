@@ -46,8 +46,10 @@ const GameScene = memo(({
   diceEnabled,
   fastDiceAnimations = false,
   diceVisible = true,
+  getNow = Date.now,
   holdCamera = false,
   hostThrow = false,
+  submitOnThrow = false,
   detourRouteModels,
   driving,
   gamePieces,
@@ -248,10 +250,12 @@ const GameScene = memo(({
     <BoardDice
       enabled={diceEnabled}
       fastAnimations={fastDiceAnimations}
+      getNow={getNow}
       hostThrow={hostThrow}
       onRollComplete={onDiceRoll}
       onRollStart={onDiceRollStart}
       rollAction={rollAction}
+      submitOnThrow={submitOnThrow}
       visible={diceVisible}
     />
     </GameCanvas>

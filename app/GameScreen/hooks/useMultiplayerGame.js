@@ -60,11 +60,18 @@ import {
   shouldTriggerRoadblock,
 } from '../constants/roadblocks';
 import { getRoomRules } from '../constants/roomRules';
+import { buildChristmasRoute, CHRISTMAS_EVENT_ID } from '../constants/christmasEvent';
 import { incrementTeamCareerCounter, normalizeCareerCounters } from '../careerStats';
 import { getProfile, syncCareerStats } from '../../shared/storage/userSettings';
 import { getFreshRouteSnapshotForDuration } from '../services/countryStopsService';
 import { isBetaScenario, getBetaRequiredLanding } from '../betaPlannedContent';
 import { resolveLandingChallenge } from '../landingChallenge';
+import {
+  getBestGeoTeamGuesses,
+  getGeoPhotoDeadline,
+  getGeoRoundDeadline,
+  updateGeoPlayer,
+} from '../geoGuessrRound';
 import { getPlannedScenario, isPartyEvent } from '../plannedScenario';
 
 const findLocalPlayer = (teamMembers, deviceID) => {
@@ -559,7 +566,7 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
     const action = buildRollAction({
       deviceID,
       gameplay,
-      hostScreen: Boolean(gameDataRef.current?.tvHost),
+      hostScreen: Boolean(gameDataRef.current?.tvHost || isPartyEvent(betaScenario)),
       inputMethod,
       now: now(),
       roomRules: getRoomRules(gameDataRef.current),
@@ -1004,6 +1011,19 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
           timerPace: getRoomRules(gameDataRef.current).challengeTimerPace,
         });
 
+        const challengeRound = landing.challengeRound;
+        const geoRound = challengeRound?.monumentId ? {
+          ...challengeRound,
+          geoRoundId: `${current.sessionId}:${action.id}`,
+          geoPlayers: Object.fromEntries(challengeRound.requiredTeamIds.flatMap((teamId) => (
+            getTeamPlayers(teamMembersRef.current, teamId)
+              .filter(({ deviceID, isBot }) => (
+                deviceID && !isBot && !/^(?:dev-bot|bot|local)-/.test(deviceID)
+              ))
+              .map(({ playerId }) => [playerId, { teamId }])
+          ))),
+        } : null;
+
         return {
           ...current,
           phase: 'challenge',
@@ -1013,7 +1033,7 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
           challengeStop: action.targetLeg,
           challengeStopData: landing.challengeStopData,
           challengeId: landing.challengeId,
-          challengeRound: landing.challengeRound,
+          challengeRound: geoRound || challengeRound,
           ...landing.history,
           roadblock: null,
           updatedAt: completedAt,
@@ -1046,7 +1066,7 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
     if (!enabled || !gameID || !isConnected || isRoomExpired) return false;
 
     const actionType = typeof action === 'object' && action !== null ? action.type : action;
-    const isGeoPinSubmit = actionType === 'submitPin';
+    const isGeoPlayerAction = actionType === 'submitPin' || actionType === 'openGeoMap';
     const isAutomaticDeadlineAction = [
       'startPinning',
       'timeoutPinning',
@@ -1055,10 +1075,8 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
       'timeoutPersonalGuess',
     ].includes(actionType);
 
-    // Any team leader can submit their own team's GeoGuessr pin; other stage transitions
-    // require the active team's leader.
-    if (isGeoPinSubmit) {
-      if (!identity.isTeamLeader || !identity.localTeamId) return false;
+    if (isGeoPlayerAction) {
+      if (!identity.localPlayerId || !identity.localTeamId) return false;
     } else if (isAutomaticDeadlineAction) {
       if (!isConnected || isRoomExpired) return false;
     } else if (!canControlTurn) {
@@ -1079,207 +1097,149 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
       const updatedAt = now();
 
       if (challenge.type === GEO_GUESSR_CHALLENGE_TYPE) {
-        if (actionType === 'startPinning' && round.stage === 'photo') {
-          const photoDeadline = Number(round.photoStartedAt)
-            + (Number(round.photoDurationSeconds) || 0) * 1000;
-          if (!photoDeadline || updatedAt < photoDeadline) return undefined;
-          return {
-            ...current,
-            revision: (current.revision || 0) + 1,
-            challengeRound: {
-              ...round,
-              stage: 'pinning',
-              pinStartedAt: updatedAt,
-            },
-            updatedAt,
-          };
-        }
-
+        if (action?.roundId !== round.geoRoundId) return undefined;
         const requiredTeamIds = Array.isArray(round.requiredTeamIds) && round.requiredTeamIds.length
           ? round.requiredTeamIds
           : getRequiredTeamIds(gameDataRef.current);
+        let nextRound = round;
+        let guesses = round.guesses || {};
 
-        if (actionType === 'submitPin' && round.stage === 'pinning') {
-          const pinTeamId = action?.teamId || identity.localTeamId;
-          if (!pinTeamId || pinTeamId !== identity.localTeamId) return undefined;
-          const pos = action?.position;
-          if (!pos || !Number.isFinite(Number(pos.x)) || !Number.isFinite(Number(pos.y))) {
+        if (round.geoRoundId) {
+          if (round.stage !== 'photo') return undefined;
+          if (isGeoPlayerAction) {
+            const playerId = identity.localPlayerId;
+            const player = updateGeoPlayer(round, playerId, identity.localTeamId, action, updatedAt);
+            if (!player) return undefined;
+            nextRound = { ...round, geoPlayers: { ...round.geoPlayers, [playerId]: player } };
+            if (updatedAt < getGeoRoundDeadline(nextRound)) {
+              return {
+                ...current,
+                revision: (current.revision || 0) + 1,
+                challengeRound: nextRound,
+                updatedAt,
+              };
+            }
+          } else if (actionType !== 'timeoutPinning' || updatedAt < getGeoRoundDeadline(round)) {
             return undefined;
           }
-
-          const cleanPos = { x: Number(pos.x), y: Number(pos.y) };
-          const nextGuesses = {
-            ...(round.guesses || {}),
+          guesses = getBestGeoTeamGuesses(nextRound.geoPlayers);
+        } else if (actionType === 'startPinning' && round.stage === 'photo') {
+          const canOpenEarly = identity.isTeamLeader && current.activeTeamId === identity.localTeamId;
+          if (!canOpenEarly && updatedAt < getGeoPhotoDeadline(round)) return undefined;
+          return {
+            ...current,
+            revision: (current.revision || 0) + 1,
+            challengeRound: { ...round, stage: 'pinning', pinStartedAt: updatedAt },
+            updatedAt,
+          };
+        } else if (round.stage !== 'pinning') {
+          return undefined;
+        } else if (actionType === 'submitPin') {
+          const pinTeamId = identity.localTeamId;
+          if (!identity.isTeamLeader || action.teamId !== pinTeamId
+            || !requiredTeamIds.includes(pinTeamId) || guesses[pinTeamId]) return undefined;
+          const { x, y } = action.position || {};
+          if (!Number.isFinite(x) || !Number.isFinite(y)) return undefined;
+          const position = { x, y };
+          guesses = {
+            ...guesses,
             [pinTeamId]: {
-              x: cleanPos.x,
-              y: cleanPos.y,
-              distanceKm: calculateBoardDistanceKm(cleanPos, round.targetPosition),
+              ...position,
+              distanceKm: calculateBoardDistanceKm(position, round.targetPosition),
               lockedAt: updatedAt,
             },
           };
 
-          // Auto-generate pins for any bot-only teams so human teams don't wait on bots
           requiredTeamIds.forEach((teamId) => {
-            if (!nextGuesses[teamId] && isBotOnlyTeam(teamMembersRef.current, teamId)) {
-              const botPos = generateFallbackPin(
+            if (!guesses[teamId] && isBotOnlyTeam(teamMembersRef.current, teamId)) {
+              const position = generateFallbackPin(
                 round.targetPosition,
                 teamId,
                 `${current.sessionId}:${current.turnNumber}`
               );
-              nextGuesses[teamId] = {
-                x: botPos.x,
-                y: botPos.y,
-                distanceKm: calculateBoardDistanceKm(botPos, round.targetPosition),
+              guesses[teamId] = {
+                ...position,
+                distanceKm: calculateBoardDistanceKm(position, round.targetPosition),
                 isAutoPin: true,
                 lockedAt: updatedAt,
               };
             }
           });
 
-          const allLocked = requiredTeamIds.every((teamId) => Boolean(nextGuesses[teamId]));
-          if (!allLocked) {
+          if (!requiredTeamIds.every((teamId) => guesses[teamId])) {
             return {
               ...current,
               revision: (current.revision || 0) + 1,
-              challengeRound: {
-                ...round,
-                guesses: nextGuesses,
-              },
+              challengeRound: { ...round, guesses },
               updatedAt,
             };
           }
-
-          const evaluation = evaluateGeoGuessrGuesses({
-            guesses: nextGuesses,
-            requiredTeamIds,
-            targetPosition: round.targetPosition,
-            seed: `${current.sessionId}:${current.turnNumber}`,
-            autoFillMissing: true,
-          });
-          const pointsAwarded = Number(challenge.successPoints) || 15;
-          const nextTeamProgress = { ...current.teamProgress };
-
-          evaluation.winnerTeamIds.forEach((winnerId) => {
-            const prev = nextTeamProgress[winnerId] || {};
-            const nextChallengePoints = (Number(prev.challengePoints) || 0) + pointsAwarded;
-            nextTeamProgress[winnerId] = {
-              ...prev,
-              challengePoints: nextChallengePoints,
-              score: getTeamScore({
-                challengePoints: nextChallengePoints,
-                currentLeg: prev.currentLeg,
-                finishPosition: prev.finishPosition,
-              }),
-            };
-          });
-          requiredTeamIds.forEach((teamId) => {
-            if (!evaluation.winnerTeamIds.includes(teamId)) {
-              const prev = nextTeamProgress[teamId] || {};
-              const playerDrinks = createPlayerDrinkLedger(
-                teamMembersRef.current,
-                teamId,
-                prev.playerDrinks,
-                prev.drinks
-              );
-              nextTeamProgress[teamId] = {
-                ...prev,
-                playerDrinks: addDrinksToTeam(playerDrinks, getResolvedPenaltySips(
-                  round.resolvedPenaltySips === undefined ? challenge : round,
-                  gameDataRef.current?.difficulty
-                )),
-              };
-              delete nextTeamProgress[teamId].drinks;
-            }
-          });
-
-          return {
-            ...current,
-            revision: (current.revision || 0) + 1,
-            teamProgress: nextTeamProgress,
-            challengeRound: {
-              ...round,
-              stage: 'result',
-              guesses: evaluation.guesses,
-              winnerTeamIds: evaluation.winnerTeamIds,
-              bestDistanceKm: evaluation.bestDistanceKm,
-              pointsAwarded,
-              drinkAwardId: `${current.sessionId}:${current.turnNumber}:geo-penalty`,
-              resultAt: updatedAt,
-            },
-            updatedAt,
-          };
+        } else if (actionType === 'timeoutPinning') {
+          const pinDeadline = Number(round.pinStartedAt) + Number(round.pinDurationSeconds) * 1000;
+          if (!pinDeadline || updatedAt < pinDeadline) return undefined;
+        } else if (actionType !== 'finalizePinning' || current.activeTeamId !== identity.localTeamId) {
+          return undefined;
         }
 
-        if ((actionType === 'timeoutPinning' || actionType === 'finalizePinning') && round.stage === 'pinning') {
-          if (actionType === 'timeoutPinning') {
-            const pinDeadline = Number(round.pinStartedAt)
-              + (Number(round.pinDurationSeconds) || 0) * 1000;
-            if (!pinDeadline || updatedAt < pinDeadline) return undefined;
-          } else if (current.activeTeamId !== identity.localTeamId) {
-            return undefined;
+        const evaluation = evaluateGeoGuessrGuesses({
+          guesses,
+          requiredTeamIds,
+          targetPosition: round.targetPosition,
+          seed: `${current.sessionId}:${current.turnNumber}`,
+          autoFillMissing: true,
+        });
+        const pointsAwarded = Number(challenge.successPoints) || 15;
+        const nextTeamProgress = { ...current.teamProgress };
+
+        evaluation.winnerTeamIds.forEach((winnerId) => {
+          const prev = nextTeamProgress[winnerId] || {};
+          const nextChallengePoints = (Number(prev.challengePoints) || 0) + pointsAwarded;
+          nextTeamProgress[winnerId] = {
+            ...prev,
+            challengePoints: nextChallengePoints,
+            score: getTeamScore({
+              challengePoints: nextChallengePoints,
+              currentLeg: prev.currentLeg,
+              finishPosition: prev.finishPosition,
+            }),
+          };
+        });
+        requiredTeamIds.forEach((teamId) => {
+          if (!evaluation.winnerTeamIds.includes(teamId)) {
+            const prev = nextTeamProgress[teamId] || {};
+            const playerDrinks = createPlayerDrinkLedger(
+              teamMembersRef.current,
+              teamId,
+              prev.playerDrinks,
+              prev.drinks
+            );
+            nextTeamProgress[teamId] = {
+              ...prev,
+              playerDrinks: addDrinksToTeam(playerDrinks, getResolvedPenaltySips(
+                round.resolvedPenaltySips === undefined ? challenge : round,
+                gameDataRef.current?.difficulty
+              )),
+            };
+            delete nextTeamProgress[teamId].drinks;
           }
-          const evaluation = evaluateGeoGuessrGuesses({
-            guesses: round.guesses || {},
-            requiredTeamIds,
-            targetPosition: round.targetPosition,
-            seed: `${current.sessionId}:${current.turnNumber}`,
-            autoFillMissing: true,
-          });
-          const pointsAwarded = Number(challenge.successPoints) || 15;
-          const nextTeamProgress = { ...current.teamProgress };
+        });
 
-          evaluation.winnerTeamIds.forEach((winnerId) => {
-            const prev = nextTeamProgress[winnerId] || {};
-            const nextChallengePoints = (Number(prev.challengePoints) || 0) + pointsAwarded;
-            nextTeamProgress[winnerId] = {
-              ...prev,
-              challengePoints: nextChallengePoints,
-              score: getTeamScore({
-                challengePoints: nextChallengePoints,
-                currentLeg: prev.currentLeg,
-                finishPosition: prev.finishPosition,
-              }),
-            };
-          });
-          requiredTeamIds.forEach((teamId) => {
-            if (!evaluation.winnerTeamIds.includes(teamId)) {
-              const prev = nextTeamProgress[teamId] || {};
-              const playerDrinks = createPlayerDrinkLedger(
-                teamMembersRef.current,
-                teamId,
-                prev.playerDrinks,
-                prev.drinks
-              );
-              nextTeamProgress[teamId] = {
-                ...prev,
-                playerDrinks: addDrinksToTeam(playerDrinks, getResolvedPenaltySips(
-                  round.resolvedPenaltySips === undefined ? challenge : round,
-                  gameDataRef.current?.difficulty
-                )),
-              };
-              delete nextTeamProgress[teamId].drinks;
-            }
-          });
-
-          return {
-            ...current,
-            revision: (current.revision || 0) + 1,
-            teamProgress: nextTeamProgress,
-            challengeRound: {
-              ...round,
-              stage: 'result',
-              guesses: evaluation.guesses,
-              winnerTeamIds: evaluation.winnerTeamIds,
-              bestDistanceKm: evaluation.bestDistanceKm,
-              pointsAwarded,
-              drinkAwardId: `${current.sessionId}:${current.turnNumber}:geo-penalty`,
-              resultAt: updatedAt,
-            },
-            updatedAt,
-          };
-        }
-
-        return undefined;
+        return {
+          ...current,
+          revision: (current.revision || 0) + 1,
+          teamProgress: nextTeamProgress,
+          challengeRound: {
+            ...nextRound,
+            stage: 'result',
+            guesses: evaluation.guesses,
+            winnerTeamIds: evaluation.winnerTeamIds,
+            bestDistanceKm: evaluation.bestDistanceKm,
+            pointsAwarded,
+            drinkAwardId: `${current.sessionId}:${current.turnNumber}:geo-penalty`,
+            resultAt: updatedAt,
+          },
+          updatedAt,
+        };
       }
 
       if (challenge.type === SIZE_IT_UP_CHALLENGE_TYPE) {
@@ -1610,6 +1570,7 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
     enabled,
     gameID,
     identity.isTeamLeader,
+    identity.localPlayerId,
     identity.localTeamId,
     isConnected,
     isRoomExpired,
@@ -1698,7 +1659,7 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
         return {
           ...current, ...landing.history, revision: (current.revision || 0) + 1,
           challengeStop: stopIndex, challengeStopData: landing.challengeStopData,
-          challengeId: landing.challengeId, challengeRound: landing.challengeRound,
+          challengeId: landing.challengeId, challengeRound: geoRound || challengeRound,
           careerCounters: incrementTeamCareerCounter(current.careerCounters, teamMembersRef.current, current.activeTeamId, 'challengesCompleted'),
           updatedAt,
         };
@@ -1837,13 +1798,13 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
     const currentRouteStops = routeSnapshot.exists()
       ? routeSnapshot.val()
       : gameDataRef.current?.routeStops;
-    // A beta scenario repeats exactly: same frozen route and content, clean progress.
-    const nextRouteStops = isBetaScenario(betaScenarioRef.current)
-      ? currentRouteStops
-      : await getFreshRouteSnapshotForDuration(
-          gameDataRef.current?.duration,
-          currentRouteStops
-        );
+    const scenario = betaScenarioRef.current;
+    let nextRouteStops = currentRouteStops;
+    if (scenario?.eventId === CHRISTMAS_EVENT_ID) {
+      nextRouteStops = buildChristmasRoute();
+    } else if (!isBetaScenario(scenario)) {
+      nextRouteStops = await getFreshRouteSnapshotForDuration(gameDataRef.current?.duration, currentRouteStops);
+    }
     const nextGameplay = createInitialGameplay(
       { ...gameDataRef.current, routeStops: nextRouteStops },
       now(),

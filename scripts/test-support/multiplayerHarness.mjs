@@ -79,8 +79,8 @@ export function createMultiplayerHarness() {
     },
     Date: class extends Date { static now() { return clock; } }, console,
   }, { filename: filename.pathname });
-  const client = (team = room.gameplay.activeTeamId) => {
-    device = `${team}-phone`;
+  const client = (team = room.gameplay.activeTeamId, deviceId = `${team}-phone`) => {
+    device = deviceId;
     stateIndex = 0;
     return exports.default({ enabled: true, gameID: 'test', gameData: room, routeModel, teamMembers: members });
   };

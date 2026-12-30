@@ -96,6 +96,12 @@ live/device checks remain separate from the local transaction harness.
    Size It Up resize/timeout/reveal. For Size It Up, verify 14.99% and 15% errors pass,
    an error just above 15% fails, failure assigns the scaled sip penalty to every
    active-team player exactly once, and no result changes challenge points.
+   For GeoGuessr, use two teammates and a player on another team. Open the map
+   at different times, verify each gets the full pin timer, and leave one player
+   on the photo until the map opens automatically. Reopen one device mid-timer
+   and check that its deadline persists. Verify each player can lock one pin and
+   the result waits for the remaining players, uses the closest pin per team,
+   and awards points once. Check tap, drag, pinch, and zoom buttons on a phone.
 5. During Size It Up, confirm only the active leader can adjust or lock the estimate,
    other devices show the in-progress state, and every client converges on the same
    pair, estimate, result, and drinks. Disconnect the leader before expiry and verify

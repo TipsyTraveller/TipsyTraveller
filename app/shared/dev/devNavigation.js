@@ -1,6 +1,7 @@
 import { createNavigationContainerRef } from '@react-navigation/native';
 import { getOrCreateDevDeviceId, createLiveTestRoom } from './devFirebaseService';
 import { getStopsForDuration } from '../../GameScreen/constants/countryStops';
+import { buildChristmasRoute, buildChristmasScenario } from '../../GameScreen/constants/christmasEvent';
 import { getCountryStops } from '../../GameScreen/services/countryStopsService';
 
 export const navigationRef = createNavigationContainerRef();
@@ -35,11 +36,13 @@ export const getCurrentRouteInfo = () => {
  * Starts GameScreen directly with mock data, bypassing lobby and character selection entirely.
  */
 export const startInstantGameScreen = async ({
-  teamCount = 2, teamModels, duration = 'long', routeStops, devRoadblockTest = false,
+  teamCount = 2, teamModels, duration = 'long', routeStops, devRoadblockTest = false, christmas = false,
 } = {}) => {
   const isThreeTeams = teamCount === 3;
   const deviceID = await getOrCreateDevDeviceId();
-  const availableStops = routeStops || await getCountryStops();
+  const selectedStops = christmas
+    ? buildChristmasRoute()
+    : getStopsForDuration(routeStops || await getCountryStops(), duration);
 
   const mockGameData = {
     difficulty: 'medium',
@@ -52,7 +55,8 @@ export const startInstantGameScreen = async ({
       team2: 'car2',
       ...(isThreeTeams ? { team3: 'car3' } : {}),
     },
-    routeStops: getStopsForDuration(availableStops, duration),
+    routeStops: selectedStops,
+    ...(christmas ? { eventScenario: buildChristmasScenario() } : {}),
   };
 
   const mockTeamMembers = {

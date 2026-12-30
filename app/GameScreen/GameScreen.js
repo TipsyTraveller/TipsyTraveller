@@ -51,6 +51,7 @@ import useMultiplayerGame from './hooks/useMultiplayerGame';
 import Snowfall from '../shared/christmas/Snowfall';
 import { getBetaLandingPlan, getBetaRequiredLanding, isBetaScenario } from './betaPlannedContent';
 import { getPlannedScenario, isPartyEvent } from './plannedScenario';
+import { CHRISTMAS_EVENT_ID } from './constants/christmasEvent';
 import TvPanel from './components/TvPanel';
 import RotateHint from '../shared/components/RotateHint';
 import BetPanel from './components/BetPanel';
@@ -135,10 +136,13 @@ const useLatestCallback = (callback) => {
 
 const GameScreen = ({ navigation, route }) => {
   const gameData = route?.params?.gameData || EMPTY_GAME_DATA;
+  const plannedScenario = getPlannedScenario(gameData);
   const roomRules = useMemo(() => getRoomRules(gameData), [gameData?.roomRules]);
   const gameID = route?.params?.gameID;
   const teamMembers = route?.params?.teamMembers;
   const multiplayerEnabled = Boolean(gameID && !String(gameID).startsWith('DEV-'));
+  const isPartyRoom = multiplayerEnabled && isPartyEvent(plannedScenario);
+  const hasSyncedThrow = multiplayerEnabled && (Boolean(gameData?.tvHost) || isPartyRoom);
   const isFocused = useIsFocused();
 
   useEffect(() => {
@@ -719,8 +723,7 @@ const GameScreen = ({ navigation, route }) => {
       multiplayer.rematch().catch((error) => console.log('Unable to start rematch', error));
       return;
     }
-    // A beta scenario repeats exactly; ordinary games draw a fresh route.
-    const nextStops = isBetaScenario(getPlannedScenario(gameData))
+    const nextStops = isBetaScenario(plannedScenario) || isPartyEvent(plannedScenario)
       ? routeStops
       : await getFreshRouteSnapshotForDuration(
           gameData?.duration || 'long',
@@ -857,10 +860,10 @@ const GameScreen = ({ navigation, route }) => {
 
   const handleCountryWordAction = (action) => {
     if (multiplayerEnabled) {
-      multiplayer.updateChallenge(action).catch((error) => {
+      return multiplayer.updateChallenge(action).catch((error) => {
         console.log('Unable to update synchronized challenge', error);
+        return false;
       });
-      return;
     }
 
     if (!currentChallenge) return;
@@ -1305,10 +1308,13 @@ const GameScreen = ({ navigation, route }) => {
     });
   }, [currentTeamMembers, multiplayer, multiplayerEnabled]);
 
-  const handleDiceRollStart = () => {
+  const handleDiceRollStart = (value) => {
     if (routeOverview.blocksRoll) return;
-    if (state === 'waiting' && (!multiplayerEnabled || multiplayer.canControlTurn)) {
+    if (state === 'waiting' && (!multiplayerEnabled || (multiplayer.canControlTurn && multiplayer.isConnected))) {
       setState('rolling');
+      if (hasSyncedThrow && Number.isFinite(Number(value))) {
+        requestRoll(value, 'boardDice');
+      }
     }
   };
 
@@ -1811,8 +1817,8 @@ const GameScreen = ({ navigation, route }) => {
   routeModelRef.current = routeModel;
 
   useEffect(() => {
-    // A beta scenario is a frozen snapshot: live catalogue edits must not alter it.
-    if (Platform.OS !== 'web' || multiplayerEnabled || isBetaScenario(getPlannedScenario(gameData))) {
+    if (Platform.OS !== 'web' || multiplayerEnabled
+      || isBetaScenario(plannedScenario) || isPartyEvent(plannedScenario)) {
       return undefined;
     }
     return subscribeCountryStops(
@@ -1834,7 +1840,7 @@ const GameScreen = ({ navigation, route }) => {
         console.warn('Unable to subscribe to authored country stops:', error);
       }
     );
-  }, [getPlannedScenario(gameData), gameData?.duration, multiplayerEnabled]);
+  }, [gameData?.duration, gameData?.routeStops, multiplayerEnabled, plannedScenario]);
 
   useEffect(() => {
     const unsubRoll = devEventBus.on('dev:forceRoll', ({ value }) => {
@@ -2058,7 +2064,6 @@ const GameScreen = ({ navigation, route }) => {
     routeModel.stopNames.length - 1
   )];
   const progress = `${currentLeg + 1} / ${routeModel.finalStopIndex + 1}`;
-  const isPartyRoom = multiplayerEnabled && isPartyEvent(getPlannedScenario(gameData));
   const partyActions = useParty({
     enabled: isPartyRoom, gameID, gameplay: multiplayer.gameplay,
     isHost: multiplayer.isHost, teamMembers: currentTeamMembers,
@@ -2067,10 +2072,13 @@ const GameScreen = ({ navigation, route }) => {
   const gift = party?.gift || null;
   const isPartyTv = isPartyRoom && Boolean(route?.params?.tv);
   const [turnSignShowing, setTurnSignShowing] = useState(false);
-  const hostThrow = useHostThrow(isPartyTv ? multiplayer.gameplay?.currentAction : null, multiplayer.serverNow);
+  const replayThrow = hasSyncedThrow || isPartyTv;
+  const hostThrow = useHostThrow(replayThrow ? multiplayer.gameplay?.currentAction : null, multiplayer.serverNow);
+  const isThrowInProgress = hostThrow || (hasSyncedThrow && state === 'rolling');
   const turnNumber = multiplayer.gameplay?.turnNumber;
-  const betResult = party?.betResult?.turnNumber === turnNumber && state === 'challenge'
-    ? party.betResult.bets || []
+  const settledBet = party?.betResult;
+  const betResult = settledBet && settledBet.turnNumber === turnNumber && state === 'challenge'
+    ? settledBet.bets || []
     : null;
   const getLabel = (teamId) => gamePieces.find((piece) => piece.id === teamId)?.label || teamId;
   const betLines = betResult?.map((bet) => describeBet(bet, getLabel)) || null;
@@ -2120,8 +2128,10 @@ const GameScreen = ({ navigation, route }) => {
         diceEnabled={canRoll && !placementRequest}
         fastDiceAnimations={roomRules.fastDiceAnimations}
         diceVisible={!placementRequest && state !== 'roadblock'}
-        holdCamera={hostThrow}
-        hostThrow={isPartyTv}
+        getNow={multiplayerEnabled ? multiplayer.serverNow : Date.now}
+        holdCamera={isThrowInProgress}
+        hostThrow={replayThrow}
+        submitOnThrow={hasSyncedThrow}
         detourRouteModels={detourRouteModels}
         activeDetourTeamId={activeDetour ? activePiece?.id : null}
         driving={state === 'moving'}
@@ -2163,7 +2173,7 @@ const GameScreen = ({ navigation, route }) => {
 
       <Snowfall />
       {/* The challenge card and road sign need the full screen; during a throw the menu would give away the roll. */}
-      {state !== 'challenge' && !hostThrow && !turnSignShowing ? (
+      {state !== 'challenge' && !isThrowInProgress && !turnSignShowing ? (
         <GameHud
           activeTeamColor={activePiece?.color}
           activeTeamId={activePiece?.id}
@@ -2258,6 +2268,7 @@ const GameScreen = ({ navigation, route }) => {
         gamePieces={gamePieces}
         getNow={multiplayerEnabled ? multiplayer.serverNow : Date.now}
         isTeamLeader={!multiplayerEnabled || multiplayer.isTeamLeader}
+        localPlayerId={multiplayer.localPlayerId}
         localTeamId={multiplayerEnabled ? multiplayer.localTeamId : activePiece?.id}
         multiplayerEnabled={multiplayerEnabled}
         teamLabel={activePiece?.label}
@@ -2279,6 +2290,7 @@ const GameScreen = ({ navigation, route }) => {
       <RoutePreview
         boardMapReady={boardMapReady}
         duration={gameData.duration}
+        isChristmas={plannedScenario?.eventId === CHRISTMAS_EVENT_ID}
         onClose={() => {
           routeOverview.dismiss();
           if (route?.params?.tv && isPartyRoom) partyActions.endIntro();

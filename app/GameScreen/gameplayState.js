@@ -81,7 +81,7 @@ export const getRollTiming = ({ fromLeg, hostScreen = false, roomRules, routeMod
   const moveCount = Math.max(targetLeg - fromLeg, 0);
   const timingMultiplier = getDiceTimingMultiplier(roomRules);
   const resultDuration = hostScreen
-    ? (DICE_THROW_DURATION + DICE_RESULT_DURATION + HOST_THROW_BUFFER) * 1000
+    ? (DICE_THROW_DURATION + DICE_RESULT_DURATION * timingMultiplier + HOST_THROW_BUFFER) * 1000
     : (DICE_RESULT_DURATION + DICE_RESULT_EXIT_BUFFER) * timingMultiplier * 1000;
   const revealDuration = getPathRevealDuration(moveCount) * timingMultiplier * 1000 + 80;
   const movementDuration = Math.max(

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, G, Line, Path, Rect } from 'react-native-svg';
 import {
@@ -28,8 +28,8 @@ const MAX_MAP_ZOOM = 4;
 const INITIAL_MAP_ZOOM = 2.4;
 const RESULT_MAP_ZOOM = 1.8;
 const RESULT_MAP_PADDING = 0.09;
-const DETAILED_MAP_ZOOM_THRESHOLD = 2.25;
 const MAP_GESTURE_MOVE_THRESHOLD = 5;
+const EMPTY_GUESSES = {};
 const MAP_ASPECT_RATIO = EUROPE_SVG_VIEWBOX.width / EUROPE_SVG_VIEWBOX.height;
 
 const getTouchPoint = (touch) => ({
@@ -58,12 +58,12 @@ const getTouchMetrics = (nativeEvent) => {
   return { centroid, distance, touchCount: points.length };
 };
 
-const GeoGuessrEuropeMap = ({
+const GeoGuessrEuropeMap = memo(({
   canPlacePin,
   compact,
   draftPosition,
   gamePieces = [],
-  guesses = {},
+  guesses = EMPTY_GUESSES,
   onSelectPosition,
   revealTarget = false,
   targetPosition,
@@ -160,19 +160,16 @@ const GeoGuessrEuropeMap = ({
   };
 
   const scheduleMapView = (nextView) => {
-    const crossedDetailThreshold = (
-      mapViewRef.current.zoom >= DETAILED_MAP_ZOOM_THRESHOLD
-    ) !== (nextView.zoom >= DETAILED_MAP_ZOOM_THRESHOLD);
     mapViewRef.current = nextView;
     pendingMapView.current = nextView;
-    if (crossedDetailThreshold) setMapView(nextView);
     if (mapUpdateFrame.current !== null) return;
     mapUpdateFrame.current = requestAnimationFrame(() => {
       mapUpdateFrame.current = null;
       if (!pendingMapView.current) return;
       const pendingView = pendingMapView.current;
       pendingMapView.current = null;
-      mapSvgRef.current?.setNativeProps(getNativeViewBox(pendingView));
+      if (Platform.OS === 'web') setMapView(pendingView);
+      else mapSvgRef.current?.setNativeProps(getNativeViewBox(pendingView));
     });
   };
 
@@ -228,6 +225,7 @@ const GeoGuessrEuropeMap = ({
       || distanceDelta > MAP_GESTURE_MOVE_THRESHOLD) {
       activeGesture.moved = true;
     }
+    if (!activeGesture.moved) return;
 
     const width = Math.max(1, mapLayout.width);
     const height = Math.max(1, mapLayout.height);
@@ -329,6 +327,7 @@ const GeoGuessrEuropeMap = ({
     >
       <Svg
         ref={mapSvgRef}
+        pointerEvents="none"
         viewBox={viewBoxString}
         width="100%"
         height="100%"
@@ -342,9 +341,7 @@ const GeoGuessrEuropeMap = ({
           fill="#223144"
         />
         <Path
-          d={revealTarget || mapView.zoom >= DETAILED_MAP_ZOOM_THRESHOLD
-            ? EUROPE_MAP_FILL_PATH_DATA
-            : EUROPE_MAP_OVERVIEW_PATH_DATA}
+          d={revealTarget ? EUROPE_MAP_FILL_PATH_DATA : EUROPE_MAP_OVERVIEW_PATH_DATA}
           fill="#FFF1CD"
           fillRule="evenodd"
           stroke="#7C8791"
@@ -478,7 +475,7 @@ const GeoGuessrEuropeMap = ({
       )}
     </View>
   );
-};
+});
 
 export default function GeoGuessrDuelView({
   canComplete = true,
@@ -490,9 +487,12 @@ export default function GeoGuessrDuelView({
   multiplayerEnabled = false,
   onChallengeAction,
   penaltySips = 0,
+  personalTimer = false,
+  personalPinLocked = false,
+  personalSpectator = false,
   remainingSeconds = 18,
+  stage = challenge?.stage || 'photo',
 }) {
-  const stage = challenge?.stage || 'photo';
   const requiredTeamIds = useMemo(
     () => (
       Array.isArray(challenge?.requiredTeamIds) && challenge.requiredTeamIds.length
@@ -599,12 +599,12 @@ export default function GeoGuessrDuelView({
     [gamePieces]
   );
 
-  const guesses = challenge?.guesses || {};
+  const guesses = challenge?.guesses || EMPTY_GUESSES;
   const hasLockedMultiplayerPin = Boolean(multiplayerEnabled && localTeamId && guesses[localTeamId]);
   const canCurrentDevicePin = stage === 'pinning' && (
-    multiplayerEnabled
+    personalTimer || (multiplayerEnabled
       ? (isTeamLeader && Boolean(localTeamId) && !hasLockedMultiplayerPin)
-      : true
+      : true)
   );
 
   if (stage === 'photo') {
@@ -645,7 +645,7 @@ export default function GeoGuessrDuelView({
                   accessibilityLabel="Retry loading photo"
                   style={({ pressed }) => [styles.photoRetryButton, pressed && styles.buttonPressed]}
                   onPress={() => {
-                    setDataUri(null);
+                    setPhotoUri(null);
                     setImageFailed(false);
                     setImageLoaded(false);
                     setRetryKey((k) => k + 1);
@@ -670,19 +670,37 @@ export default function GeoGuessrDuelView({
 
         <View style={styles.footerRow}>
           <Text style={styles.footerInstruction}>
-            Memorize this spot! In {remainingSeconds}s every team drops a pin on Europe.
+            {personalTimer
+              ? 'Open the map when ready. Your pin timer starts when the map opens.'
+              : `Memorize this spot! In ${remainingSeconds}s every team drops a pin on Europe.`}
           </Text>
-          {canComplete ? (
+          {personalTimer || canComplete ? (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Open Europe map now"
               style={({ pressed }) => [styles.actionButton, pressed && styles.buttonPressed]}
-              onPress={() => onChallengeAction?.({ type: 'startPinning' })}
+              onPress={() => onChallengeAction?.(personalTimer
+                ? { type: 'openGeoMap', roundId: challenge.geoRoundId }
+                : { type: 'startPinning' })}
             >
               <Text style={styles.actionButtonText}>OPEN MAP →</Text>
             </Pressable>
           ) : null}
         </View>
+      </View>
+    );
+  }
+
+  if (stage === 'waiting') {
+    return (
+      <View style={styles.container}>
+        <Text style={styles.footerInstruction}>
+          {personalPinLocked
+            ? 'Pin locked! Waiting for the other players...'
+            : personalSpectator
+              ? 'Waiting for players to lock in their pins...'
+              : 'Time is up! Waiting for the other players...'}
+        </Text>
       </View>
     );
   }
@@ -700,6 +718,10 @@ export default function GeoGuessrDuelView({
               <Text style={styles.teamTurnPillText}>
                 {`${activePinLabel}: DROP YOUR PIN (${(Number(challenge?.activePinTeamIndex) || 0) + 1}/${requiredTeamIds.length})`}
               </Text>
+            </View>
+          ) : personalTimer ? (
+            <View style={[styles.teamTurnPill, { backgroundColor: activePinColor }]}>
+              <Text style={styles.teamTurnPillText}>DROP YOUR PIN</Text>
             </View>
           ) : (
             <View style={styles.statusChipRow}>
@@ -731,10 +753,6 @@ export default function GeoGuessrDuelView({
           compact={compact}
           draftPosition={draftPin}
           gamePieces={gamePieces}
-          // While pinning, a phone shows only its own pin and a spectator none.
-          guesses={multiplayerEnabled
-            ? (guesses[localTeamId] ? { [localTeamId]: guesses[localTeamId] } : {})
-            : guesses}
           onSelectPosition={setDraftPin}
           revealTarget={false}
           targetPosition={challenge?.targetPosition}
@@ -758,11 +776,12 @@ export default function GeoGuessrDuelView({
                   type: 'submitPin',
                   teamId: activeLocalPinTeamId,
                   position: draftPin,
+                  ...(personalTimer ? { roundId: challenge.geoRoundId } : {}),
                 });
               }}
             >
               <Text style={styles.actionButtonText}>
-                {draftPin ? `LOCK IN ${activePinLabel.toUpperCase()} PIN` : 'TAP THE EUROPE MAP FIRST'}
+                {draftPin ? 'LOCK IN PIN' : 'TAP THE EUROPE MAP FIRST'}
               </Text>
             </Pressable>
           ) : (
