@@ -30,7 +30,7 @@ Secret Santa-cadeaus uitdelen. De tv toont het spel, de gsm's dienen om te spele
 - **Pakje per ronde:** heeft elk team gespeeld, dan wijst de tv één speler aan die nog
   niets kreeg. Titels wisselen af: meeste slokken, laatste mislukking, laatste succes,
   laatste verloren gok, loting. Wat overblijft gaat open aan de finish.
-- **Tv:** QR-code, spelregels niet op de gsm's maar het routeoverzicht alleen op de tv,
+- **Tv:** kamercode en QR-code, spelregels niet op de gsm's maar het routeoverzicht alleen op de tv,
   bord, kaarten, kamercode, de uitslag van de gokken.
 - Geen wegversperringen of Roadside Duels. Subtiele kerststijl; gsm's spelen liggend.
 
@@ -39,8 +39,11 @@ pakjes in `app/GameScreen/party.js`.
 
 ## Op het feest
 
-De laptop (HDMI op de tv) serveert de webversie; internet blijft nodig voor
-Firebase. De laptop speelt niet mee.
+Spelers gebruiken de app op hun gsm (apk op Android). De laptop (HDMI op de tv) toont
+de webversie als tv-scherm en speelt niet mee. App en laptop vinden elkaar via Firebase:
+ze hebben internet nodig, maar hoeven niet op dezelfde wifi te zitten.
+
+Een apk werkt niet op een iPhone. Een iPhone speelt mee via de browser (QR-code op de tv).
 
 1. Op de laptop, in de projectmap:
 
@@ -50,9 +53,10 @@ npm run party
 
 Later opnieuw starten zonder te bouwen: `npm run party:serve`.
 
-2. Open op de laptop het getoonde adres (niet localhost) en klik **Kersteditie**.
-   De laptop wordt host en tv-scherm, speelt niet mee en toont de QR-code.
-3. Per team scant de leider de QR-code en vult een naam in.
+2. Open op de laptop het getoonde adres en klik **Kersteditie**.
+   De laptop wordt host en tv-scherm, speelt niet mee en toont de kamercode.
+3. Per team opent de leider de app, tikt op **Join game** en typt de kamercode en een naam.
+   Zonder app: scan de QR-code op de tv.
 4. Typ op de laptop de andere spelers bij; de app verdeelt ze over de teams.
 5. Klik op de laptop **Start**, kies per gsm een voertuig en speel. Gsm's liggend.
 
@@ -60,13 +64,19 @@ Herladen of gesloten tabblad: open hetzelfde adres met `/?tv=KAMERCODE`.
 
 Controlelijst:
 
-- Laptop en gsm's op hetzelfde wifinetwerk, niet op het gastnetwerk.
-- Inkomende verbindingen toestaan als macOS erom vraagt.
+- De apk vooraf op elke Android-gsm van een teamleider zetten.
+- Enkel voor spelers in de browser: laptop en gsm op hetzelfde wifinetwerk, en inkomende
+  verbindingen toestaan als macOS erom vraagt.
 - `caffeinate -d` laten lopen en de laptop aan de lader.
 - Schermvergrendeling op de gsm's ruimer zetten.
 
+## Testen met de Expo-app
+
+`npm start` en scan de code in de terminal met Expo Go. Lukt de wifi niet: `npm run start:tunnel`.
+
 ## Nog te doen
 
+- De apk bouwen en op een echte gsm testen.
 - Test met echte gsm's, de tv en de echte Firebase (ten laatste 30 december 's avonds).
 - Controleren dat de Realtime Database-regels het veld `eventScenario` toelaten.
 - Eventueel: eigen kaarten en inside jokes, controllermodus zonder 3D-bord,

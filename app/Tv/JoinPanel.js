@@ -3,29 +3,33 @@ import QrCode from '../shared/components/QrCode';
 
 const getOrigin = () => (Platform.OS === 'web' ? window.location.origin : '');
 
-/** QR code and room code that phones use to join. */
+/** Room code for players with the app, plus a QR code that opens the browser version. */
 export default function JoinPanel({ gameID }) {
   const { height } = useWindowDimensions();
   const origin = getOrigin();
-  const isLocalOnly = /\/\/(localhost|127\.0\.0\.1)/.test(origin);
+  // Phones cannot reach the laptop through localhost, so there the browser version is not offered.
+  const canJoinInBrowser = Boolean(origin) && !/\/\/(localhost|127\.0\.0\.1)/.test(origin);
 
   return (
     <View style={styles.column}>
-      <Text style={styles.title}>SCAN EN DOE MEE</Text>
-      <QrCode value={`${origin}/?pin=${gameID}`} size={Math.min(360, height * 0.5)} />
+      <Text style={styles.title}>OPEN DE APP</Text>
+      <Text style={styles.copy}>Tik op JOIN GAME en typ deze code:</Text>
       <Text style={styles.pin}>{gameID}</Text>
-      <Text style={styles.url}>{origin}</Text>
-      {isLocalOnly ? (
-        <Text style={styles.warning}>Open deze pagina via het wifi-adres van de laptop, niet via localhost.</Text>
+      {canJoinInBrowser ? (
+        <>
+          <Text style={styles.copy}>Geen app? Scan en speel in de browser.</Text>
+          <QrCode value={`${origin}/?pin=${gameID}`} size={Math.min(200, height * 0.3)} />
+          <Text style={styles.url}>{origin}</Text>
+        </>
       ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  column: { alignItems: 'center', justifyContent: 'center', gap: 12 },
-  title: { fontFamily: 'dogicapixelbold', fontSize: 22, color: '#2C3E50', textAlign: 'center' },
-  pin: { fontFamily: 'dogicapixelbold', fontSize: 40, color: '#1BA39C' },
-  url: { fontFamily: 'dogicapixel', fontSize: 12, color: '#2C3E50' },
-  warning: { fontFamily: 'dogicapixel', fontSize: 11, color: '#A93226', maxWidth: 360, textAlign: 'center' },
+  column: { alignItems: 'center', justifyContent: 'center', gap: 14, maxWidth: 380 },
+  title: { fontFamily: 'dogicapixelbold', fontSize: 26, color: '#2C3E50', textAlign: 'center' },
+  copy: { fontFamily: 'dogicapixel', fontSize: 12, lineHeight: 20, color: '#2C3E50', textAlign: 'center' },
+  pin: { fontFamily: 'dogicapixelbold', fontSize: 64, color: '#1BA39C' },
+  url: { fontFamily: 'dogicapixel', fontSize: 10, color: '#2C3E50' },
 });

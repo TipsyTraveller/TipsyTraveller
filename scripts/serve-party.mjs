@@ -42,9 +42,9 @@ server.on('error', (error) => {
 server.on('listening', () => {
   const addresses = Object.values(networkInterfaces()).flat()
     .filter((entry) => entry.family === 'IPv4' && !entry.internal);
-  console.log('\nTipsyTraveller draait. Open op de laptop (niet via localhost):\n');
+  console.log('\nTipsyTraveller draait. Open op de laptop:\n');
   addresses.forEach(({ address }) => console.log(`  http://${address}:${port}`));
-  console.log('\nKies KERSTEDITIE. Gsm’s op dezelfde wifi scannen de QR-code. Stoppen: Ctrl+C\n');
+  console.log('\nKies KERSTEDITIE. Spelers openen de app en typen de kamercode. Zonder app: scan de QR-code op dezelfde wifi. Stoppen: Ctrl+C\n');
 });
 
 server.listen(port, '0.0.0.0');

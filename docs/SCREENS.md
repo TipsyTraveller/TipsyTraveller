@@ -22,10 +22,10 @@ Development may start on `GameScreen` when `START_ON_DEV_GAME_SCREEN` in
   `HostName` with `CHRISTMAS_GAME_SETTINGS`, and snow and santa-hat decorations
   appear on Home, the board, the HUD and challenge cards.
 - On a laptop-sized browser `KERSTEDITIE` creates the room with that device as host
-  but not as player; its lobby adds the join QR code and keeps the TV view through
+  but not as player; its lobby adds the room code for the app, a QR code for the browser version, and keeps the TV view through
   vehicle selection and the game. Phone browsers do not show the button.
 - `Tv` (web): spectator screen for the party laptop, opened from `TV-SCHERM` or
-  `/?tv=PIN`. Shows a QR code (`/?pin=PIN`) and the roster, then opens the board
+  `/?tv=PIN`. Shows the room code, a QR code (`/?pin=PIN`, not on localhost) and the roster, then opens the board
   as a non-player with room code. Portrait browsers are asked to
   rotate on the board.
 - Party rooms: waiting team leaders see a betting panel instead of the challenge
