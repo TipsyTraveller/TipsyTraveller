@@ -33,6 +33,7 @@ import {
 import { devEventBus } from './devEventBus';
 import CountryStopsTab from './CountryStopsTab';
 import BetaTestTab from './BetaTestTab';
+import ChristmasPlanTab from './ChristmasPlanTab';
 import { DICE_MAX_RESULT } from '../../GameScreen/constants/diceBounds';
 import { resolveGameRouteStops } from '../../GameScreen/constants/countryStops';
 import { subscribeCountryStops } from '../../GameScreen/services/countryStopsService';
@@ -41,6 +42,7 @@ import { CHRISTMAS_ENABLED } from '../christmas/christmas';
 const TABS = [
   { id: 'screens', icon: '🚀', label: 'Screens' },
   { id: 'beta', icon: '🧪', label: 'Beta Test' },
+  ...(CHRISTMAS_ENABLED ? [{ id: 'christmas', icon: '🎄', label: 'Kerstplanner' }] : []),
   { id: 'multiplayer', icon: '👥', label: 'Multiplayer' },
   { id: 'board', icon: '🎲', label: 'Board' },
   ...(Platform.OS === 'web' ? [{ id: 'countries', icon: '🗺️', label: 'Countries' }] : []),
@@ -479,6 +481,7 @@ export default function DevPortalModal({ visible, onClose }) {
             keyboardShouldPersistTaps="handled"
           >
             {activeTab === 'beta' && <BetaTestTab onClose={onClose} draft={betaDraft} setDraft={setBetaDraft} />}
+            {activeTab === 'christmas' && <ChristmasPlanTab onPreview={() => handleStartInstantGame(3, true)} />}
             {/* TAB 1: SCREENS */}
             {activeTab === 'screens' && (
               <View style={styles.section}>

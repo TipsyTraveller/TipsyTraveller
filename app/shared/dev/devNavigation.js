@@ -1,7 +1,7 @@
 import { createNavigationContainerRef } from '@react-navigation/native';
 import { getOrCreateDevDeviceId, createLiveTestRoom } from './devFirebaseService';
 import { getStopsForDuration } from '../../GameScreen/constants/countryStops';
-import { buildChristmasRoute, buildChristmasScenario } from '../../GameScreen/constants/christmasEvent';
+import { loadChristmasRoomSnapshot } from '../christmas/christmasPlanStorage';
 import { getCountryStops } from '../../GameScreen/services/countryStopsService';
 
 export const navigationRef = createNavigationContainerRef();
@@ -40,9 +40,9 @@ export const startInstantGameScreen = async ({
 } = {}) => {
   const isThreeTeams = teamCount === 3;
   const deviceID = await getOrCreateDevDeviceId();
-  const selectedStops = christmas
-    ? buildChristmasRoute()
-    : getStopsForDuration(routeStops || await getCountryStops(), duration);
+  const itinerary = christmas
+    ? await loadChristmasRoomSnapshot()
+    : { routeStops: getStopsForDuration(routeStops || await getCountryStops(), duration) };
 
   const mockGameData = {
     difficulty: 'medium',
@@ -55,8 +55,7 @@ export const startInstantGameScreen = async ({
       team2: 'car2',
       ...(isThreeTeams ? { team3: 'car3' } : {}),
     },
-    routeStops: selectedStops,
-    ...(christmas ? { eventScenario: buildChristmasScenario() } : {}),
+    ...itinerary,
   };
 
   const mockTeamMembers = {

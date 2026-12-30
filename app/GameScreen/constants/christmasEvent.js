@@ -50,14 +50,14 @@ const card = (id, title, prompt, role) => ({
 });
 
 // Added to the normal challenge pool of a few stops.
-const CHRISTMAS_CARDS = [
+export const CHRISTMAS_CARDS = [
   card('hum', 'Neurie de kersthit', '{targetPlayerName} neuriet een kersthit. Het team heeft 30 seconden om de titel te raden.', 'zanger'),
   card('word', 'Kerstwoord', '{targetPlayerName} beschrijft een kerstwoord zonder het te zeggen. Het team raadt binnen 30 seconden.', 'verteller'),
   card('list', 'Onder de boom', '{targetPlayerName} noemt binnen 20 seconden vijf dingen die onder of in een kerstboom horen.', 'speler'),
   card('toast', 'Oudjaarstoost', '{targetPlayerName} geeft een toost op het voorbije jaar waarin elk team voorkomt.', 'spreker'),
 ];
 
-// A party event only needs a marker: the cards are part of the route snapshot.
+// The marker also remains readable for Christmas rooms created before the planner.
 export const buildChristmasScenario = () => ({ schemaVersion: 1, eventId: CHRISTMAS_EVENT_ID });
 
 export const buildChristmasRoute = () => CHRISTMAS_STOPS.map(([id, svgX, svgY], order) => {

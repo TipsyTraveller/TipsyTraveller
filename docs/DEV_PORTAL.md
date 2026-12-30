@@ -36,6 +36,18 @@ without that flag is never overwritten. Production bundles ignore the variable.
   named guests without phones. Two further leader phones join by PIN. Invalid
   geometry/content is rejected; Belgium and Italy remain mandatory. See
   [BETA_SCENARIO.md](BETA_SCENARIO.md) for the contract and remaining gameplay work.
+- **Kerstplanner:** open een land en kies voor Team 1, 2 en 3 elk een vaste
+  opdracht. De standaardindeling vult alle 23 speelbare stops met 69 opdrachten,
+  waaronder 16 nieuwe tekstopdrachten. Kies **Gebruik standaardindeling** om een
+  lokaal opgeslagen plan te vervangen. Bij GeoGuessr,
+  Guess the Country Word, Personal Match en Size It Up kies je ook de concrete
+  foto, het woord, de vraag of de ronde. Teams mogen op dezelfde stop hetzelfde
+  type spelen met verschillende inhoud. Schrijf een tekstopdracht rechtstreeks
+  bij het team waarvoor ze bedoeld is. Wijzigingen slaan automatisch lokaal op.
+  **Test op kerstbord** opent een lokale preview met de opgeslagen indeling.
+  Download op web het kerstplan om het in een andere browser of in de party-build
+  te gebruiken. Open daar **Kersteditie**, importeer het bestand op het
+  tv-hostscherm en kies **Maak kerstkamer**.
 - **Screens / Quick Start:** open mock two- or three-team GameScreen, quick-host a live
   multiplayer room directly on CharacterSelection with rival teams already ready, open
   mock character selection, create a live test lobby, or navigate to setup screens.
@@ -87,6 +99,8 @@ see [MULTIPLAYER.md](MULTIPLAYER.md).
 - `CountryStopsTab.js`: web authoring controls.
 - `BetaTestTab.js`, `betaDraft.js`, `betaRoomService.js`: beta editor, local draft,
   snapshot preview and real nine-player room setup (all platforms).
+- `ChristmasPlanTab.js`, `app/GameScreen/constants/christmasPlan.js`: kerstplanner,
+  validatie en kamersnapshot met drie opdrachten per speelbare stop.
 - `devNavigation.js`: navigation ref and instant starters.
 - `devFirebaseService.js`: test rooms, bots, ready-up.
 - `devEventBus.js`: decoupled board actions and placement handoff.

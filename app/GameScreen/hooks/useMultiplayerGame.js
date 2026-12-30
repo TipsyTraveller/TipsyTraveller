@@ -817,9 +817,9 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
 
   const completeMovement = useCallback(async (actionId) => {
     if (!enabled || !gameID || !actionId || !isConnected || isRoomExpired) return false;
-    // Without the scenario answer a beta room would silently fall back to random content.
+    // Wait for any fixed plan before the authoritative challenge selection.
     if (!(await ensureBetaScenario())) return false;
-    const betaScenario = isBetaScenario(betaScenarioRef.current) ? betaScenarioRef.current : null;
+    const betaScenario = betaScenarioRef.current;
 
     const completedAt = now();
     const result = await runTransaction(ref(db, `games/${gameID}/gameplay`), (current) => {
@@ -1809,7 +1809,7 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
     const scenario = betaScenarioRef.current;
     let nextRouteStops = currentRouteStops;
     if (scenario?.eventId === CHRISTMAS_EVENT_ID) {
-      nextRouteStops = buildChristmasRoute();
+      nextRouteStops = currentRouteStops || buildChristmasRoute();
     } else if (!isBetaScenario(scenario)) {
       nextRouteStops = await getFreshRouteSnapshotForDuration(gameDataRef.current?.duration, currentRouteStops);
     }
