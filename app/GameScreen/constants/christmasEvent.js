@@ -71,10 +71,11 @@ export const buildChristmasRoute = () => CHRISTMAS_STOPS.map(([id, svgX, svgY], 
   const stop = DEFAULT_COUNTRY_STOPS.find((candidate) => candidate.id === id);
   const { x, y } = svgPoint(svgX, svgY);
   const extra = order % 3 === 1 ? CHRISTMAS_CARDS[Math.floor(order / 3) % CHRISTMAS_CARDS.length] : null;
+  const city = CHRISTMAS_CITY_COORDINATES[id];
   return {
     ...stop,
-    city: CHRISTMAS_CITY_COORDINATES[id]?.city ?? stop.city,
-    landmark: CHRISTMAS_CITY_COORDINATES[id]?.landmark ?? stop.landmark,
+    city: city?.city ?? stop.city,
+    ...(city?.landmark ? { landmark: city.landmark } : {}),
     order,
     position: { x, y },
     challenges: extra ? [extra, ...stop.challenges] : stop.challenges,

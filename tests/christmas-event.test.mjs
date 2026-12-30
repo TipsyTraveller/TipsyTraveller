@@ -38,6 +38,15 @@ test('the christmas route is valid, long and ends in Greece', () => {
   assert.ok(validateGeneratedRoute(routeStops));
 });
 
+test('Christmas room snapshots omit missing landmarks and preserve city landmarks', () => {
+  const snapshot = createChristmasRoomSnapshot();
+  assert.deepEqual(snapshot, JSON.parse(JSON.stringify(snapshot)));
+  const byCountry = Object.fromEntries(snapshot.routeStops.map((stop) => [stop.id, stop]));
+  assert.equal(Object.hasOwn(byCountry.ireland, 'landmark'), false);
+  assert.equal(byCountry.finland.landmark, 'tampere');
+  assert.equal(byCountry.estonia.landmark, 'rakvere');
+});
+
 test('the Christmas road passes through every badge without crossing itself', () => {
   const { curve, markers, stopProgress } = createRouteModel(routeStops);
   markers.forEach((marker, index) => {
