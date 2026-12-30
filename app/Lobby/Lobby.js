@@ -21,12 +21,14 @@ import { saveActiveGameId } from '../shared/storage/userSettings';
 import JoinPanel from '../Tv/JoinPanel';
 import CastButton from '../Tv/CastButton';
 import { getPlannedScenario, isPartyEvent } from '../GameScreen/plannedScenario';
+import { useTranslation } from '../shared/i18n/useTranslation';
 
 const asTeamObject = (players, teamKey) => Object.fromEntries(getTeamEntries(players, teamKey));
 
 export default function Lobby({ navigation, route }) {
   const { gameID, gameSettings, tv: isTv = false } = route.params;
   const isFocused = useIsFocused();
+  const { t, language } = useTranslation();
   const [gameData, setGameData] = useState(gameSettings || route.params || {});
   const [teamMembers, setTeamMembers] = useState();
   const [localDeviceID, setLocalDeviceID] = useState(null);
@@ -34,12 +36,13 @@ export default function Lobby({ navigation, route }) {
   const [isAddingPlayer, setIsAddingPlayer] = useState(false);
   const nameInputRef = useRef(null);
   const [isStarting, setIsStarting] = useState(false);
+  const [showStartError, setShowStartError] = useState(false);
   const [pendingRosterAction, setPendingRosterAction] = useState(null);
 
   const host = Boolean(localDeviceID && gameData?.hostDeviceID === localDeviceID);
   const readiness = useMemo(
     () => getLobbyReadiness(gameData, teamMembers),
-    [gameData, teamMembers]
+    [gameData, teamMembers, language]
   );
   const requiredTeamKeys = getRequiredTeamKeys(gameData);
   const roomIsFull = readiness.capacity && readiness.playerCount >= readiness.capacity;
@@ -56,7 +59,7 @@ export default function Lobby({ navigation, route }) {
       if (snapshot.exists()) {
         setTeamMembers(snapshot.val());
       } else {
-        Alert.alert('Room unavailable', 'This game has been deleted.');
+        Alert.alert(t('lobby.roomUnavailableTitle'), t('lobby.roomDeleted'));
         navigation.navigate('Home', {});
       }
     });
@@ -80,6 +83,11 @@ export default function Lobby({ navigation, route }) {
     }
   }, [gameData, gameID, isFocused, navigation, teamMembers]);
 
+  // Once the roster is complete, a later problem only shows after a new tap on START.
+  useEffect(() => {
+    if (readiness.isReady) setShowStartError(false);
+  }, [readiness.isReady]);
+
   const runRosterAction = async (actionKey, mutate) => {
     if (!host || pendingRosterAction) return false;
     setPendingRosterAction(actionKey);
@@ -89,11 +97,11 @@ export default function Lobby({ navigation, route }) {
         hostDeviceID: localDeviceID,
         mutate,
       });
-      if (!result.ok) Alert.alert('Could not update roster', result.message);
+      if (!result.ok) Alert.alert(t('lobby.rosterFailedTitle'), result.message);
       return result.ok;
     } catch (error) {
       console.log('Unable to update lobby roster', error);
-      Alert.alert('Could not update roster', 'Check your connection and try again.');
+      Alert.alert(t('lobby.rosterFailedTitle'), t('common.checkConnection'));
       return false;
     } finally {
       setPendingRosterAction(null);
@@ -112,10 +120,10 @@ export default function Lobby({ navigation, route }) {
       const added = await runRosterAction(`add:${playerId}`, ({ game, players }) => {
         const capacity = getPlayerCapacity(game);
         if (!capacity || countPlayers(players) >= capacity) {
-          return { error: { code: 'full', message: 'This room is full.' } };
+          return { error: { code: 'full', message: t('lobby.errors.roomFull') } };
         }
         const teamKey = chooseTeamForLocalPlayer(game, players);
-        if (!teamKey) return { error: { code: 'reserved', message: 'The remaining places are reserved for leader phones joining by PIN.' } };
+        if (!teamKey) return { error: { code: 'reserved', message: t('lobby.errors.placesReserved') } };
         const team = asTeamObject(players, teamKey);
         return {
           players: {
@@ -136,13 +144,13 @@ export default function Lobby({ navigation, route }) {
 
   const handleRemovePlayer = (teamKey, playerId, player) => {
     if (player.isLeader) {
-      Alert.alert('Assign another leader first', 'Team leaders cannot be removed.');
+      Alert.alert(t('lobby.assignLeaderFirstTitle'), t('lobby.leadersCannotBeRemoved'));
       return;
     }
     runRosterAction(`remove:${playerId}`, ({ players }) => {
       const team = asTeamObject(players, teamKey);
       if (!team[playerId] || team[playerId].isLeader) {
-        return { error: { code: 'changed', message: 'That player can no longer be removed.' } };
+        return { error: { code: 'changed', message: t('lobby.errors.cannotRemove') } };
       }
       delete team[playerId];
       return { players: { ...players, [teamKey]: Object.keys(team).length ? team : '' } };
@@ -152,13 +160,13 @@ export default function Lobby({ navigation, route }) {
   const handleMovePlayer = (sourceTeamKey, destinationTeamKey, playerId) => {
     runRosterAction(`move:${playerId}`, ({ game, players }) => {
       if (!getRequiredTeamKeys(game).includes(destinationTeamKey)) {
-        return { error: { code: 'invalid_team', message: 'That team is not used in this game.' } };
+        return { error: { code: 'invalid_team', message: t('lobby.errors.teamNotUsed') } };
       }
       const source = asTeamObject(players, sourceTeamKey);
       const destination = asTeamObject(players, destinationTeamKey);
       const player = source[playerId];
       if (!player) {
-        return { error: { code: 'changed', message: 'That player has already moved.' } };
+        return { error: { code: 'changed', message: t('lobby.errors.alreadyMoved') } };
       }
       delete source[playerId];
       const destinationHasLeader = Object.values(destination)
@@ -184,7 +192,7 @@ export default function Lobby({ navigation, route }) {
         return {
           error: {
             code: 'no_device',
-            message: 'Only a player who joined on a phone can control the team.',
+            message: t('lobby.errors.phoneOnlyLeader'),
           },
         };
       }
@@ -217,14 +225,18 @@ export default function Lobby({ navigation, route }) {
   };
 
   const handleNextButton = async () => {
-    if (!host || !readiness.isReady || isStarting) return;
+    if (!host || !teamMembers || isStarting) return;
+    if (!readiness.isReady) {
+      setShowStartError(true);
+      return;
+    }
     setIsStarting(true);
     try {
       const result = await startCharacterSelection({ gameID, hostDeviceID: localDeviceID });
-      if (!result.ok) Alert.alert('Lobby is not ready', result.message);
+      if (!result.ok) Alert.alert(t('lobby.notReadyTitle'), result.message);
     } catch (error) {
       console.log('Unable to start game', error);
-      Alert.alert('Could not start game', 'Check your connection and try again.');
+      Alert.alert(t('lobby.startFailedTitle'), t('common.checkConnection'));
     } finally {
       setIsStarting(false);
     }
@@ -238,13 +250,22 @@ export default function Lobby({ navigation, route }) {
         style={[styles.keyboardView, isTv && styles.tvLobby]}
       >
         <View style={styles.upperContainer}>
-          <BackButton navigation={navigation} onPress={handleBack} />
-          {host && !isTv && isPartyEvent(getPlannedScenario(gameData)) ? (
-            <CastButton connected={Boolean(gameData.tvHost)} gameID={gameID} />
-          ) : null}
+          <View style={styles.headerSide}>
+            <BackButton navigation={navigation} onPress={handleBack} />
+          </View>
           <View style={styles.gamePinContainer}>
-            <Text style={styles.gamePinText}>GAME ID</Text>
-            <Text style={styles.gamePinText}>{gameID}</Text>
+            <Text style={styles.gamePinLabel}>{t('common.gameId')}</Text>
+            <Text adjustsFontSizeToFit numberOfLines={1} style={styles.gamePin}>{gameID}</Text>
+          </View>
+          <View style={[styles.headerSide, styles.headerRight]}>
+            {host && !isTv && isPartyEvent(getPlannedScenario(gameData)) ? (
+              <CastButton
+                connected={Boolean(gameData.tvHost)}
+                gameID={gameID}
+                size={28}
+                style={styles.castButton}
+              />
+            ) : null}
           </View>
         </View>
 
@@ -273,14 +294,14 @@ export default function Lobby({ navigation, route }) {
         {host && (
           <View style={styles.addPlayerSection}>
             <Text style={styles.addPlayerLabel}>
-              ADD PLAYER · {readiness.playerCount}/{readiness.capacity || '?'}
+              {t('lobby.addPlayerLabel', { players: readiness.playerCount, capacity: readiness.capacity || '?' })}
             </Text>
             <View style={styles.inputContainer}>
               <InputField
-                placeholder={localPlacesFull ? 'LOCAL PLACES FULL' : 'PLAYER NAME'}
+                placeholder={localPlacesFull ? t('lobby.placeholderFull') : t('lobby.placeholderName')}
                 value={userName}
                 setValue={setUserName}
-                accessibilityLabel="Local player name"
+                accessibilityLabel={t('lobby.localPlayerNameLabel')}
                 inputRef={nameInputRef}
                 keepFocusOnSubmit
                 containerStyle={styles.inputField}
@@ -288,7 +309,7 @@ export default function Lobby({ navigation, route }) {
                 onSubmitEditing={handleAddPlayer}
               />
               <Pressable
-                accessibilityLabel="Add player"
+                accessibilityLabel={t('lobby.addPlayer')}
                 accessibilityRole="button"
                 accessibilityState={{ disabled: !userName.trim() || isAddingPlayer || localPlacesFull }}
                 disabled={!userName.trim() || isAddingPlayer || localPlacesFull}
@@ -299,31 +320,27 @@ export default function Lobby({ navigation, route }) {
                   pressed && styles.addButtonPressed,
                 ]}
               >
-                <Text style={styles.addButtonText}>{isAddingPlayer ? 'ADDING' : 'ADD'}</Text>
+                <Text style={styles.addButtonText}>{isAddingPlayer ? t('lobby.adding') : t('lobby.add')}</Text>
               </Pressable>
             </View>
-            {gameData?.betaScenario && <Text style={styles.readinessText}>BETA · 3 teams of 3. The other two leader phones join using the PIN. The saved route is fixed.</Text>}
+            {gameData?.betaScenario && <Text style={styles.readinessText}>{t('lobby.betaNote')}</Text>}
           </View>
         )}
 
-        <View style={[styles.readinessBanner, readiness.isReady && styles.readinessBannerReady]}>
-          <Text style={styles.readinessTitle}>
-            {readiness.isReady ? 'LOBBY READY' : 'NOT READY'}
-          </Text>
-          <Text style={styles.readinessText}>
-            {readiness.isReady
-              ? 'Continue so each team leader can select a vehicle.'
-              : readiness.reason || 'Loading roster…'}
-          </Text>
-        </View>
+        {showStartError && !readiness.isReady ? (
+          <View accessibilityLiveRegion="polite" accessibilityRole="alert" style={styles.readinessBanner}>
+            <Text style={styles.readinessTitle}>{t('lobby.notReady')}</Text>
+            <Text style={styles.readinessText}>{readiness.reason}</Text>
+          </View>
+        ) : null}
 
         <LowerButtonContainer
           LeftButtonVisible
-          LeftButtonCopy="RULES"
+          LeftButtonCopy={t('lobby.rules')}
           handleLeftButton={handleRules}
-          RightButtonCopy={isStarting ? 'STARTING' : host ? 'START' : 'WAITING'}
+          RightButtonCopy={isStarting ? t('lobby.starting') : host ? t('lobby.start') : t('lobby.waiting')}
           handleRightButton={handleNextButton}
-          RightButtonDisabled={!host || !readiness.isReady || isStarting}
+          RightButtonDisabled={!host || isStarting}
         />
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -337,11 +354,14 @@ const styles = StyleSheet.create({
   keyboardView: { flex: 1, width: '100%' },
   tvContainer: { flexDirection: 'row', justifyContent: 'center', gap: 48 },
   tvLobby: { width: 520, flexGrow: 0, flexBasis: 520 },
-  upperContainer: { width: '100%', justifyContent: 'space-between', flexDirection: 'row' },
-  gamePinContainer: { justifyContent: 'flex-end', marginTop: 4 },
-  gamePinText: {
-    textAlign: 'right', fontFamily: 'dogicapixel', marginBottom: 10, fontSize: 18,
-  },
+  upperContainer: { width: '100%', height: 60, flexDirection: 'row' },
+  // Equal sides keep the game code centered, with or without the cast button.
+  headerSide: { width: 78, flexDirection: 'row' },
+  headerRight: { justifyContent: 'flex-end' },
+  castButton: { width: 60, height: 60, borderWidth: 2, borderRadius: 12 },
+  gamePinContainer: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8 },
+  gamePinLabel: { color: '#2C3E50', fontFamily: 'dogicapixel', fontSize: 10 },
+  gamePin: { color: '#2C3E50', fontFamily: 'dogicapixelbold', fontSize: 28 },
   teamScroll: { width: '100%', flex: 1 },
   teamContainerWrapper: { paddingTop: 12, paddingBottom: 8 },
   addPlayerSection: { width: '100%', marginBottom: 12 },
@@ -366,7 +386,6 @@ const styles = StyleSheet.create({
     width: '100%', backgroundColor: '#FADBD8', borderColor: '#A93226',
     borderWidth: 2, borderRadius: 12, padding: 10, marginBottom: 10,
   },
-  readinessBannerReady: { backgroundColor: '#D5F5E3', borderColor: '#1E8449' },
   readinessTitle: { color: '#2C3E50', fontFamily: 'dogicapixelbold', fontSize: 10 },
   readinessText: {
     color: '#2C3E50', fontFamily: 'dogicapixel', fontSize: 9, lineHeight: 15, marginTop: 5,

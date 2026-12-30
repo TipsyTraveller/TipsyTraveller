@@ -5,6 +5,7 @@ import BadgeOutlineText from './BadgeOutlineText';
 import BadgeText from './BadgeText';
 import { MAP_RELIEF_DEPTH, MAP_Z } from '../constants/mapCoordinates';
 import { TOURING_GOLD, TOURING_NAVY, TOURING_TEAL } from '../constants/touringPalette';
+import { useTranslation } from '../../shared/i18n/useTranslation';
 
 const BADGE_Z = MAP_Z + MAP_RELIEF_DEPTH + 0.017;
 const BADGE_RADIUS = 0.105;
@@ -36,7 +37,8 @@ const FinishCheck = ({ x }) => (
 
 export const DestinationLabel = ({ position, stop }) => {
   const plateRef = useRef(null);
-  const label = stop.name.toUpperCase();
+  const { tc } = useTranslation();
+  const label = tc(stop.name).toUpperCase();
   const finish = stop.id === 'greece';
   const fontSize = Math.min(0.068, 1.18 / label.length);
   const width = label.length * fontSize + 0.10 + (finish ? 0.154 : 0);

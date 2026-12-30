@@ -31,6 +31,12 @@ for (const type of ['sizeItUp', 'countryWordGuess', 'personalMatch']) {
     assert.equal(await act(late), false, 'submission after deadline rejected');
     assert.equal(await act(timeout), true);
     const once = structuredClone(h.room.gameplay);
+    assert.equal(once.teamProgress.team1.score, before.teamProgress.team1.score);
+    for (const [id, player] of Object.entries(once.teamProgress.team1.playerDrinks)) {
+      const selected = id === round.selectedPlayerId;
+      const drinks = type === 'sizeItUp' || (type === 'countryWordGuess' ? selected : !selected);
+      assert.equal(player.drinks, drinks ? round.resolvedPenaltySips : 0);
+    }
     assert.equal(await act(timeout), false);
     assert.deepEqual(h.room.gameplay, once);
   });

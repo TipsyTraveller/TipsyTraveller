@@ -23,6 +23,7 @@ import {
   saveStats,
 } from '../shared/storage/userSettings';
 import { MODEL_OPTIONS } from '../GameScreen/constants/modelOptions';
+import { useTranslation } from '../shared/i18n/useTranslation';
 
 export default function Account({ navigation }) {
   const [userName, setUserName] = useState('');
@@ -31,6 +32,7 @@ export default function Account({ navigation }) {
   const [stats, setStats] = useState(DEFAULT_STATS);
   const [saveBanner, setSaveBanner] = useState('');
   const [isSaving, setIsSaving] = useState(false);
+  const { t, tc } = useTranslation();
 
   useEffect(() => {
     loadAccountData();
@@ -75,10 +77,10 @@ export default function Account({ navigation }) {
         preferredVehicle: selectedVehicle,
       });
 
-      setSaveBanner('PROFILE SAVED!');
+      setSaveBanner('account.banner.saved');
       setTimeout(() => setSaveBanner(''), 2500);
     } catch (error) {
-      Alert.alert('Save Failed', 'Unable to save profile details.');
+      Alert.alert(t('account.saveFailedTitle'), t('account.saveFailedMessage'));
     } finally {
       setIsSaving(false);
     }
@@ -86,17 +88,17 @@ export default function Account({ navigation }) {
 
   const handleResetStats = () => {
     Alert.alert(
-      'Reset Career Stats',
-      'Are you sure you want to reset your career tour statistics to zero?',
+      t('account.resetStatsTitle'),
+      t('account.resetStatsMessage'),
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: t('common.cancel'), style: 'cancel' },
         {
-          text: 'Reset',
+          text: t('account.reset'),
           style: 'destructive',
           onPress: async () => {
             await saveStats(DEFAULT_STATS);
             setStats(DEFAULT_STATS);
-            setSaveBanner('STATS RESET');
+            setSaveBanner('account.banner.statsReset');
             setTimeout(() => setSaveBanner(''), 2500);
           },
         },
@@ -106,17 +108,17 @@ export default function Account({ navigation }) {
 
   const handleResetAll = () => {
     Alert.alert(
-      'Reset Account Data',
-      'This will erase your saved username, badge, preferred vehicle, and statistics.',
+      t('account.resetAllTitle'),
+      t('account.resetAllMessage'),
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: t('common.cancel'), style: 'cancel' },
         {
-          text: 'Clear All',
+          text: t('account.clearAll'),
           style: 'destructive',
           onPress: async () => {
             await resetAccountData();
             await loadAccountData();
-            setSaveBanner('ACCOUNT DATA CLEARED');
+            setSaveBanner('account.banner.dataCleared');
             setTimeout(() => setSaveBanner(''), 2500);
           },
         },
@@ -131,7 +133,7 @@ export default function Account({ navigation }) {
       <Header
         navigation={navigation}
         showBackButton
-        title="PLAYER ACCOUNT"
+        title={t('account.title')}
         activeScreen="account"
         onBackPress={() => navigation.navigate('Home')}
       />
@@ -152,14 +154,14 @@ export default function Account({ navigation }) {
           {/* Banner notification */}
           {Boolean(saveBanner) && (
             <View style={styles.banner}>
-              <Text style={styles.bannerText}>✓ {saveBanner}</Text>
+              <Text style={styles.bannerText}>✓ {t(saveBanner)}</Text>
             </View>
           )}
 
           {/* Identity Card */}
           <View style={styles.card}>
             <View style={styles.cardHeader}>
-              <Text style={styles.cardTitle}>PLAYER IDENTITY</Text>
+              <Text style={styles.cardTitle}>{t('account.identity')}</Text>
             </View>
 
             <View style={styles.avatarPreviewRow}>
@@ -167,26 +169,26 @@ export default function Account({ navigation }) {
                 <Text style={styles.avatarEmoji}>{activeBadgeInfo.emoji}</Text>
               </View>
               <View style={styles.avatarTextCol}>
-                <Text style={styles.avatarBadgeLabel}>{activeBadgeInfo.label}</Text>
-                <Text style={styles.avatarSubtext}>{activeBadgeInfo.description}</Text>
+                <Text style={styles.avatarBadgeLabel}>{tc(activeBadgeInfo.label)}</Text>
+                <Text style={styles.avatarSubtext}>{tc(activeBadgeInfo.description)}</Text>
               </View>
             </View>
 
-            <Text style={styles.fieldLabel}>DEFAULT USERNAME</Text>
+            <Text style={styles.fieldLabel}>{t('account.defaultUsername')}</Text>
             <TextInput
               style={styles.textInput}
               value={userName}
               onChangeText={setUserName}
-              placeholder="e.g. Captain Tipsy"
+              placeholder={t('account.usernamePlaceholder')}
               placeholderTextColor="#999"
               maxLength={18}
               autoCapitalize="words"
             />
             <Text style={styles.fieldHint}>
-              Auto-fills when creating or joining multiplayer game rooms.
+              {t('account.usernameHint')}
             </Text>
 
-            <Text style={[styles.fieldLabel, { marginTop: 16 }]}>CHOOSE YOUR PARTY TITLE</Text>
+            <Text style={[styles.fieldLabel, { marginTop: 16 }]}>{t('account.chooseTitle')}</Text>
             <View style={styles.badgeGrid}>
               {BADGE_OPTIONS.map((badge) => {
                 const isSelected = selectedBadge === badge.id;
@@ -199,14 +201,14 @@ export default function Account({ navigation }) {
                   >
                     <Text style={styles.badgeChipEmoji}>{badge.emoji}</Text>
                     <Text style={[styles.badgeChipText, isSelected && styles.badgeChipTextSelected]}>
-                      {badge.label}
+                      {tc(badge.label)}
                     </Text>
                   </TouchableOpacity>
                 );
               })}
             </View>
 
-            <Text style={[styles.fieldLabel, { marginTop: 16 }]}>FAVORITE VEHICLE</Text>
+            <Text style={[styles.fieldLabel, { marginTop: 16 }]}>{t('account.favoriteVehicle')}</Text>
             <ScrollView
               horizontal
               nestedScrollEnabled={true}
@@ -238,7 +240,7 @@ export default function Account({ navigation }) {
               activeOpacity={0.85}
             >
               <Text style={styles.primaryButtonText}>
-                {isSaving ? 'SAVING...' : 'SAVE PROFILE'}
+                {isSaving ? t('account.saving') : t('account.saveProfile')}
               </Text>
             </TouchableOpacity>
           </View>
@@ -246,32 +248,32 @@ export default function Account({ navigation }) {
           {/* Tour Career Statistics */}
           <View style={styles.card}>
             <View style={styles.cardHeader}>
-              <Text style={styles.cardTitle}>TOUR CAREER STATS</Text>
+              <Text style={styles.cardTitle}>{t('account.statsTitle')}</Text>
             </View>
 
             <View style={styles.statsGrid}>
               <View style={styles.statBox}>
                 <Text style={styles.statEmoji}>🏆</Text>
                 <Text style={styles.statValue}>{stats.toursCompleted}</Text>
-                <Text style={styles.statLabel}>TOURS COMPLETED</Text>
+                <Text style={styles.statLabel}>{t('account.stats.tours')}</Text>
               </View>
 
               <View style={styles.statBox}>
                 <Text style={styles.statEmoji}>🎯</Text>
                 <Text style={styles.statValue}>{stats.challengesCompleted}</Text>
-                <Text style={styles.statLabel}>CHALLENGES WON</Text>
+                <Text style={styles.statLabel}>{t('account.stats.challenges')}</Text>
               </View>
 
               <View style={styles.statBox}>
                 <Text style={styles.statEmoji}>🍻</Text>
                 <Text style={styles.statValue}>{stats.sipsLogged}</Text>
-                <Text style={styles.statLabel}>SIPS LOGGED</Text>
+                <Text style={styles.statLabel}>{t('account.stats.sips')}</Text>
               </View>
 
               <View style={styles.statBox}>
                 <Text style={styles.statEmoji}>🎲</Text>
                 <Text style={styles.statValue}>{stats.diceRolls}</Text>
-                <Text style={styles.statLabel}>DICE ROLLED</Text>
+                <Text style={styles.statLabel}>{t('account.stats.dice')}</Text>
               </View>
             </View>
 
@@ -280,22 +282,22 @@ export default function Account({ navigation }) {
               onPress={handleResetStats}
               activeOpacity={0.8}
             >
-              <Text style={styles.secondaryButtonText}>RESET CAREER STATS</Text>
+              <Text style={styles.secondaryButtonText}>{t('account.resetStats')}</Text>
             </TouchableOpacity>
           </View>
 
           {/* Account Reset */}
           <View style={[styles.card, styles.dangerCard]}>
-            <Text style={styles.dangerTitle}>DANGER ZONE</Text>
+            <Text style={styles.dangerTitle}>{t('account.dangerZone')}</Text>
             <Text style={styles.dangerSubtext}>
-              Erase all local profile preferences, player badges, and lifetime stats.
+              {t('account.dangerText')}
             </Text>
             <TouchableOpacity
               style={styles.dangerButton}
               onPress={handleResetAll}
               activeOpacity={0.8}
             >
-              <Text style={styles.dangerButtonText}>ERASE ACCOUNT DATA</Text>
+              <Text style={styles.dangerButtonText}>{t('account.eraseData')}</Text>
             </TouchableOpacity>
           </View>
         </ScrollView>

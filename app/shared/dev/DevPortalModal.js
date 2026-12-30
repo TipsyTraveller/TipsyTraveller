@@ -33,6 +33,7 @@ import {
 import { devEventBus } from './devEventBus';
 import CountryStopsTab from './CountryStopsTab';
 import BetaTestTab from './BetaTestTab';
+import ChristmasPlanTab from './ChristmasPlanTab';
 import { DICE_MAX_RESULT } from '../../GameScreen/constants/diceBounds';
 import { resolveGameRouteStops } from '../../GameScreen/constants/countryStops';
 import { subscribeCountryStops } from '../../GameScreen/services/countryStopsService';
@@ -41,6 +42,7 @@ import { CHRISTMAS_ENABLED } from '../christmas/christmas';
 const TABS = [
   { id: 'screens', icon: '🚀', label: 'Screens' },
   { id: 'beta', icon: '🧪', label: 'Beta Test' },
+  ...(CHRISTMAS_ENABLED ? [{ id: 'christmas', icon: '🎄', label: 'Kerstplanner' }] : []),
   { id: 'multiplayer', icon: '👥', label: 'Multiplayer' },
   { id: 'board', icon: '🎲', label: 'Board' },
   ...(Platform.OS === 'web' ? [{ id: 'countries', icon: '🗺️', label: 'Countries' }] : []),
@@ -294,6 +296,12 @@ export default function DevPortalModal({ visible, onClose }) {
     }
   };
 
+  const handleShowPodium = () => {
+    devEventBus.emit('dev:showPodium');
+    showStatus('Local game finished with sample scores.');
+    onClose();
+  };
+
   const handleSkipChallenge = () => {
     devEventBus.emit('dev:skipChallenge');
     showStatus('Skipped challenge!');
@@ -479,6 +487,7 @@ export default function DevPortalModal({ visible, onClose }) {
             keyboardShouldPersistTaps="handled"
           >
             {activeTab === 'beta' && <BetaTestTab onClose={onClose} draft={betaDraft} setDraft={setBetaDraft} />}
+            {activeTab === 'christmas' && <ChristmasPlanTab onPreview={() => handleStartInstantGame(3, true)} />}
             {/* TAB 1: SCREENS */}
             {activeTab === 'screens' && (
               <View style={styles.section}>
@@ -827,6 +836,17 @@ export default function DevPortalModal({ visible, onClose }) {
                   <Text style={styles.actionButtonText}>📏 Launch Size It Up</Text>
                 </TouchableOpacity>
 
+                <Text style={styles.sectionHeading}>Drink Butler</Text>
+                <Text style={styles.sectionDescription}>
+                  Local games: lands the active team on a Drink Butler card. The verdict question follows on its next turn.
+                </Text>
+                <TouchableOpacity
+                  style={[styles.actionButton, styles.accentButton]}
+                  onPress={() => handleTestChallenge(1, 'drinkButler')}
+                >
+                  <Text style={styles.actionButtonText}>🥂 Launch Drink Butler</Text>
+                </TouchableOpacity>
+
                 <Text style={styles.sectionHeading}>Match Your Teammate</Text>
                 <Text style={styles.sectionDescription}>
                   Test the private answer handoff, team guess timer, reveal, points, and drinks.
@@ -903,6 +923,12 @@ export default function DevPortalModal({ visible, onClose }) {
                     onPress={handleRestartBoard}
                   >
                     <Text style={styles.actionButtonText}>🔄 Reset Board State</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.actionButton, styles.primaryButton]}
+                    onPress={handleShowPodium}
+                  >
+                    <Text style={styles.actionButtonText}>🏁 Show Podium</Text>
                   </TouchableOpacity>
                 </View>
               </View>

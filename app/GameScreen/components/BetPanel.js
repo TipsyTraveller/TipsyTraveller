@@ -1,25 +1,65 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Path, Rect } from 'react-native-svg';
 import SantaHat from '../../shared/christmas/SantaHat';
 import SnowCap from '../../shared/christmas/SnowCap';
+import { useTranslation } from '../../shared/i18n/useTranslation';
+import { fitText, LINE_HEIGHT } from '../fitText';
 import { BET_SIPS } from '../party';
 import { getChallengeCardSize } from './ChallengePopup';
 
+const SIDE_SHARE = 0.24;
+// Long team names get a wider column, so they stay readable.
+const WIDE_SIDE_SHARE = 0.3;
+const MIN_TEAM_SIZE = 10;
+const SIDE_PADDING = 8;
+// Horizontal padding and border of the team chip.
+const CHIP_EDGES = 2 * (10 + 3);
+const MAIN_PADDING = 22;
+const ROW_GAP = 12;
+// Border and breathing room inside a bet button.
+const BUTTON_EDGES = 2 * (3 + 5);
+
+const Beer = () => (
+  <Svg width={56} height={48} viewBox="0 0 24 24">
+    <Path d="M16 10h4v8h-4" fill="none" stroke="#111111" strokeWidth={2} />
+    <Rect x={4} y={8} width={12} height={13} fill="#F2B84B" stroke="#111111" strokeWidth={2} />
+    <Path d="M3 9V5h3V3h8v2h3v4z" fill="#FFFFFF" stroke="#111111" strokeWidth={2} strokeLinejoin="round" />
+  </Svg>
+);
+
 /** Waiting teams bet sips on the active team while its challenge runs. */
-export default function BetPanel({ activeTeamColor, activeTeamLabel, bet, challengeTitle, onBet, performer, resultLines }) {
+export default function BetPanel({ activeTeamColor, activeTeamLabel, bet, categoryPicker, challengeTitle, onBet, performer }) {
   const [sips, setSips] = useState(1);
   const insets = useSafeAreaInsets();
+  const { t } = useTranslation();
   const { width, height } = useWindowDimensions();
   const { cardWidth, cardHeight } = getChallengeCardSize({ width, height, insets });
-  const choice = (success, label, hint, style) => (
+  // The card border takes 8 points of its width.
+  const getTextWidth = (share) => Math.floor((cardWidth - 8) * share) - 2 * SIDE_PADDING;
+  const fitTeam = (share) => (
+    fitText(activeTeamLabel.toUpperCase(), { max: 13, width: getTextWidth(share) - CHIP_EDGES, height: 32 })
+  );
+  const sideShare = fitTeam(SIDE_SHARE).fontSize < MIN_TEAM_SIZE ? WIDE_SIDE_SHARE : SIDE_SHARE;
+  const team = fitTeam(sideShare);
+  const textWidth = getTextWidth(sideShare);
+  const sideWidth = textWidth + 2 * SIDE_PADDING;
+  const playerText = categoryPicker ? t('hud.bet.picksCategory', { name: categoryPicker }) : performer;
+  const player = playerText ? fitText(playerText, { max: categoryPicker ? 16 : 23, width: textWidth, height: 48 }) : null;
+  const buttonWidth = (cardWidth - 8 - sideWidth - 2 * MAIN_PADDING - ROW_GAP) / 2 - BUTTON_EDGES;
+  // Both buttons share the size of the longest label.
+  const failLabel = t('hud.bet.fails');
+  const successLabel = t('hud.bet.succeeds');
+  const buttonLabel = fitText(failLabel.length >= successLabel.length ? failLabel : successLabel, { max: 16, width: buttonWidth });
+  const fitted = ({ fontSize }) => ({ fontSize, lineHeight: fontSize * LINE_HEIGHT });
+  const choice = (success, label, style) => (
     <Pressable
       accessibilityRole="button"
       onPress={() => onBet(success, sips)}
       style={({ pressed }) => [styles.button, style, pressed && styles.pressed]}
     >
-      <Text style={styles.buttonText}>{label}</Text>
-      <Text style={styles.buttonHint}>{hint}</Text>
+      <Text allowFontScaling={false} style={[styles.buttonText, fitted(buttonLabel)]}>{label}</Text>
     </Pressable>
   );
 
@@ -27,40 +67,35 @@ export default function BetPanel({ activeTeamColor, activeTeamLabel, bet, challe
     <View style={styles.overlay}>
       <View style={[styles.card, { width: cardWidth, height: cardHeight }]}>
         <SantaHat width={52} rotate={-18} style={styles.hat} />
-        <View style={styles.side}>
-          <Text style={styles.sideEyebrow}>AAN ZET</Text>
+        <View style={[styles.side, { width: sideWidth }]}>
+          <Text style={styles.sideEyebrow}>{t('hud.bet.upNow')}</Text>
           <View style={[styles.teamChip, { backgroundColor: activeTeamColor || '#1BA39C' }]}>
-            <Text style={styles.teamText}>{activeTeamLabel.toUpperCase()}</Text>
+            <Text allowFontScaling={false} numberOfLines={team.lines} style={[styles.teamText, fitted(team)]}>{team.text}</Text>
           </View>
-          {performer ? <Text numberOfLines={2} style={styles.performer}>{performer}</Text> : null}
+          {player ? (
+            <Text allowFontScaling={false} accessibilityLiveRegion={categoryPicker ? "polite" : undefined} numberOfLines={player.lines} style={[styles.performer, fitted(player)]}>{player.text}</Text>
+          ) : null}
         </View>
         <View style={styles.main}>
           <SnowCap />
-          <Text adjustsFontSizeToFit numberOfLines={2} style={styles.title}>{challengeTitle}</Text>
-          {resultLines ? (
-            <View style={styles.results}>
-              {(resultLines.length ? resultLines : ['Niemand gokte.']).map((line) => (
-                <Text key={line} style={styles.resultLine}>{line}</Text>
-              ))}
-            </View>
-          ) : bet ? (
+          <Text adjustsFontSizeToFit numberOfLines={2} style={styles.title}>{bet ? challengeTitle : t('hud.bet.title')}</Text>
+          {bet ? (
             <View style={styles.results}>
               <View style={[styles.stamp, bet.success ? styles.stampYes : styles.stampNo]}>
                 <Text style={[styles.stampText, { color: bet.success ? '#147A74' : '#C8243B' }]}>
-                  {`${bet.sips} 🍺 OP ${bet.success ? 'LUKT' : 'MISLUKT'}`}
+                  {t(bet.success ? 'hud.bet.stampSuccess' : 'hud.bet.stampFail', { sips: bet.sips })}
                 </Text>
               </View>
-              <Text style={styles.hint}>Inzet staat vast. Kijk maar mee!</Text>
+              <Text style={styles.hint}>{t('hud.bet.locked')}</Text>
             </View>
           ) : (
             <>
-              <View style={styles.row}>
-                <Text style={styles.question}>INZET</Text>
+              <View style={[styles.row, styles.tokens]}>
                 {BET_SIPS.map((value) => (
                   <Pressable
                     key={value}
                     accessibilityRole="button"
-                    accessibilityLabel={`Zet ${value} in`}
+                    accessibilityLabel={t('hud.bet.stakeA11y', { count: value })}
                     accessibilityState={{ selected: sips === value }}
                     onPress={() => setSips(value)}
                     style={[styles.token, sips === value && styles.tokenActive]}
@@ -68,13 +103,12 @@ export default function BetPanel({ activeTeamColor, activeTeamLabel, bet, challe
                     <Text style={[styles.tokenText, sips === value && styles.tokenTextActive]}>{value}</Text>
                   </Pressable>
                 ))}
-                <Text style={styles.beer}>🍺</Text>
+                <Beer />
               </View>
               <View style={styles.row}>
-                {choice(true, 'LUKT', 'Ze halen het', styles.yes)}
-                {choice(false, 'MISLUKT', 'Ze verknallen het', styles.no)}
+                {choice(false, failLabel, styles.no)}
+                {choice(true, successLabel, styles.yes)}
               </View>
-              <Text style={styles.hint}>Juist: zij drinken. Fout: jullie drinken.</Text>
             </>
           )}
         </View>
@@ -84,32 +118,30 @@ export default function BetPanel({ activeTeamColor, activeTeamLabel, bet, challe
 }
 
 const styles = StyleSheet.create({
-  overlay: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(10,16,26,0.65)' },
+  overlay: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(10,16,26,0.65)' },
   card: { flexDirection: 'row', backgroundColor: '#FFF1CD', borderColor: '#111111', borderWidth: 4, borderRadius: 18 },
   hat: { top: -20, left: -14 },
-  side: { width: '24%', alignItems: 'center', justifyContent: 'center', gap: 15, padding: 8, backgroundColor: '#2C3E50', borderTopLeftRadius: 13, borderBottomLeftRadius: 13 },
+  side: { alignItems: 'center', justifyContent: 'center', gap: 15, padding: SIDE_PADDING, backgroundColor: '#2C3E50', borderTopLeftRadius: 13, borderBottomLeftRadius: 13 },
   sideEyebrow: { fontFamily: 'dogicapixel', fontSize: 11, color: '#FFF1CD' },
-  teamChip: { paddingVertical: 8, paddingHorizontal: 12, borderRadius: 22, borderWidth: 3, borderColor: '#111111' },
-  teamText: { fontFamily: 'dogicapixelbold', fontSize: 13, color: '#FFFFFF' },
-  performer: { fontFamily: 'dogicapixelbold', fontSize: 20, color: '#FFF1CD', textAlign: 'center' },
-  main: { flex: 1, justifyContent: 'space-between', paddingTop: 24, paddingBottom: 16, paddingHorizontal: 22 },
-  title: { fontFamily: 'dogicapixelbold', fontSize: 24, lineHeight: 31, color: '#2C3E50' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  question: { fontFamily: 'dogicapixelbold', fontSize: 14, color: '#2C3E50' },
-  beer: { fontSize: 26 },
-  token: { width: 56, height: 56, borderRadius: 28, borderWidth: 3, borderColor: '#111111', backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
+  teamChip: { paddingVertical: 8, paddingHorizontal: 10, borderRadius: 22, borderWidth: 3, borderColor: '#111111' },
+  teamText: { fontFamily: 'dogicapixelbold', color: '#FFFFFF', textAlign: 'center' },
+  performer: { fontFamily: 'dogicapixelbold', color: '#FFF1CD', textAlign: 'center' },
+  main: { flex: 1, justifyContent: 'space-between', paddingTop: 28, paddingBottom: 16, paddingHorizontal: MAIN_PADDING },
+  title: { fontFamily: 'dogicapixelbold', fontSize: 24, lineHeight: 35, color: '#2C3E50', textAlign: 'center' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: ROW_GAP },
+  // Offsets the empty space under the title letters, so the row looks centered.
+  tokens: { justifyContent: 'center', marginTop: -8 },
+  token: { width: 58, height: 58, borderRadius: 29, borderWidth: 3, borderColor: '#111111', backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
   tokenActive: { backgroundColor: '#2C3E50' },
   tokenText: { fontFamily: 'dogicapixelbold', fontSize: 20, color: '#111111' },
   tokenTextActive: { color: '#FFF1CD' },
-  button: { flex: 1, minHeight: 88, gap: 11, borderRadius: 12, borderWidth: 3, borderBottomWidth: 7, borderColor: '#111111', alignItems: 'center', justifyContent: 'center' },
+  button: { flex: 1, height: 61, borderRadius: 12, borderWidth: 3, borderBottomWidth: 7, borderColor: '#111111', alignItems: 'center', justifyContent: 'center' },
   pressed: { borderBottomWidth: 3, transform: [{ translateY: 3 }] },
   yes: { backgroundColor: '#1BA39C' },
   no: { backgroundColor: '#E8412F' },
-  buttonText: { fontFamily: 'dogicapixelbold', fontSize: 22, color: '#FFFFFF' },
-  buttonHint: { fontFamily: 'dogicapixel', fontSize: 11, color: '#FFFFFF' },
+  buttonText: { fontFamily: 'dogicapixelbold', color: '#FFFFFF' },
   hint: { fontFamily: 'dogicapixel', fontSize: 11, lineHeight: 18, color: '#2C3E50' },
   results: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14 },
-  resultLine: { fontFamily: 'dogicapixel', fontSize: 11, lineHeight: 18, color: '#2C3E50', textAlign: 'center' },
   stamp: { paddingVertical: 12, paddingHorizontal: 18, borderWidth: 4, borderRadius: 10, transform: [{ rotate: '-4deg' }] },
   stampYes: { borderColor: '#147A74' },
   stampNo: { borderColor: '#C8243B' },

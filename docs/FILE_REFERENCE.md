@@ -87,6 +87,8 @@ All paths below are under `app/GameScreen/constants/`.
 
 - `app/shared/components/`: reusable header, buttons, inputs, safe layout, animation.
 - `app/shared/storage/userSettings.js`: AsyncStorage profile/settings/statistics.
+- `app/shared/i18n/`: language store, `t`/`tc` lookups, interface text per
+  namespace and content dictionaries. See [I18N.md](I18N.md).
 - `app/shared/dev/`: Dev Portal UI, navigation, event bus, bots, and authoring.
 - `assets/map.svg` is the editable map source; `assets/models/world-map-vector.glb`
   is the runtime board. Other `assets/models/*.glb` files are vehicles/markers.

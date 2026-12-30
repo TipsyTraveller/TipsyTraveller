@@ -3,7 +3,7 @@ import { ref, runTransaction } from 'firebase/database';
 import { db } from '../../../firebaseConfig';
 import { closeGift, finishIntro, placeBet, startCardTimer, stepParty } from '../party';
 
-/** The host device is the single writer of party state; phones only bet and confirm gifts. */
+/** The host advances party gifts. Challenge result transactions also settle bets. */
 export default function useParty({ enabled, gameID, gameplay, isHost, teamMembers }) {
   const write = useCallback((update) => (
     runTransaction(ref(db, `games/${gameID}/gameplay`), (current) => (current ? update(current) : current), { applyLocally: false })
@@ -16,7 +16,11 @@ export default function useParty({ enabled, gameID, gameplay, isHost, teamMember
   }, [enabled, gameplay, isHost, teamMembers, write]);
 
   return {
-    bet: useCallback((bet) => write((current) => placeBet(current, bet)), [write]),
+    bet: useCallback((bet) => write((current) => (
+      current.sessionId === gameplay?.sessionId
+        ? placeBet(current, { ...bet, turnNumber: gameplay?.turnNumber })
+        : undefined
+    )), [gameplay?.sessionId, gameplay?.turnNumber, write]),
     endIntro: useCallback(() => write(finishIntro), [write]),
     startTimer: useCallback(() => write(startCardTimer), [write]),
     confirmGift: useCallback((number) => write((current) => closeGift(current, number)), [write]),

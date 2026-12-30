@@ -49,6 +49,9 @@ games/{gameID}
     cardTimer?: turn number whose card countdown has started
     party?: host-written { turn, played, stats, gift, gifted, betResult } (see party.js)
     targetCursors/{teamId:role}: next roster index
+    butlerTasks/{teamId}: open Drink Butler task (butlerPlayerId, butlerName, butlerTeamId, sips)
+    butlerPlayed?: the Drink Butler card has come up in this game
+    butlerResult: last Drink Butler verdict (teamId, succeeded, points, sips, butlerName, resolvedAt)
 players/{gameID}
   playerCounter
   team1|team2|team3/{pushKey}: name, isLeader, deviceID
@@ -152,6 +155,8 @@ they are created. Result transactions record a stable `drinkAwardId` and accept 
 the expected pre-result stage, so retrying a result cannot apply its drinks twice.
 Drink adjustments update the stable per-player ledger transactionally; team-wide
 adjustments apply the delta once to every current roster player.
+Christmas bets settle in the challenge result transaction and use the same personal
+ledger. Turn completion also settles a result saved by an older client if needed.
 
 Roster entries may include a badge and a persistent local `profileId`. The latter is
 used only to associate that device's saved profile with career statistics; names are

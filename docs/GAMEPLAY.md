@@ -33,7 +33,13 @@ no sharper than 110 degrees, and non-crossing legs. The route families and the
 51-country fallback catalogue are in `constants/countryStops.js`; a session snapshot
 does not change when authored content later changes. Regular rematches generate a
 new route for the same duration. Christmas rematches start on the fixed 25-stop
-Iceland-to-Greece itinerary. The bundled catalogue provides at least
+Iceland-to-Greece itinerary and keep the room's challenge plan. New Christmas
+rooms snapshot the fixed challenge and round content for each team at each
+playable stop. A team plays its own assignment when it lands. Stops passed
+during a roll are skipped as usual, charades included: the plan holds one
+Christmas charades challenge per team, and a team that passes that country
+does not play it at the finish, where it gets its Greece assignment instead.
+The bundled catalogue provides at least
 six valid route variants for every duration, and route generation avoids the five
 most recently selected variants for that duration while alternatives remain.
 
@@ -41,16 +47,22 @@ most recently selected variants for that duration while alternatives remain.
 
 - Each route leg reached is worth 10 points.
 - Finishing bonuses are 30, 15, and 5 for first, second, and third.
-- Challenge points are added separately; `Guess the Country Word` and a successful
-  `Match Your Teammate` prediction award 10. Finish position is the tiebreaker
-  represented by the bonus.
+- Challenge points are added separately. Guess the Country Word, Match Your
+  Teammate and Quiz award 10 for success. In Christmas rooms, ordinary country
+  cards, charades, Blinde Synchroon-Slok and Hive Mind also award 10 for success.
+  GeoGuessr awards 15 to the winning team. Size It Up awards no points.
+- Christmas standings use total points, with finish order breaking ties once teams
+  have finished. The finish bonus is included in the total.
 - Rolls never overshoot the finish. Landing at the finish marks the team done without
-  opening an ordinary challenge.
+  opening an ordinary challenge. A Christmas room is the exception: the plan also
+  holds an assignment per team for Greece, so every arriving team plays one last
+  challenge before the turn moves on. Rooms created before that plan had a Greece
+  row finish without one.
 - Multiple teams may share a stop. Passing a parked vehicle triggers a visual
   kickflip without changing state; landing on or passing a team guarantees a
-  GeoGuessr Roadside Duel.
-- There are no reverse moves, bonus rolls, gameplay collisions, or stored ordinary
-  challenge penalties.
+  GeoGuessr Roadside Duel in regular rooms. Christmas uses each team's fixed landing card.
+- Challenge and bet sips go to the recipient's personal ledger. A team's sip total
+  is the sum of those entries and is separate from its points.
 
 ## Canonical phases
 
@@ -109,8 +121,14 @@ closest unfinished opponent, has reached leg 2, and is not moving to the finish.
 Eligible rolls use a deterministic 38% check based on the synchronized action ID;
 the same team has a three-turn cooldown.
 
-The synchronized `roadblock` event stores one hard challenge and a validated,
-two-country detour outside the room itinerary. Ordered candidate pairs must progress
+Christmas allows one barrier per game, before any team finishes. It can stop a
+team rolling from the final five legs when every opponent is outside those legs and
+the closest one is at least four legs behind. The existing timed challenge and
+detour choices apply. The Christmas detour rejoins at the next main-route stop via
+two local checkpoints.
+
+In regular rooms the synchronized `roadblock` event stores one hard challenge and a
+validated two-country detour outside the room itinerary. Ordered candidate pairs must progress
 toward the destination, stay on one side of the blocked movement, avoid route
 crossings and severe turns, and remain a bounded extension of the direct trip. If no
 pair passes validation, the roll proceeds normally without a roadblock. Resolving

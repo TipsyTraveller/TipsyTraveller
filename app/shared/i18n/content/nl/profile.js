@@ -1,0 +1,16 @@
+export default {
+  'Party Legend': 'Feestlegende',
+  'Always down for another stop': 'Altijd in voor nog een halte',
+  'Road Captain': 'Wegkapitein',
+  'Steers the team to glory': 'Stuurt het team naar de glorie',
+  'Shotgun King': 'Koning Bijrijder',
+  'Controls the aux and the dice': 'Baas over de muziek en de dobbelsteen',
+  'Knows every detour on the map': 'Kent elke omweg op de kaart',
+  'Mixologist': 'Mixoloog',
+  'Master of party concoctions': 'Meester van de feestdrankjes',
+  'Blessed by the dice gods': 'Gezegend door de dobbelgoden',
+  'Daredevil': 'Waaghals',
+  'Never backs down from a challenge': 'Gaat geen opdracht uit de weg',
+  'Chill Tourist': 'Relaxte Toerist',
+  'Here for the vibes and scenery': 'Hier voor de sfeer en het uitzicht',
+};

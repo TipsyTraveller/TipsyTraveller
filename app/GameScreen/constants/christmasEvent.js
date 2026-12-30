@@ -35,8 +35,8 @@ const CHRISTMAS_STOPS = [
 
 export const CHRISTMAS_CITY_COORDINATES = {
   sweden: { city: 'Falun', longitude: 15.63, latitude: 60.60 },
-  finland: { city: 'Tampere', longitude: 23.76, latitude: 61.50 },
-  estonia: { city: 'Rakvere', longitude: 26.36, latitude: 59.35 },
+  finland: { city: 'Tampere', landmark: 'tampere', longitude: 23.76, latitude: 61.50 },
+  estonia: { city: 'Rakvere', landmark: 'rakvere', longitude: 26.36, latitude: 59.35 },
 };
 
 const card = (id, title, prompt, role) => ({
@@ -50,14 +50,30 @@ const card = (id, title, prompt, role) => ({
 });
 
 // Added to the normal challenge pool of a few stops.
-const CHRISTMAS_CARDS = [
+export const CHRISTMAS_CARDS = [
   card('hum', 'Neurie de kersthit', '{targetPlayerName} neuriet een kersthit. Het team heeft 30 seconden om de titel te raden.', 'zanger'),
   card('word', 'Kerstwoord', '{targetPlayerName} beschrijft een kerstwoord zonder het te zeggen. Het team raadt binnen 30 seconden.', 'verteller'),
   card('list', 'Onder de boom', '{targetPlayerName} noemt binnen 20 seconden vijf dingen die onder of in een kerstboom horen.', 'speler'),
   card('toast', 'Oudjaarstoost', '{targetPlayerName} geeft een toost op het voorbije jaar waarin elk team voorkomt.', 'spreker'),
 ];
 
-// A party event only needs a marker: the cards are part of the route snapshot.
+// A guessed word is for the other teams, a missed one for the whole team. At the party sips are
+// never for one player: a rule about some teammates counts for the whole team. A guessed team
+// match costs nobody a sip. Applied on landing, because loading a route restores the bundled cards.
+const PARTY_DRINK_RULES = {
+  countryWordGuess: { success: 'opponents', failure: 'wholeTeam' },
+  personalMatch: { success: 'none', failure: 'wholeTeam' },
+};
+export const withPartyRules = (challenge) => {
+  if (PARTY_DRINK_RULES[challenge.type]) return { ...challenge, drinkRules: PARTY_DRINK_RULES[challenge.type] };
+  if (!challenge.drinkRules) return challenge;
+  const drinkRules = Object.fromEntries(Object.entries(challenge.drinkRules).map(([outcome, rule]) => (
+    [outcome, ['target', 'teamExceptTarget'].includes(rule) ? 'wholeTeam' : rule]
+  )));
+  return { ...challenge, drinkRules };
+};
+
+// The marker also remains readable for Christmas rooms created before the planner.
 export const buildChristmasScenario = () => ({ schemaVersion: 1, eventId: CHRISTMAS_EVENT_ID });
 
 export const buildChristmasRoute = () => CHRISTMAS_STOPS.map(([id, svgX, svgY], order) => {
@@ -67,6 +83,8 @@ export const buildChristmasRoute = () => CHRISTMAS_STOPS.map(([id, svgX, svgY], 
   return {
     ...stop,
     city: CHRISTMAS_CITY_COORDINATES[id]?.city ?? stop.city,
+    // Firebase rejects undefined: only cities with their own drawing get the key.
+    ...(CHRISTMAS_CITY_COORDINATES[id]?.landmark ? { landmark: CHRISTMAS_CITY_COORDINATES[id].landmark } : {}),
     order,
     position: { x, y },
     challenges: extra ? [extra, ...stop.challenges] : stop.challenges,

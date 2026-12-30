@@ -1,39 +1,26 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Animated, Easing, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Snowfall from '../../shared/christmas/Snowfall';
+import { useTranslation } from '../../shared/i18n/useTranslation';
 import { ROUTE_FLIGHT_SECONDS } from '../constants/camera';
 import { TOURING_CREAM, TOURING_NAVY, TOURING_TEAL } from '../constants/touringPalette';
 
 const RULE_MS = 9000;
 // The flight itself, then the whole route stays in view for a while.
-const ROUTE_MS = ROUTE_FLIGHT_SECONDS * 1000 + 5000;
+const ROUTE_MS = ROUTE_FLIGHT_SECONDS * 1000 + 1500;
 // The slide color covers the board until the flight has drawn its first frames.
 const COVER_START = 150 / ROUTE_MS;
 const COVER_END = 500 / ROUTE_MS;
 const TITLE_START = (ROUTE_FLIGHT_SECONDS * 740) / ROUTE_MS;
 const TITLE_END = (ROUTE_FLIGHT_SECONDS * 820) / ROUTE_MS;
 
+// The texts live in the `hud.intro.slides` translations, one group per key.
 const SLIDES = [
-  {
-    icon: '🚗',
-    title: 'Op weg naar Griekenland',
-    body: 'Drie teams rijden met de auto door Europa. Elk team deelt een gsm. Op de tv zie je het bord en alles wat voor iedereen is.',
-  },
-  {
-    icon: '🎲',
-    title: 'Gooi, rijd en doe de opdracht',
-    body: 'Is jouw team aan de beurt? Gooi de dobbelsteen op je gsm. In elk land wacht een opdracht. Mislukt die, dan drink je meestal.',
-  },
-  {
-    icon: '🍻',
-    title: 'Gok op de anderen',
-    body: 'Niet aan de beurt? Gok op je gsm of de opdracht lukt en zet 1 tot 3 slokken in. Juist gegokt: zij drinken. Fout gegokt: jouw team drinkt.',
-  },
-  {
-    icon: '🎁',
-    title: 'Elke ronde een cadeau',
-    body: 'Is elk team geweest, dan is de ronde voorbij en mag iemand een pakje openen. Op de tv zie je wie. Daarna raad je van wie het komt.',
-  },
+  { icon: '🚗', key: 'road' },
+  { icon: '🎲', key: 'roll' },
+  { icon: '🍻', key: 'bet' },
+  { icon: '🚧', key: 'points' },
+  { icon: '🎁', key: 'gift' },
   { route: true },
 ];
 
@@ -43,6 +30,7 @@ const SLIDES = [
  */
 export default function IntroDeck({ canSkip, onDone, onRouteSlide, stopCount }) {
   const { width, height } = useWindowDimensions();
+  const { t } = useTranslation();
   const [index, setIndex] = useState(0);
   const progress = useRef(new Animated.Value(0)).current;
   const onDoneRef = useRef(onDone);
@@ -92,20 +80,20 @@ export default function IntroDeck({ canSkip, onDone, onRouteSlide, stopCount }) 
         <Animated.View style={[styles.routeTitle, {
           marginTop: -14 * unit, opacity: titleOpacity, paddingHorizontal: 24 * unit, paddingVertical: 8 * unit,
         }]}>
-          <Text style={[styles.title, text(20)]}>{`De route: ${stopCount} haltes`}</Text>
+          <Text style={[styles.title, text(20)]}>{t('hud.intro.routeTitle', { count: stopCount })}</Text>
         </Animated.View>
       ) : (
         <View style={styles.center}>
           <View style={[styles.card, { width: 720 * unit, padding: 34 * unit, gap: 18 * unit }]}>
             <Text style={{ fontSize: 60 * unit }}>{slide.icon}</Text>
-            <Text style={[styles.title, text(25)]}>{slide.title}</Text>
-            <Text style={[styles.body, text(16, 30)]}>{slide.body}</Text>
+            <Text style={[styles.title, text(25)]}>{t(`hud.intro.slides.${slide.key}.title`)}</Text>
+            <Text style={[styles.body, text(16, 30)]}>{t(`hud.intro.slides.${slide.key}.body`)}</Text>
           </View>
         </View>
       )}
       <View style={[styles.bars, { gap: 8 * unit }]}>
         {SLIDES.map((item, position) => (
-          <View key={item.title || 'route'} style={[styles.bar, { height: 8 * unit }]}>
+          <View key={item.key || 'route'} style={[styles.bar, { height: 8 * unit }]}>
             <Animated.View
               style={[
                 styles.fill,
@@ -116,8 +104,8 @@ export default function IntroDeck({ canSkip, onDone, onRouteSlide, stopCount }) 
         ))}
       </View>
       {canSkip ? (
-        <Pressable accessibilityLabel="Uitleg overslaan" accessibilityRole="button" onPress={onDone} style={[styles.skip, showsRoute && styles.skipOnMap]}>
-          <Text style={[styles.bold, styles.light, text(9)]}>OVERSLAAN</Text>
+        <Pressable accessibilityLabel={t('hud.intro.skipA11y')} accessibilityRole="button" onPress={onDone} style={[styles.skip, showsRoute && styles.skipOnMap]}>
+          <Text style={[styles.bold, styles.light, text(9)]}>{t('hud.intro.skip')}</Text>
         </Pressable>
       ) : null}
     </View>
@@ -125,7 +113,7 @@ export default function IntroDeck({ canSkip, onDone, onRouteSlide, stopCount }) 
 }
 
 const styles = StyleSheet.create({
-  screen: { ...StyleSheet.absoluteFillObject, zIndex: 850, elevation: 85, backgroundColor: '#24747A' },
+  screen: { ...StyleSheet.absoluteFill, zIndex: 850, elevation: 85, backgroundColor: '#24747A' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   card: { alignItems: 'center', borderWidth: 4, borderColor: '#111111', borderRadius: 22, backgroundColor: TOURING_CREAM },
   title: { fontFamily: 'dogicapixelbold', color: TOURING_NAVY, textAlign: 'center' },

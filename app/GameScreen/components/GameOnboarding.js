@@ -1,37 +1,20 @@
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTranslation } from '../../shared/i18n/useTranslation';
 
+// The texts live in the `hud.onboarding.pages` translations, one group per key.
 const PAGES = [
-  {
-    eyebrow: 'ONE PHONE PER TEAM',
-    title: 'Pick a team leader',
-    body: 'Each team plays from its leader’s phone. Keep that phone with the team and pass it only when a challenge names a specific player.',
-    icon: '📱',
-  },
-  {
-    eyebrow: 'TAKE YOUR TURN',
-    title: 'Roll, travel, challenge',
-    body: 'When your team is called, the leader rolls the die. Your vehicle moves, then your team completes the country challenge. Other teams can follow the live board while they wait.',
-    icon: '🎲',
-  },
-  {
-    eyebrow: 'ROADBLOCKS & POINTS',
-    title: 'Race smart',
-    body: 'Route progress, challenges, and finishing position earn points. A leading team may hit a roadblock: beat the hard challenge or take the marked detour.',
-    icon: '🚧',
-  },
-  {
-    eyebrow: 'STAY IN THE GAME',
-    title: 'Reconnect safely',
-    body: 'If a phone loses connection, reopen the room with the same device. The current turn, challenge, selected player, scores, and drinks are restored automatically.',
-    icon: '↻',
-  },
+  { key: 'leader', icon: '📱' },
+  { key: 'turn', icon: '🎲' },
+  { key: 'roadblocks', icon: '🚧' },
+  { key: 'reconnect', icon: '↻' },
 ];
 
 export default function GameOnboarding({ onDismiss, visible }) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
+  const { t } = useTranslation();
   const [pageIndex, setPageIndex] = useState(0);
 
   useEffect(() => {
@@ -59,25 +42,25 @@ export default function GameOnboarding({ onDismiss, visible }) {
       ]}
     >
       <View style={[styles.card, { width: cardWidth }]}>
-        <Pressable accessibilityLabel="Skip game introduction" onPress={onDismiss} style={styles.skipButton}>
-          <Text style={styles.skipText}>SKIP</Text>
+        <Pressable accessibilityLabel={t('hud.onboarding.skipA11y')} onPress={onDismiss} style={styles.skipButton}>
+          <Text style={styles.skipText}>{t('hud.onboarding.skip')}</Text>
         </Pressable>
         <Text style={styles.icon}>{page.icon}</Text>
-        <Text style={styles.eyebrow}>{page.eyebrow}</Text>
-        <Text style={styles.title}>{page.title}</Text>
-        <Text style={styles.body}>{page.body}</Text>
+        <Text style={styles.eyebrow}>{t(`hud.onboarding.pages.${page.key}.eyebrow`)}</Text>
+        <Text style={styles.title}>{t(`hud.onboarding.pages.${page.key}.title`)}</Text>
+        <Text style={styles.body}>{t(`hud.onboarding.pages.${page.key}.body`)}</Text>
         <View style={styles.footer}>
           <View style={styles.dots}>
             {PAGES.map((item, index) => (
-              <View key={item.eyebrow} style={[styles.dot, index === pageIndex && styles.dotActive]} />
+              <View key={item.key} style={[styles.dot, index === pageIndex && styles.dotActive]} />
             ))}
           </View>
           <Pressable
-            accessibilityLabel={isLast ? 'Start playing' : 'Next introduction page'}
+            accessibilityLabel={t(isLast ? 'hud.onboarding.startA11y' : 'hud.onboarding.nextA11y')}
             onPress={() => (isLast ? onDismiss() : setPageIndex((index) => index + 1))}
             style={({ pressed }) => [styles.nextButton, pressed && styles.pressed]}
           >
-            <Text style={styles.nextText}>{isLast ? 'LET’S PLAY' : 'NEXT'}</Text>
+            <Text style={styles.nextText}>{t(isLast ? 'hud.onboarding.start' : 'hud.onboarding.next')}</Text>
           </Pressable>
         </View>
       </View>

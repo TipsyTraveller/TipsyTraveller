@@ -126,6 +126,30 @@ that both clients agree on the next team and revision. In a three-team test room
 repeat for Team 3. Verify the controls are unavailable on non-host clients and in
 regular rooms. For a single-client smoke test, use **Multiplayer → Quick Host**.
 
+## Christmas challenge plan
+
+In Dev Portal → Kerstplanner, assign Guess the Country Word to two teams at the
+same stop using different words, and write a text challenge for Team 3. Reload the
+planner and verify the three assignments. Use **Test op kerstbord** to check local
+landings. For a live test, open **Kersteditie** in the same browser and at the same
+web address, and check that it opens a fresh lobby directly. Land two teams on
+that stop and verify that the players receive their own content. Resume the room
+after changing the local plan and verify that it still uses the original assignments.
+Assign a quiz and test both outcomes. A wrong answer adds 3 sips to each active
+teammate and zero quiz points. A correct answer prompts the active leader to
+choose a different team, then adds 10 points and 3 sips to each recipient.
+Check the phone and TV results and verify that repeating a submission has no effect.
+For the party activities, check the 15-second jury clock on the TV, charades
+word visibility and synchronized 30-second countdown, a missed charades stop
+caught at the finish, Hive Mind retries, and the weather round ending on a
+whole-degree temperature with that many sips to share.
+On the Christmas board, roll in the final five legs with every opponent outside
+that stretch and at least four legs behind. Verify the barrier appears once per
+game. Try both outcomes. Clearing the timed challenge gives up the triggering turn,
+while accepting the detour or timing out opens the checkpoint route next turn.
+At the finish, check that the standings order teams by points and display their
+arrival positions separately.
+
 ## Reconnection and performance
 
 For reconnection, let Firebase write `disconnectedAt`, rejoin from the same

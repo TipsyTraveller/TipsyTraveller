@@ -21,6 +21,7 @@ the relevant source files, then open only the topic required by the task.
 | [Beta scenario](BETA_SCENARIO.md) | Nine-player preset, fixed team content, validation, snapshots and pending integration boundaries |
 | [Vehicles and dice](VEHICLES_AND_DICE.md) | Vehicle models, movement, parking, dice interaction |
 | [Screens](SCREENS.md) | Screen behavior, navigation flow, route parameters |
+| [Languages](I18N.md) | Player-visible text, translations, language choice |
 | [Dev Portal](DEV_PORTAL.md) | Development shortcuts, bots, board tools, content authoring |
 | [Testing](TESTING.md) | Commands, manual flows, platform checks, known limitations |
 | [File reference](FILE_REFERENCE.md) | Where components, constants, services, and config live |

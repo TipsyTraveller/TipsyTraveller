@@ -11,6 +11,7 @@ import {
 } from '../constants/diceBounds';
 import { FAST_DICE_TIMING_MULTIPLIER } from '../constants/roomRules';
 import { MAP_CY, MAP_H, MAP_RELIEF_DEPTH, MAP_W, MAP_Z } from '../constants/mapCoordinates';
+import { useTranslation } from '../../shared/i18n/useTranslation';
 
 const DICE_SIZE = 0.48;
 const HALF_SIZE = DICE_SIZE / 2;
@@ -40,12 +41,15 @@ const RESULT_SCREEN_DISTANCE = 2.1;
 const RESULT_SCREEN_Y_OFFSET = 0.08;
 const RESULT_SCALE = 1;
 const IDLE_POSITION = IDLE_CENTER.clone().setZ(IDLE_Z);
-const LABEL_TEXT = 'THROW ME';
 const LABEL_CELL_SIZE = 0.035;
 const LABEL_LETTER_GAP = 0.03;
 const LABEL_WORD_GAP = 0.08;
 
+// The label text is `hud.dice.throwMe`; every letter of each translation needs a pattern here.
 const LABEL_LETTERS = {
+  G: ['111', '100', '101', '101', '111'],
+  I: ['111', '010', '010', '010', '111'],
+  J: ['001', '001', '001', '101', '111'],
   T: ['111', '010', '010', '010', '010'],
   H: ['101', '101', '111', '101', '101'],
   R: ['110', '101', '110', '101', '101'],
@@ -271,7 +275,12 @@ const createRoundedRectangleGeometry = (width, height, radius) => {
   return geometry;
 };
 
-const LABEL_GEOMETRY = buildLabelGeometry(LABEL_TEXT);
+// One geometry per translated label, built on first use.
+const labelGeometries = new Map();
+const getLabelGeometry = (text) => {
+  if (!labelGeometries.has(text)) labelGeometries.set(text, buildLabelGeometry(text));
+  return labelGeometries.get(text);
+};
 const LABEL_BORDER_GEOMETRY = createRoundedRectangleGeometry(1.28, 0.28, 0.05);
 const LABEL_BACKGROUND_GEOMETRY = createRoundedRectangleGeometry(1.25, 0.25, 0.04);
 
@@ -279,7 +288,9 @@ const LABEL_TEXT_MATERIAL = new THREE.MeshBasicMaterial({ color: '#2C3E50', side
 const LABEL_BACKGROUND_MATERIAL = new THREE.MeshBasicMaterial({ color: '#FFF1CD', side: THREE.DoubleSide });
 const LABEL_BORDER_MATERIAL = new THREE.MeshBasicMaterial({ color: '#2C3E50', side: THREE.DoubleSide });
 
-const ThrowMeLabel = ({ labelRef }) => (
+const ThrowMeLabel = ({ labelRef }) => {
+  const { t } = useTranslation();
+  return (
   <group ref={labelRef}>
     <mesh
       position={[0, 0, -0.002]}
@@ -293,11 +304,12 @@ const ThrowMeLabel = ({ labelRef }) => (
     />
     <mesh
       position={[0, 0, 0.001]}
-      geometry={LABEL_GEOMETRY}
+      geometry={getLabelGeometry(t('hud.dice.throwMe'))}
       material={LABEL_TEXT_MATERIAL}
     />
   </group>
-);
+  );
+};
 
 const BoardDice = memo(({
   enabled = true,

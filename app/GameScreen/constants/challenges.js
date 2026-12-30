@@ -160,13 +160,37 @@ const DEFAULT_CHALLENGE = {
 // destination city, and the landmark drawn in `CityLandmark`. Stops without an
 // entry (for example custom stops) simply render without a landmark.
 const STOP_VISUALS = {
+  'united-kingdom': { code: 'GB', city: 'London', landmark: 'london' },
   france: { code: 'FR', city: 'Paris', landmark: 'paris' },
+  spain: { code: 'ES', city: 'Madrid', landmark: 'madrid' },
   'spain-north': { code: 'ES', city: 'Madrid', landmark: 'madrid' },
   portugal: { code: 'PT', city: 'Lisbon', landmark: 'lisbon' },
   'spain-south': { code: 'ES', city: 'Sevilla', landmark: 'sevilla' },
   italy: { code: 'IT', city: 'Rome', landmark: 'rome' },
   germany: { code: 'DE', city: 'Berlin', landmark: 'berlin' },
+  belgium: { code: 'BE', city: 'Brussels', landmark: 'brussels' },
   'belgium-finish': { code: 'BE', city: 'Brussels', landmark: 'brussels' },
+  iceland: { code: 'IS', city: 'Reykjavik', landmark: 'reykjavik' },
+  ireland: { code: 'IE', city: 'Dublin', landmark: 'dublin' },
+  andorra: { code: 'AD', city: 'Andorra la Vella', landmark: 'andorra' },
+  monaco: { code: 'MC', city: 'Monaco', landmark: 'monaco' },
+  slovenia: { code: 'SI', city: 'Ljubljana', landmark: 'ljubljana' },
+  liechtenstein: { code: 'LI', city: 'Vaduz', landmark: 'vaduz' },
+  luxembourg: { code: 'LU', city: 'Luxembourg City', landmark: 'luxembourg' },
+  netherlands: { code: 'NL', city: 'Amsterdam', landmark: 'amsterdam' },
+  denmark: { code: 'DK', city: 'Copenhagen', landmark: 'copenhagen' },
+  norway: { code: 'NO', city: 'Oslo', landmark: 'oslo' },
+  sweden: { code: 'SE', city: 'Stockholm', landmark: 'dalahorse' },
+  finland: { code: 'FI', city: 'Helsinki', landmark: 'helsinki' },
+  estonia: { code: 'EE', city: 'Tallinn', landmark: 'tallinn' },
+  latvia: { code: 'LV', city: 'Riga', landmark: 'riga' },
+  belarus: { code: 'BY', city: 'Minsk', landmark: 'minsk' },
+  ukraine: { code: 'UA', city: 'Kyiv', landmark: 'kyiv' },
+  moldova: { code: 'MD', city: 'Chisinau', landmark: 'chisinau' },
+  romania: { code: 'RO', city: 'Bucharest', landmark: 'bucharest' },
+  bulgaria: { code: 'BG', city: 'Sofia', landmark: 'sofia' },
+  albania: { code: 'AL', city: 'Tirana', landmark: 'tirana' },
+  greece: { code: 'GR', city: 'Athens', landmark: 'athens' },
 };
 
 export const MAX_PENALTY_SIPS = 9;
@@ -200,20 +224,22 @@ export const getResolvedPenaltySips = (challenge, difficulty = 'easy') => {
 
 // Short badge for the resolved numeric penalty unless a challenge uses a custom tag.
 export const getPenaltyTag = (challenge, difficulty = 'easy') => {
-  if (challenge.penaltyTag) return challenge.penaltyTag;
+  if (challenge.penaltyTag) return tc(challenge.penaltyTag);
   const sips = getResolvedPenaltySips(challenge, difficulty);
-  return `${sips} ${sips === 1 ? 'SIP' : 'SIPS'}`;
+  return t('challenge.units.sipsCaps', { count: sips });
 };
 
 // Optional timer chip, taken from the first "N seconds" in the challenge text.
+// The untranslated card text is parsed, so pass the source challenge.
 export const getChallengeTimer = (challenge) => {
   if (Number.isFinite(Number(challenge.durationSeconds))) {
-    return `${Number(challenge.durationSeconds)} SEC`;
+    return t('challenge.units.seconds', { seconds: Number(challenge.durationSeconds) });
   }
   const match = `${challenge.prompt ?? ''} ${challenge.penalty ?? ''}`.match(/(\d+)\s*-?\s*seconds?/i);
-  return match ? `${match[1]} SEC` : null;
+  return match ? t('challenge.units.seconds', { seconds: match[1] }) : null;
 };
 
+import { t, tc } from '../../shared/i18n/core';
 import {
   DEFAULT_MONUMENT_POOL,
   GEO_GUESSR_CHALLENGE_ID,
@@ -224,6 +250,7 @@ import {
   selectMonumentFromPool,
 } from './monumentPool.js';
 import { getTeamPlayers } from '../drinkLedger';
+import { DRINK_BUTLER_CHALLENGE, DRINK_BUTLER_ID } from './drinkButler';
 import { resolveTimerSeconds } from './roomRules';
 import {
   selectSizeItUpRound,
@@ -410,6 +437,7 @@ export const getCountryWordRound = (
     resolvedPenaltySips: resolvePenaltySips(challenge.penaltySips, difficulty),
     targetRole: challenge.targeting?.role || 'describer',
     targetCursor: cursor,
+    drinkRules: { ...challenge.drinkRules },
   };
 };
 
@@ -465,6 +493,7 @@ export const getPersonalMatchRound = ({
       selectedPlayerId: selectedPlayer.playerId,
       selectedPlayerName: selectedPlayer.name,
       targetRole: challenge.targeting?.role || 'respondent',
+      drinkRules: { ...challenge.drinkRules },
       targetCursor: cursor,
       personalQuestionId: question.id,
       personalQuestionPrompt: question.prompt,
@@ -612,7 +641,10 @@ export const getChallengeForStop = (stopIndex, routeStops, challengeId) => {
   const challenges = Array.isArray(stop?.challenges)
     ? stop.challenges
     : Object.values(stop?.challenges || {});
-  const selected = challenges.find((challenge) => challenge.id === challengeId) || challenges[0];
+  // The Drink Butler card is not authored on a stop: it takes the place of an ordinary card.
+  const selected = challengeId === DRINK_BUTLER_ID
+    ? DRINK_BUTLER_CHALLENGE
+    : challenges.find((challenge) => challenge.id === challengeId) || challenges[0];
 
   if (stop && selected) {
     const defaultVisuals = STOP_VISUALS[stop.id] || {};

@@ -15,9 +15,14 @@ import { getPlannedScenario, isPartyEvent } from '../GameScreen/plannedScenario'
 import { restoreHostConnection } from '../Lobby/lobbyService';
 import Snowfall from '../shared/christmas/Snowfall';
 import { ALL_TEAM_KEYS, getRequiredTeamKeys, getTeamEntries } from '../Lobby/lobbyState';
+import { useTranslation } from '../shared/i18n/useTranslation';
+
+// A Chromecast shows this screen inside public/cast.html, where nobody can press a button.
+const HAS_CONTROLS = !Platform.isTV && !(Platform.OS === 'web' && window.self !== window.top);
 
 /** Big screen on the Chromecast or a laptop: waits for a cast, shows the room code, then the board. */
 export default function TvScreen({ navigation, route }) {
+  const { t } = useTranslation();
   const [gamePin, setGamePin] = useState('');
   const [gameData, setGameData] = useState(undefined);
   const [players, setPlayers] = useState({});
@@ -78,29 +83,29 @@ export default function TvScreen({ navigation, route }) {
   return (
     <SafeAreaView style={styles.screen}>
       <Snowfall color="#A9C3D6" />
-      {Platform.isTV ? null : <Header showBackButton navigation={navigation} />}
+      {HAS_CONTROLS ? <Header showBackButton navigation={navigation} /> : null}
       <ScrollView contentContainerStyle={styles.content}>
         {!gameID ? (
           <View style={styles.entry}>
-            <Text style={styles.title}>TV KLAAR</Text>
+            <Text style={styles.title}>{t('tv.screen.ready')}</Text>
             {castFailed ? (
-              <Text style={[styles.copy, styles.centered]}>Casten lukt nu niet. Typ de code van de kamer.</Text>
+              <Text style={[styles.copy, styles.centered]}>{t('tv.screen.castFailed')}</Text>
             ) : (
               <>
-                <Text style={[styles.copy, styles.centered]}>Tik op je gsm op het cast-icoon en kies:</Text>
+                <Text style={[styles.copy, styles.centered]}>{t('tv.screen.castHint')}</Text>
                 <Text style={styles.code}>{`TV ${tvCode}`}</Text>
-                <Text style={[styles.copy, styles.centered]}>Of typ hier de code van de kamer.</Text>
+                <Text style={[styles.copy, styles.centered]}>{t('tv.screen.orType')}</Text>
               </>
             )}
-            <NumberInput placeholder="GAME PIN" value={gamePin} setValue={setGamePin} />
+            <NumberInput placeholder={t('tv.screen.pinPlaceholder')} value={gamePin} setValue={setGamePin} />
             <Button
-              buttonCopy="Toon op tv"
+              buttonCopy={t('tv.screen.show')}
               disabled={gamePin.length !== 4}
               handlePress={() => navigation.setParams({ gameID: gamePin })}
             />
           </View>
         ) : !gameData ? (
-          <Text style={styles.copy}>{gameData === null ? `Kamer ${gameID} bestaat niet.` : 'Laden…'}</Text>
+          <Text style={styles.copy}>{gameData === null ? t('tv.screen.missingRoom', { gameID }) : t('tv.screen.loading')}</Text>
         ) : (
           <View style={styles.lobby}>
             <JoinPanel gameID={gameID} />

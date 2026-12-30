@@ -1,16 +1,18 @@
 import { TouchableOpacity, Text, StyleSheet } from "react-native"
+import { useTranslation } from "../../i18n/useTranslation"
 
 export default function BackButton ({ navigation, onPress }) {
+    const { t } = useTranslation();
 
     return(
          <TouchableOpacity
-            accessibilityLabel="Go back"
+            accessibilityLabel={t('common.goBack')}
             accessibilityRole="button"
             hitSlop={8}
             style={ styles.buttonContainer }
             onPress={onPress || (() => navigation.goBack())}
          >
-            <Text style={ styles.buttonText }>{'<'} BACK</Text>
+            <Text style={ styles.buttonText }>{'<'} {t('common.back')}</Text>
         </TouchableOpacity>
     )
 }

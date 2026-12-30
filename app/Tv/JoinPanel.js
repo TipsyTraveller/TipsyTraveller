@@ -1,10 +1,12 @@
 import { Platform, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import QrCode from '../shared/components/QrCode';
+import { useTranslation } from '../shared/i18n/useTranslation';
 
 const getOrigin = () => (Platform.OS === 'web' ? window.location.origin : '');
 
 /** Room code for players with the app, plus a QR code that opens the browser version. */
 export default function JoinPanel({ gameID }) {
+  const { t } = useTranslation();
   const { height } = useWindowDimensions();
   const origin = getOrigin();
   // Phones cannot reach the laptop through localhost, so there the browser version is not offered.
@@ -12,12 +14,12 @@ export default function JoinPanel({ gameID }) {
 
   return (
     <View style={styles.column}>
-      <Text style={styles.title}>OPEN DE APP</Text>
-      <Text style={styles.copy}>Tik op JOIN GAME en typ deze code:</Text>
+      <Text style={styles.title}>{t('tv.join.title')}</Text>
+      <Text style={styles.copy}>{t('tv.join.copy', { button: t('home.joinGame') })}</Text>
       <Text style={styles.pin}>{gameID}</Text>
       {canJoinInBrowser ? (
         <>
-          <Text style={styles.copy}>Geen app? Scan en speel in de browser.</Text>
+          <Text style={styles.copy}>{t('tv.join.browser')}</Text>
           <QrCode value={`${origin}/?pin=${gameID}`} size={Math.min(200, height * 0.3)} />
           <Text style={styles.url}>{origin}</Text>
         </>

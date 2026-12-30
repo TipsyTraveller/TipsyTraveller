@@ -17,11 +17,14 @@ import {
   resetSettings,
   saveSettings,
 } from '../shared/storage/userSettings';
+import LanguageToggle from '../shared/components/LanguageToggle/LanguageToggle';
+import { useTranslation } from '../shared/i18n/useTranslation';
 
 export default function Settings({ navigation }) {
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   const [saveBanner, setSaveBanner] = useState('');
   const [expandedSection, setExpandedSection] = useState(null);
+  const { t } = useTranslation();
 
   useEffect(() => {
     loadCurrentSettings();
@@ -49,17 +52,17 @@ export default function Settings({ navigation }) {
 
   const handleResetSettings = () => {
     Alert.alert(
-      'Restore Default Settings',
-      'Reset all presentation and room rule preferences to their default values?',
+      t('settings.restoreTitle'),
+      t('settings.restoreMessage'),
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: t('common.cancel'), style: 'cancel' },
         {
-          text: 'Restore Defaults',
+          text: t('settings.restoreConfirm'),
           style: 'destructive',
           onPress: async () => {
             const defaults = await resetSettings();
             setSettings(defaults);
-            setSaveBanner('SETTINGS RESTORED TO DEFAULT');
+            setSaveBanner('settings.restoredBanner');
             setTimeout(() => setSaveBanner(''), 2500);
           },
         },
@@ -76,7 +79,7 @@ export default function Settings({ navigation }) {
       <Header
         navigation={navigation}
         showBackButton
-        title="GAME SETTINGS"
+        title={t('settings.title')}
         activeScreen="settings"
         onBackPress={() => navigation.navigate('Home')}
       />
@@ -93,20 +96,35 @@ export default function Settings({ navigation }) {
         {/* Banner notification */}
         {Boolean(saveBanner) && (
           <View style={styles.banner}>
-            <Text style={styles.bannerText}>✓ {saveBanner}</Text>
+            <Text style={styles.bannerText}>✓ {t(saveBanner)}</Text>
           </View>
         )}
 
-        {/* Section 1: Audio & Haptics */}
+        {/* Section: Language */}
         <View style={styles.card}>
           <View style={styles.cardHeader}>
-            <Text style={styles.cardTitle}>AUDIO & HAPTICS</Text>
+            <Text style={styles.cardTitle}>{t('settings.language.title')}</Text>
           </View>
 
           <View style={styles.settingRow}>
             <View style={styles.settingInfo}>
-              <Text style={styles.settingName}>Ambient Music</Text>
-              <Text style={styles.settingSubtext}>Road trip background melodies</Text>
+              <Text style={styles.settingName}>{t('settings.language.name')}</Text>
+              <Text style={styles.settingSubtext}>{t('settings.language.subtext')}</Text>
+            </View>
+            <LanguageToggle />
+          </View>
+        </View>
+
+        {/* Section 1: Audio & Haptics */}
+        <View style={styles.card}>
+          <View style={styles.cardHeader}>
+            <Text style={styles.cardTitle}>{t('settings.audio.title')}</Text>
+          </View>
+
+          <View style={styles.settingRow}>
+            <View style={styles.settingInfo}>
+              <Text style={styles.settingName}>{t('settings.audio.ambientMusic')}</Text>
+              <Text style={styles.settingSubtext}>{t('settings.audio.ambientMusicSub')}</Text>
             </View>
             <Switch
               value={settings.ambientMusic}
@@ -120,8 +138,8 @@ export default function Settings({ navigation }) {
 
           <View style={styles.settingRow}>
             <View style={styles.settingInfo}>
-              <Text style={styles.settingName}>Haptic Feedback</Text>
-              <Text style={styles.settingSubtext}>Vibrate on dice throw, stop landings, and turns</Text>
+              <Text style={styles.settingName}>{t('settings.audio.haptic')}</Text>
+              <Text style={styles.settingSubtext}>{t('settings.audio.hapticSub')}</Text>
             </View>
             <Switch
               value={settings.hapticFeedback}
@@ -135,13 +153,13 @@ export default function Settings({ navigation }) {
         {/* Section 2: Room Rules */}
         <View style={styles.card}>
           <View style={styles.cardHeader}>
-            <Text style={styles.cardTitle}>HOST ROOM RULES</Text>
+            <Text style={styles.cardTitle}>{t('settings.roomRules.title')}</Text>
           </View>
-          <Text style={styles.fieldHint}>
-            These choices are copied into new rooms you host, so every player uses the same timing rules.
+          <Text style={[styles.fieldHint, styles.fieldHintAboveField]}>
+            {t('settings.roomRules.hint')}
           </Text>
 
-          <Text style={styles.fieldLabel}>CHALLENGE TIMER PACE</Text>
+          <Text style={styles.fieldLabel}>{t('settings.roomRules.timerPace')}</Text>
           <View style={styles.modeButtonGroup}>
             <TouchableOpacity
               style={[
@@ -158,9 +176,9 @@ export default function Settings({ navigation }) {
                   settings.challengeTimer === 'relaxed' && styles.modeButtonTextActive,
                 ]}
               >
-                RELAXED
+                {t('settings.roomRules.relaxed')}
               </Text>
-              <Text style={styles.modeButtonDescription}>Take your time</Text>
+              <Text style={styles.modeButtonDescription}>{t('settings.roomRules.relaxedSub')}</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -178,9 +196,9 @@ export default function Settings({ navigation }) {
                   settings.challengeTimer === 'speed' && styles.modeButtonTextActive,
                 ]}
               >
-                SPEED RUN
+                {t('settings.roomRules.speed')}
               </Text>
-              <Text style={styles.modeButtonDescription}>25% shorter timers</Text>
+              <Text style={styles.modeButtonDescription}>{t('settings.roomRules.speedSub')}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -188,13 +206,13 @@ export default function Settings({ navigation }) {
         {/* Section 3: Gameplay & 3D Board */}
         <View style={styles.card}>
           <View style={styles.cardHeader}>
-            <Text style={styles.cardTitle}>GAMEPLAY & 3D BOARD</Text>
+            <Text style={styles.cardTitle}>{t('settings.gameplay.title')}</Text>
           </View>
 
           <View style={styles.settingRow}>
             <View style={styles.settingInfo}>
-              <Text style={styles.settingName}>Fast Dice Animations</Text>
-              <Text style={styles.settingSubtext}>Host preference copied into new rooms for every device</Text>
+              <Text style={styles.settingName}>{t('settings.gameplay.fastDice')}</Text>
+              <Text style={styles.settingSubtext}>{t('settings.gameplay.fastDiceSub')}</Text>
             </View>
             <Switch
               value={settings.fastDice}
@@ -208,8 +226,8 @@ export default function Settings({ navigation }) {
 
           <View style={styles.settingRow}>
             <View style={styles.settingInfo}>
-              <Text style={styles.settingName}>Camera Follow Vehicle</Text>
-              <Text style={styles.settingSubtext}>Automatically track moving team vehicles along route legs</Text>
+              <Text style={styles.settingName}>{t('settings.gameplay.cameraFollow')}</Text>
+              <Text style={styles.settingSubtext}>{t('settings.gameplay.cameraFollowSub')}</Text>
             </View>
             <Switch
               value={settings.cameraFollow}
@@ -223,8 +241,8 @@ export default function Settings({ navigation }) {
 
           <View style={styles.settingRow}>
             <View style={styles.settingInfo}>
-              <Text style={styles.settingName}>Auto-Advance Turn</Text>
-              <Text style={styles.settingSubtext}>Start a cancellable countdown after results and drinks are recorded</Text>
+              <Text style={styles.settingName}>{t('settings.gameplay.autoAdvance')}</Text>
+              <Text style={styles.settingSubtext}>{t('settings.gameplay.autoAdvanceSub')}</Text>
             </View>
             <Switch
               value={settings.autoAdvanceTurn}
@@ -238,7 +256,7 @@ export default function Settings({ navigation }) {
         {/* Section 4: How To Play Quick Guide */}
         <View style={styles.card}>
           <View style={styles.cardHeader}>
-            <Text style={styles.cardTitle}>HOW TO PLAY: GAME GUIDE</Text>
+            <Text style={styles.cardTitle}>{t('settings.guide.title')}</Text>
           </View>
 
           <View style={styles.accordionContainer}>
@@ -247,7 +265,7 @@ export default function Settings({ navigation }) {
               onPress={() => toggleAccordion('rules_overview')}
               activeOpacity={0.8}
             >
-              <Text style={styles.accordionTitle}>🎲 1. Dice & Turn Rotation</Text>
+              <Text style={styles.accordionTitle} {...ONE_LINE}>{t('settings.guide.diceTitle')}</Text>
               <Text style={styles.accordionArrow}>
                 {expandedSection === 'rules_overview' ? '▲' : '▼'}
               </Text>
@@ -255,7 +273,7 @@ export default function Settings({ navigation }) {
             {expandedSection === 'rules_overview' && (
               <View style={styles.accordionBody}>
                 <Text style={styles.guideText}>
-                  Each team uses its leader’s phone. A handoff banner announces the active team. That leader can drag and throw the 3D die or tap ROLL; every other phone follows the synchronized turn.
+                  {t('settings.guide.diceBody')}
                 </Text>
               </View>
             )}
@@ -265,7 +283,7 @@ export default function Settings({ navigation }) {
               onPress={() => toggleAccordion('rules_challenges')}
               activeOpacity={0.8}
             >
-              <Text style={styles.accordionTitle}>🎯 2. Destination Challenges</Text>
+              <Text style={styles.accordionTitle} {...ONE_LINE}>{t('settings.guide.challengesTitle')}</Text>
               <Text style={styles.accordionArrow}>
                 {expandedSection === 'rules_challenges' ? '▲' : '▼'}
               </Text>
@@ -273,7 +291,7 @@ export default function Settings({ navigation }) {
             {expandedSection === 'rules_challenges' && (
               <View style={styles.accordionBody}>
                 <Text style={styles.guideText}>
-                  Country stops trigger themed challenges. When a card names a describer, performer, judge, or captain, pass the leader’s phone to that player. Complete or fail the card explicitly so points and drinks are recorded before the next turn.
+                  {t('settings.guide.challengesBody')}
                 </Text>
               </View>
             )}
@@ -283,7 +301,7 @@ export default function Settings({ navigation }) {
               onPress={() => toggleAccordion('rules_kickflip')}
               activeOpacity={0.8}
             >
-              <Text style={styles.accordionTitle}>🚧 3. Roadblocks & Scoring</Text>
+              <Text style={styles.accordionTitle} {...ONE_LINE}>{t('settings.guide.roadblocksTitle')}</Text>
               <Text style={styles.accordionArrow}>
                 {expandedSection === 'rules_kickflip' ? '▲' : '▼'}
               </Text>
@@ -291,7 +309,7 @@ export default function Settings({ navigation }) {
             {expandedSection === 'rules_kickflip' && (
               <View style={styles.accordionBody}>
                 <Text style={styles.guideText}>
-                  Route progress, challenges, and finishing position earn points. A leading team may hit a roadblock: beat its timed hard challenge or take the marked detour. Passing or landing near opponents can also start a GeoGuessr duel.
+                  {t('settings.guide.roadblocksBody')}
                 </Text>
               </View>
             )}
@@ -301,7 +319,7 @@ export default function Settings({ navigation }) {
               onPress={() => toggleAccordion('rules_finish')}
               activeOpacity={0.8}
             >
-              <Text style={styles.accordionTitle}>🏁 4. Tour Completion</Text>
+              <Text style={styles.accordionTitle} {...ONE_LINE}>{t('settings.guide.finishTitle')}</Text>
               <Text style={styles.accordionArrow}>
                 {expandedSection === 'rules_finish' ? '▲' : '▼'}
               </Text>
@@ -309,7 +327,7 @@ export default function Settings({ navigation }) {
             {expandedSection === 'rules_finish' && (
               <View style={styles.accordionBody}>
                 <Text style={styles.guideText}>
-                  Finished teams are skipped while the others catch up. If a phone disconnects, reopen the room on the same device: the active turn, challenge, selected player, scores, and drinks are restored. The game ends once every team finishes.
+                  {t('settings.guide.finishBody')}
                 </Text>
               </View>
             )}
@@ -319,44 +337,50 @@ export default function Settings({ navigation }) {
         {/* Section 5: App Information */}
         <View style={styles.card}>
           <View style={styles.cardHeader}>
-            <Text style={styles.cardTitle}>ABOUT TIPSYTRAVELLER</Text>
+            <Text style={styles.cardTitle}>{t('settings.about.title')}</Text>
           </View>
           <View style={styles.aboutRow}>
-            <Text style={styles.aboutLabel}>Version</Text>
-            <Text style={styles.aboutValue}>1.0.0 (Expo SDK 58)</Text>
+            <Text style={styles.aboutLabel}>{t('settings.about.version')}</Text>
+            <Text style={styles.aboutValue} {...ONE_LINE}>1.0.0 (Expo SDK 58)</Text>
           </View>
           <View style={styles.aboutRow}>
-            <Text style={styles.aboutLabel}>3D Engine</Text>
-            <Text style={styles.aboutValue}>React Three Fiber / Three.js</Text>
+            <Text style={styles.aboutLabel}>{t('settings.about.engine')}</Text>
+            <Text style={styles.aboutValue} {...ONE_LINE}>React Three Fiber / Three.js</Text>
           </View>
           <View style={styles.aboutRow}>
-            <Text style={styles.aboutLabel}>Backend</Text>
-            <Text style={styles.aboutValue}>Firebase Realtime Database</Text>
+            <Text style={styles.aboutLabel}>{t('settings.about.backend')}</Text>
+            <Text style={styles.aboutValue} {...ONE_LINE}>Firebase Realtime Database</Text>
           </View>
           <View style={styles.aboutRow}>
-            <Text style={styles.aboutLabel}>Visual Typography</Text>
-            <Text style={styles.aboutValue}>Dogica Pixel</Text>
+            <Text style={styles.aboutLabel}>{t('settings.about.typography')}</Text>
+            <Text style={styles.aboutValue} {...ONE_LINE}>Dogica Pixel</Text>
           </View>
         </View>
 
         {/* Section 6: Restore Defaults */}
         <View style={[styles.card, styles.resetCard]}>
-          <Text style={styles.resetTitle}>RESET SETTINGS</Text>
+          <Text style={styles.resetTitle}>{t('settings.reset.title')}</Text>
           <Text style={styles.resetSubtext}>
-            Revert all presentation preferences and room rules to their original defaults.
+            {t('settings.reset.text')}
           </Text>
           <TouchableOpacity
             style={styles.resetButton}
             onPress={handleResetSettings}
             activeOpacity={0.8}
           >
-            <Text style={styles.resetButtonText}>RESTORE DEFAULT SETTINGS</Text>
+            <Text style={styles.resetButtonText}>{t('settings.reset.button')}</Text>
           </TouchableOpacity>
         </View>
       </ScrollView>
     </SafeAreaView>
   );
 }
+
+// Native shrinks a long label to fit one line. React Native Web ignores adjustsFontSizeToFit and
+// would cut the label off instead, so on web it keeps wrapping.
+const ONE_LINE = Platform.OS === 'web'
+  ? {}
+  : { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.7 };
 
 const styles = StyleSheet.create({
   container: {
@@ -485,6 +509,10 @@ const styles = StyleSheet.create({
     marginTop: 8,
     fontStyle: 'italic',
   },
+  fieldHintAboveField: {
+    marginTop: 0,
+    marginBottom: 14,
+  },
   modeButtonGroup: {
     flexDirection: 'row',
     gap: 10,
@@ -561,6 +589,7 @@ const styles = StyleSheet.create({
   },
   aboutRow: {
     flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
     paddingVertical: 6,
     borderBottomWidth: 1,
@@ -574,6 +603,9 @@ const styles = StyleSheet.create({
     fontFamily: 'dogicapixelbold',
     fontSize: 9.5,
     color: '#2C3E50',
+    flex: 1,
+    marginLeft: 12,
+    textAlign: 'right',
   },
   resetCard: {
     borderColor: '#D71920',

@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useTranslation } from '../../shared/i18n/useTranslation';
 
-const PersonalOption = ({ compact, disabled, index, label, onPress, selected }) => (
+const PersonalOption = ({ compact, disabled, index, label, onPress, selected }) => {
+  const { t } = useTranslation();
+  return (
   <Pressable
     accessibilityRole="radio"
     accessibilityState={{ checked: selected, disabled }}
-    accessibilityLabel={`Option ${index + 1}: ${label}`}
+    accessibilityLabel={t('challenge.match.optionLabel', { number: index + 1, label })}
     disabled={disabled}
     onPress={onPress}
     style={({ pressed }) => [
@@ -21,18 +24,20 @@ const PersonalOption = ({ compact, disabled, index, label, onPress, selected }) 
     </View>
     <Text style={[styles.optionText, compact && styles.optionTextCompact]}>{label}</Text>
   </Pressable>
-);
+  );
+};
 
 const PersonalMatchView = ({
   canComplete,
   challenge,
+  challengeTitle,
   compact = false,
   onChallengeAction,
   penaltySips,
-  remainingSeconds,
+  stage,
 }) => {
+  const { t, tc } = useTranslation();
   const [pendingOptionIndex, setPendingOptionIndex] = useState(null);
-  const stage = challenge?.stage || 'handoff';
   const options = Array.isArray(challenge?.personalQuestionOptions)
     ? challenge.personalQuestionOptions
     : [];
@@ -44,9 +49,10 @@ const PersonalMatchView = ({
   if (!canComplete && stage !== 'result') {
     return (
       <View style={styles.centered}>
-        <Text style={[styles.title, compact && styles.titleCompact]}>CHALLENGE IN PROGRESS</Text>
+        <Text style={[styles.title, compact && styles.titleCompact]}>{t('challenge.card.inProgressTitle')}</Text>
+        {challengeTitle ? <Text style={styles.inProgressName}>{challengeTitle.toUpperCase()}</Text> : null}
         <Text style={[styles.copy, compact && styles.copyCompact]}>
-          The active team is playing on their team leader&apos;s device.
+          {t('challenge.card.inProgressCopy')}
         </Text>
       </View>
     );
@@ -55,18 +61,17 @@ const PersonalMatchView = ({
   if (stage === 'handoff') {
     return (
       <View style={styles.centered}>
-        <Text style={styles.eyebrow}>SECRET ANSWER</Text>
-        <Text style={[styles.title, compact && styles.titleCompact]}>PASS THE PHONE</Text>
+        <Text style={[styles.title, compact && styles.titleCompact]}>{t('challenge.match.handoffTitle')}</Text>
         <Text style={[styles.copy, compact && styles.copyCompact]}>
-          Give the phone to {challenge.selectedPlayerName || 'the selected teammate'} and keep the screen hidden from the team.
+          {t('challenge.match.handoffCopy', { name: challenge.selectedPlayerName, seconds: challenge.durationSeconds })}
         </Text>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Start secret answer with ${challenge.selectedPlayerName || 'selected teammate'}`}
+          accessibilityLabel={t('challenge.match.revealQuestionLabel', { name: challenge.selectedPlayerName })}
           onPress={() => onChallengeAction?.({ type: 'startPersonalAnswering' })}
           style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
         >
-          <Text style={styles.primaryButtonText}>I HAVE THE PHONE</Text>
+          <Text style={styles.primaryButtonText}>{t('challenge.match.revealQuestion')}</Text>
         </Pressable>
       </View>
     );
@@ -75,64 +80,72 @@ const PersonalMatchView = ({
   if (stage === 'returnPhone') {
     return (
       <View style={styles.centered}>
-        <Text style={styles.eyebrow}>ANSWER LOCKED</Text>
-        <Text style={[styles.title, compact && styles.titleCompact]}>HIDE THE SCREEN</Text>
+        <Text style={styles.eyebrow}>{t('challenge.match.answerLocked')}</Text>
+        <Text style={[styles.title, compact && styles.titleCompact]}>{t('challenge.match.returnTitle')}</Text>
         <Text style={[styles.copy, compact && styles.copyCompact]}>
-          Pass the phone back to the rest of the team. Your answer stays hidden until the reveal.
+          {t('challenge.match.returnCopy')}
         </Text>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Confirm the team has the phone"
+          accessibilityLabel={t('challenge.match.startGuessTimerLabel')}
           onPress={() => onChallengeAction?.({ type: 'startPersonalGuessing' })}
           style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
         >
-          <Text style={styles.primaryButtonText}>TEAM READY</Text>
+          <Text style={styles.primaryButtonText}>{t('challenge.match.startGuessTimer')}</Text>
         </Pressable>
       </View>
     );
   }
 
   if (stage === 'result') {
+    if (!challenge.result) {
+      return (
+        <View style={styles.centered}>
+          <Text style={[styles.title, compact && styles.titleCompact]}>{t('challenge.match.skippedTitle')}</Text>
+          <Text style={[styles.copy, compact && styles.copyCompact]}>
+            {t('challenge.match.skippedCopy')}
+          </Text>
+        </View>
+      );
+    }
+
     const matched = challenge.result === 'matched';
-    const answer = options[Number(challenge.selectedAnswerIndex)] || 'Unknown answer';
+    const answer = tc(options[Number(challenge.selectedAnswerIndex)]) || t('challenge.match.unknownAnswer');
     const guess = challenge.teamGuessIndex !== null
       && challenge.teamGuessIndex !== undefined
       && Number.isInteger(Number(challenge.teamGuessIndex))
-      ? options[Number(challenge.teamGuessIndex)]
+      ? tc(options[Number(challenge.teamGuessIndex)])
       : null;
+    const amount = t('challenge.units.sips', { count: penaltySips });
     return (
       <View style={styles.centered}>
-        <Text style={styles.eyebrow}>{matched ? 'PERFECT MATCH' : 'NOT A MATCH'}</Text>
+        <Text style={styles.eyebrow}>{matched ? t('challenge.match.perfectMatch') : t('challenge.match.notAMatch')}</Text>
         <Text style={[styles.title, compact && styles.titleCompact]}>
-          {matched ? `+${challenge.pointsAwarded || challenge.successPoints || 10} POINTS` : '0 POINTS'}
+          {t('challenge.match.pointsCaps', { points: matched ? `+${challenge.pointsAwarded || challenge.successPoints || 10}` : '0' })}
         </Text>
         <View style={styles.revealBox}>
-          <Text style={styles.revealLabel}>{`${challenge.selectedPlayerName || 'THE RESPONDENT'} ANSWERED`}</Text>
+          <Text style={styles.revealLabel}>{t('challenge.match.answered', { name: challenge.selectedPlayerName || t('challenge.match.theRespondentCaps') })}</Text>
           <Text style={styles.revealAnswer}>{answer}</Text>
-          <Text style={styles.revealLabel}>TEAM GUESSED</Text>
-          <Text style={styles.revealGuess}>{guess || 'TIME RAN OUT'}</Text>
+          <Text style={styles.revealLabel}>{t('challenge.match.teamGuessed')}</Text>
+          <Text style={styles.revealGuess}>{guess || t('challenge.match.timeRanOutCaps')}</Text>
         </View>
         <Text style={[styles.resultCopy, compact && styles.copyCompact]}>
           {matched
-            ? `${challenge.selectedPlayerName || 'The respondent'} takes ${penaltySips} ${penaltySips === 1 ? 'sip' : 'sips'}.`
-            : `Every teammate except ${challenge.selectedPlayerName || 'the respondent'} takes ${penaltySips} ${penaltySips === 1 ? 'sip' : 'sips'}.`}
+            ? t('challenge.drink.target', { name: challenge.selectedPlayerName || t('challenge.match.theRespondentCap'), amount })
+            : t('challenge.drink.teamExceptTarget', { name: challenge.selectedPlayerName || t('challenge.match.theRespondent'), amount })}
         </Text>
       </View>
     );
   }
 
   const isAnswering = stage === 'answering';
-  const isGuessing = stage === 'guessing';
   return (
     <View style={styles.content}>
-      <View style={styles.questionHeader}>
-        <Text style={styles.eyebrow}>{isAnswering ? 'CHOOSE IN SECRET' : 'MATCH YOUR TEAMMATE'}</Text>
-        {isGuessing ? (
-          <Text style={styles.timer}>{`00:${String(remainingSeconds).padStart(2, '0')}`}</Text>
-        ) : null}
-      </View>
+      <Text style={styles.eyebrow}>
+        {isAnswering ? t('challenge.match.chooseInSecret') : t('challenge.match.guessAnswerOf', { name: challenge.selectedPlayerName })}
+      </Text>
       <Text style={[styles.question, compact && styles.questionCompact]}>
-        {challenge.personalQuestionPrompt}
+        {tc(challenge.personalQuestionPrompt)}
       </Text>
       <View style={styles.options} accessibilityRole="radiogroup">
         {options.map((option, index) => (
@@ -141,7 +154,7 @@ const PersonalMatchView = ({
             disabled={!canComplete}
             index={index}
             key={`${challenge.personalQuestionId}:${index}`}
-            label={option}
+            label={tc(option)}
             onPress={() => setPendingOptionIndex(index)}
             selected={pendingOptionIndex === index}
           />
@@ -149,7 +162,7 @@ const PersonalMatchView = ({
       </View>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={isAnswering ? 'Lock secret answer' : 'Lock team guess'}
+        accessibilityLabel={isAnswering ? t('challenge.match.lockAnswerLabel') : t('challenge.match.lockGuessLabel')}
         disabled={pendingOptionIndex === null || !canComplete}
         onPress={() => onChallengeAction?.(isAnswering
           ? { type: 'submitPersonalAnswer', answerIndex: pendingOptionIndex }
@@ -161,7 +174,7 @@ const PersonalMatchView = ({
           pressed && pendingOptionIndex !== null && styles.pressed,
         ]}
       >
-        <Text style={styles.primaryButtonText}>{isAnswering ? 'LOCK MY ANSWER' : 'LOCK TEAM GUESS'}</Text>
+        <Text style={styles.primaryButtonText}>{isAnswering ? t('challenge.match.lockAnswer') : t('challenge.match.lockGuess')}</Text>
       </Pressable>
     </View>
   );
@@ -169,6 +182,7 @@ const PersonalMatchView = ({
 
 const styles = StyleSheet.create({
   centered: { flex: 1, justifyContent: 'center' },
+  inProgressName: { marginTop: 8, color: '#147A74', fontFamily: 'dogicapixelbold', fontSize: 12, lineHeight: 18, textAlign: 'center' },
   content: { flex: 1, justifyContent: 'center' },
   eyebrow: {
     color: '#E8412F',
@@ -217,12 +231,6 @@ const styles = StyleSheet.create({
   },
   pressed: { opacity: 0.86, transform: [{ translateY: 2 }] },
   disabled: { opacity: 0.45 },
-  questionHeader: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' },
-  timer: {
-    color: '#D71920',
-    fontFamily: 'dogicapixelbold',
-    fontSize: 11,
-  },
   question: {
     color: '#2C3E50',
     fontFamily: 'dogicapixelbold',

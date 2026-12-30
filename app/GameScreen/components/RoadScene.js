@@ -19,8 +19,11 @@ export function Lamp({ startsOff = false, style }) {
   return <View style={[styles.lamp, !on && styles.lampOff, style]} />;
 }
 
-/** Host screen backdrop: the dimmed board with a road, the team's car on it and road signs (children) behind it. */
-export default function RoadScene({ children, vehicleImage, vehicleStyle }) {
+/**
+ * Backdrop of the road signs: the dimmed board with a road, the team's car on it and road signs (children) behind it.
+ * `front` is drawn on the road, for a scene with cars of its own.
+ */
+export default function RoadScene({ children, front, vehicleImage, vehicleStyle }) {
   const { width, height } = useWindowDimensions();
   const engine = useRef(new Animated.Value(0)).current;
 
@@ -65,13 +68,14 @@ export default function RoadScene({ children, vehicleImage, vehicleStyle }) {
             />
           </Animated.View>
         ) : null}
+        {front}
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  overlay: { ...StyleSheet.absoluteFillObject, zIndex: 850, elevation: 85, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', backgroundColor: 'rgba(10,16,26,0.72)' },
+  overlay: { ...StyleSheet.absoluteFill, zIndex: 850, elevation: 85, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', backgroundColor: 'rgba(10,16,26,0.72)' },
   // Drawn at the size of the design and scaled to the screen; the road runs on past its edges.
   stage: { ...STAGE, flexShrink: 0 },
   lamp: { position: 'absolute', width: 46, height: 46, borderRadius: 23, backgroundColor: '#FFC845', borderColor: '#111111', borderWidth: 5 },

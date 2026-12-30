@@ -1,5 +1,6 @@
 import {Alert, StyleSheet, Text, TouchableOpacity, View} from "react-native";
 import { BADGE_OPTIONS } from '../../shared/storage/userSettings';
+import { useTranslation } from '../../shared/i18n/useTranslation';
 
 export default function PlayerBox ({
     name,
@@ -12,17 +13,18 @@ export default function PlayerBox ({
     moveTargets = [],
     canManage,
 }) {
+    const { t } = useTranslation();
     const badgeInfo = BADGE_OPTIONS.find((option) => option.id === badge) || BADGE_OPTIONS[0];
     const handleMovePlayer = () => {
         Alert.alert(
-            `Move ${name}`,
-            'Choose a destination team.',
+            t('lobby.player.moveTitle', { name }),
+            t('lobby.player.moveMessage'),
             [
                 ...moveTargets.map((teamKey) => ({
                     text: `Team ${teamKey.replace('team', '')}`,
                     onPress: () => onMovePlayer(teamKey),
                 })),
-                { text: 'Cancel', style: 'cancel' },
+                { text: t('common.cancel'), style: 'cancel' },
             ]
         );
     };
@@ -35,33 +37,33 @@ export default function PlayerBox ({
             </Text>
 
             {isLeader && (
-                <Text style={style.leaderText}>LEADER</Text>
+                <Text style={style.leaderText}>{t('lobby.player.leader')}</Text>
             )}
             {canManage && (
                 <View style={style.actions}>
                     {!isLeader && hasDevice && (
                         <TouchableOpacity
-                            accessibilityLabel={`Make ${name} team leader`}
+                            accessibilityLabel={t('lobby.player.makeLeaderLabel', { name })}
                             accessibilityRole="button"
                             onPress={onAssignLeader}
                             style={style.actionButton}
                         >
-                            <Text style={style.actionText}>LEAD</Text>
+                            <Text style={style.actionText}>{t('lobby.player.lead')}</Text>
                         </TouchableOpacity>
                     )}
                     {moveTargets.length > 0 && (
                         <TouchableOpacity
-                            accessibilityLabel={`Move ${name} to another team`}
+                            accessibilityLabel={t('lobby.player.moveLabel', { name })}
                             accessibilityRole="button"
                             onPress={handleMovePlayer}
                             style={style.actionButton}
                         >
-                            <Text style={style.actionText}>MOVE</Text>
+                            <Text style={style.actionText}>{t('lobby.player.move')}</Text>
                         </TouchableOpacity>
                     )}
                     {!isLeader && (
                 <TouchableOpacity
-                    accessibilityLabel={`Remove ${name}`}
+                    accessibilityLabel={t('lobby.player.removeLabel', { name })}
                     accessibilityRole="button"
                     hitSlop={8}
                     style={style.removePlayerContainer}

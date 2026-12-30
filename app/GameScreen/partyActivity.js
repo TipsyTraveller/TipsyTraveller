@@ -1,0 +1,140 @@
+import {
+  CHARADES, CHRISTMAS_CHALLENGE_POINTS, HIVE_MIND, PARTY_ACTIVITY_TYPE, SYNCHRONIZED_SIP, WEATHER_SIPS,
+} from './constants/partyActivities';
+import { addDrinksByRule, getTeamPlayers } from './drinkLedger';
+import { CHRISTMAS_EVENT_ID } from './constants/christmasEvent';
+import { awardChallengePoints } from './gameplayState';
+
+export const getOrdinaryChristmasPoints = (scenario, succeeded, isDetour) => (
+  scenario?.eventId === CHRISTMAS_EVENT_ID && !isDetour
+    ? (succeeded ? CHRISTMAS_CHALLENGE_POINTS : 0)
+    : null
+);
+
+/** In a Christmas room a team that arrives at the finish still plays the assignment planned there. */
+export const hasFinishAssignment = (scenario, finishStop, teamId) => (
+  scenario?.eventId === CHRISTMAS_EVENT_ID && Boolean(scenario.stops?.[finishStop?.id]?.[teamId])
+);
+
+export const hasPartyActivityLanding = (scenario, routeStops, targetLeg, teamId) => (
+  scenario?.stops?.[routeStops[targetLeg]?.id]?.[teamId]?.fixedContent?.type === PARTY_ACTIVITY_TYPE
+);
+
+const getHiveCategoryPicker = ({ teamMembers, teamIds, teamId, previousPlayerId }) => {
+  const candidates = teamIds.filter((id) => id !== teamId).flatMap((opponentId) => (
+    getTeamPlayers(teamMembers, opponentId).map(({ playerId, name }, index) => (
+      { index, player: { playerId, name, teamId: opponentId } }
+    ))
+  )).sort((left, right) => left.index - right.index);
+  if (!candidates.length) return null;
+  const previousIndex = candidates.findIndex(({ player }) => player.playerId === previousPlayerId);
+  return candidates[(previousIndex + 1) % candidates.length].player;
+};
+
+/** Stored in the room when a charades round has no performer. Shown through tc(), unlike real names. */
+export const UNKNOWN_PERFORMER_NAME = 'een teamgenoot';
+
+export const createPartyActivityRound = (challenge, content, actionId, player, roster) => ({
+  type: PARTY_ACTIVITY_TYPE,
+  activityRoundId: actionId,
+  activityKind: content.kind,
+  stage: {
+    [CHARADES]: 'handoff', [SYNCHRONIZED_SIP]: 'ready', [HIVE_MIND]: 'playing', [WEATHER_SIPS]: 'weather',
+  }[content.kind],
+  ...(content.kind === CHARADES ? {
+    activityWord: content.word,
+    selectedPlayerId: player?.playerId || null,
+    selectedPlayerName: player?.name || UNKNOWN_PERFORMER_NAME,
+    durationSeconds: challenge.durationSeconds,
+  } : {}),
+  ...(content.kind === HIVE_MIND ? { hiveCategoryPicker: getHiveCategoryPicker(roster) } : {}),
+  ...(content.kind === SYNCHRONIZED_SIP ? { durationSeconds: challenge.durationSeconds } : {}),
+  ...(content.kind === WEATHER_SIPS ? { weatherLocation: content.location } : {}),
+  ...(challenge.successPoints ? { activitySuccessPoints: challenge.successPoints } : {}),
+  resolvedPenaltySips: 0,
+});
+
+export const getWeatherSipCount = (celsius) => Math.max(0, Math.round(celsius));
+
+export const getActivityDeadline = (round) => round.startedAt + round.durationSeconds * 1000;
+
+export const isValidTemperature = (celsius) => Number.isFinite(celsius) && celsius >= -100 && celsius <= 70;
+
+export const applyPartyActivityAction = ({ round, action, teamId, teamProgress, teamMembers, teamIds, now }) => {
+  const progress = teamProgress?.[teamId];
+  if (!progress || action?.roundId !== round.activityRoundId || round.stage === 'result') return undefined;
+  const { activityKind: kind, stage } = round;
+  let nextRound = round;
+  let sips = 0;
+  let completed = true;
+
+  if (kind === CHARADES) {
+    if (stage === 'handoff' && action.type === 'revealCharades') {
+      return { teamProgress, challengeRound: { ...round, stage: 'secret' } };
+    }
+    if (stage === 'secret' && action.type === 'startActivity') {
+      return { teamProgress, challengeRound: { ...round, stage: 'playing', startedAt: now } };
+    }
+    if (stage !== 'playing') return undefined;
+    const expired = now >= getActivityDeadline(round);
+    if (action.type === 'timeoutCharades' ? !expired : expired || action.type !== 'judgeActivity') return undefined;
+    if (action.type === 'judgeActivity' && typeof action.success !== 'boolean') return undefined;
+    completed = action.type === 'judgeActivity' && action.success;
+  } else if (kind === SYNCHRONIZED_SIP) {
+    if (stage === 'ready' && action.type === 'startActivity') {
+      return { teamProgress, challengeRound: { ...round, stage: 'playing', startedAt: now } };
+    }
+    if (stage !== 'playing' || action.type !== 'judgeActivity' || typeof action.success !== 'boolean'
+      || now < getActivityDeadline(round)) return undefined;
+    completed = action.success;
+    sips = completed ? 1 : 2;
+  } else if (kind === HIVE_MIND) {
+    if (action.misses !== (round.hiveMisses || 0)) return undefined;
+    if (stage === 'retry' && action.type === 'retryHive') {
+      const hiveCategoryPicker = getHiveCategoryPicker({
+        teamMembers, teamIds, teamId, previousPlayerId: round.hiveCategoryPicker?.playerId,
+      });
+      return { teamProgress, challengeRound: { ...round, stage: 'playing', hiveCategoryPicker } };
+    }
+    if (stage === 'playing' && action.type === 'judgeActivity' && typeof action.success === 'boolean') {
+      if (!action.success) {
+        const hiveMisses = (round.hiveMisses || 0) + 1;
+        return {
+          teamProgress: addDrinksByRule({ amount: 1, rule: 'wholeTeam', teamId, teamProgress, teamMembers }),
+          challengeRound: { ...round, hiveMisses, stage: 'retry' },
+        };
+      }
+    } else if (stage === 'retry' && action.type === 'finishHive') {
+      completed = false;
+    } else {
+      return undefined;
+    }
+  } else if (kind === WEATHER_SIPS) {
+    if (stage !== 'weather') return undefined;
+    // The team shares the sips out among themselves, so the round ends on the temperature.
+    if (action.type === 'publishTemperature' && isValidTemperature(action.celsius)) {
+      const celsius = Math.round(action.celsius) || 0;
+      nextRound = { ...round, celsius, weatherSips: getWeatherSipCount(celsius) };
+    } else if (action.type === 'skipUnavailableWeather') {
+      nextRound = { ...round, weatherUnavailable: true };
+    } else {
+      return undefined;
+    }
+  } else {
+    return undefined;
+  }
+
+  const nextProgress = addDrinksByRule({ amount: sips, rule: 'wholeTeam', teamId, teamProgress, teamMembers });
+  const scores = kind !== WEATHER_SIPS;
+  const pointsAwarded = scores && completed ? (round.activitySuccessPoints || CHRISTMAS_CHALLENGE_POINTS) : 0;
+  const resultActionId = `${round.activityRoundId}:result`;
+  return {
+    teamProgress: awardChallengePoints(nextProgress, teamId, pointsAwarded),
+    challengeRound: {
+      ...nextRound, stage: 'result', result: completed ? 'completed' : 'failed',
+      ...(scores ? { pointsAwarded } : {}),
+      resolvedPenaltySips: kind === HIVE_MIND ? (round.hiveMisses || 0) : sips, resultAt: now, resultActionId,
+      drinkAwardId: sips || round.hiveMisses ? resultActionId : null,
+    },
+  };
+};

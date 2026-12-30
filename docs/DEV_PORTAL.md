@@ -2,7 +2,8 @@
 
 `app/shared/dev/DevPortal.js` mounts a floating Dev Lab control across screens. Its
 visibility is set by `EXPO_PUBLIC_ENABLE_DEV_PORTAL`; when omitted, `__DEV__` is the
-fallback. Position preference persists locally. The portal is development tooling,
+fallback. In a room only the host device shows it; outside a room every device does.
+Position preference persists locally. The portal is development tooling,
 not a production authorization boundary.
 
 ## Test room
@@ -36,6 +37,20 @@ without that flag is never overwritten. Production bundles ignore the variable.
   named guests without phones. Two further leader phones join by PIN. Invalid
   geometry/content is rejected; Belgium and Italy remain mandatory. See
   [BETA_SCENARIO.md](BETA_SCENARIO.md) for the contract and remaining gameplay work.
+- **Kerstplanner:** open een land en kies voor Team 1, 2 en 3 elk een vaste
+  opdracht. De standaardindeling vult alle 24 stops na de start, finish Griekenland inbegrepen, met 72 opdrachten,
+  waaronder dertien feestopdrachten en twee quizvragen per team, zonder gewone tekstopdrachten. Kies **Gebruik standaardindeling** om een
+  lokaal opgeslagen plan te vervangen. Bij GeoGuessr,
+  Guess the Country Word, Personal Match en Size It Up kies je ook de concrete
+  foto, het woord, de vraag of de ronde. Teams mogen op dezelfde stop hetzelfde
+  type spelen met verschillende inhoud. Schrijf een tekstopdracht rechtstreeks
+  bij het team waarvoor ze bedoeld is. Kies **Quizvraag** om vier keuzes en één
+  juist antwoord vast te leggen. Bij een bestaande uitbeeldopdracht kun je het
+  geheime woord wijzigen. Wijzigingen slaan automatisch lokaal op.
+  **Test op kerstbord** opent een lokale preview met de opgeslagen indeling.
+  **Kersteditie** maakt op de laptop direct een kamer met het lokaal opgeslagen
+  plan. Een andere browser of webadres zonder opgeslagen plan gebruikt de
+  standaardindeling. **Download kerstplan** bewaart op web een kopie als JSON.
 - **Screens / Quick Start:** open mock two- or three-team GameScreen, quick-host a live
   multiplayer room directly on CharacterSelection with rival teams already ready, open
   mock character selection, create a live test lobby, or navigate to setup screens.
@@ -87,6 +102,8 @@ see [MULTIPLAYER.md](MULTIPLAYER.md).
 - `CountryStopsTab.js`: web authoring controls.
 - `BetaTestTab.js`, `betaDraft.js`, `betaRoomService.js`: beta editor, local draft,
   snapshot preview and real nine-player room setup (all platforms).
+- `ChristmasPlanTab.js`, `app/GameScreen/constants/christmasPlan.js`: kerstplanner,
+  validatie en kamersnapshot met drie opdrachten per speelbare stop.
 - `devNavigation.js`: navigation ref and instant starters.
 - `devFirebaseService.js`: test rooms, bots, ready-up.
 - `devEventBus.js`: decoupled board actions and placement handoff.

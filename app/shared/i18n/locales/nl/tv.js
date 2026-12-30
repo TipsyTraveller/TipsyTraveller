@@ -1,0 +1,33 @@
+export default {
+  cast: {
+    connectedLabel: 'Tv is verbonden',
+    castLabel: 'Casten naar tv',
+    title: 'CASTEN NAAR TV',
+    showing: 'De tv toont deze kamer.',
+    starting: 'Het spel start op de tv. Dat kan even duren.',
+    sameWifi: 'Gsm en Chromecast op dezelfde wifi.',
+    connecting: 'VERBINDEN',
+    chooseChromecast: 'KIES CHROMECAST',
+    pickNumber: 'Kies het nummer dat op de tv staat.',
+    openOnLaptop: 'Open op de laptop in Chrome:',
+    castFromMenu: 'Kies daar in het menu Casten en dan de tv.',
+    failed: 'Dat lukte niet. Controleer de wifi en probeer opnieuw.',
+    continueWithout: 'ZONDER TV VERDER',
+    close: 'SLUITEN',
+  },
+  join: {
+    title: 'OPEN DE APP',
+    copy: 'Tik op {button} en typ deze code:',
+    browser: 'Geen app? Scan en speel in de browser.',
+  },
+  screen: {
+    ready: 'TV KLAAR',
+    castFailed: 'Casten lukt nu niet. Typ de code van de kamer.',
+    castHint: 'Tik op je gsm op het cast-icoon en kies:',
+    orType: 'Of typ hier de code van de kamer.',
+    pinPlaceholder: 'SPELPIN',
+    show: 'Toon op tv',
+    missingRoom: 'Kamer {gameID} bestaat niet.',
+    loading: 'Laden…',
+  },
+};

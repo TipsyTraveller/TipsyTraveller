@@ -8,6 +8,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTranslation } from '../../shared/i18n/useTranslation';
 
 const HAZARD_SEGMENTS = Array.from({ length: 24 });
 
@@ -35,6 +36,7 @@ const RoadblockOverlay = memo(({
   visible,
 }) => {
   const insets = useSafeAreaInsets();
+  const { t, tc, language } = useTranslation();
   const { height, width } = useWindowDimensions();
   const isLandscape = width > height;
   const [secondsLeft, setSecondsLeft] = useState(null);
@@ -46,8 +48,8 @@ const RoadblockOverlay = memo(({
 
   const isChallenge = event?.status === 'challenge';
   const detourNames = useMemo(
-    () => (event?.detourStops || []).map((stop) => stop.name).join(' → '),
-    [event?.detourStops]
+    () => (event?.detourStops || []).map((stop) => tc(stop.name)).join(' → '),
+    [event?.detourStops, language]
   );
 
   useEffect(() => {
@@ -114,7 +116,7 @@ const RoadblockOverlay = memo(({
           <View style={styles.eyebrowRow}>
             <Text style={styles.eyebrowIcon}>🚧</Text>
             <Text style={styles.eyebrowText}>
-              {isChallenge ? 'ROADBLOCK CHALLENGE' : 'ROAD CLOSED'} · {teamLabel || 'LEADING TEAM'}
+              {t(isChallenge ? 'hud.roadblock.eyebrowChallenge' : 'hud.roadblock.eyebrowClosed', { team: teamLabel || t('hud.roadblock.leadingTeam') })}
             </Text>
           </View>
 
@@ -123,7 +125,7 @@ const RoadblockOverlay = memo(({
               style={[styles.title, isChallenge && styles.challengeTitle]}
               numberOfLines={2}
             >
-              {isChallenge ? (event.challenge?.title || 'HARD CHALLENGE') : 'ROAD CLOSED!'}
+              {isChallenge ? (tc(event.challenge?.title) || t('hud.roadblock.hardChallenge')) : t('hud.roadblock.closedTitle')}
             </Text>
             {isChallenge && (
               <View
@@ -149,14 +151,13 @@ const RoadblockOverlay = memo(({
             <>
               <View style={styles.challengeBox}>
                 <View style={styles.challengeBadge}>
-                  <Text style={styles.challengeBadgeText}>OBJECTIVE</Text>
+                  <Text style={styles.challengeBadgeText}>{t('hud.roadblock.objective')}</Text>
                 </View>
-                <Text style={styles.challengePrompt}>{event.challenge?.prompt}</Text>
+                <Text style={styles.challengePrompt}>{tc(event.challenge?.prompt)}</Text>
               </View>
 
               <Text style={styles.challengeNote}>
-                Complete before time runs out to clear the road. Your turn then ends.
-                Timeout forces the detour.
+                {t('hud.roadblock.note')}
               </Text>
 
               {canChoose ? (
@@ -165,22 +166,22 @@ const RoadblockOverlay = memo(({
                     style={({ pressed }) => [styles.btn, styles.rowBtn, styles.btnSuccess, pressed && styles.btnPressed]}
                     onPress={() => onAction?.('completed')}
                     accessibilityRole="button"
-                    accessibilityLabel="We did it, break through"
+                    accessibilityLabel={t('hud.roadblock.didItA11y')}
                   >
-                    <Text style={styles.btnSuccessText}>WE DID IT!</Text>
+                    <Text style={styles.btnSuccessText}>{t('hud.roadblock.didIt')}</Text>
                   </Pressable>
                   <Pressable
                     style={({ pressed }) => [styles.btn, styles.rowBtn, styles.btnSecondary, pressed && styles.btnPressed]}
                     onPress={() => onAction?.('detour')}
                     accessibilityRole="button"
-                    accessibilityLabel="Take the detour"
+                    accessibilityLabel={t('hud.roadblock.detourA11y')}
                   >
-                    <Text style={styles.btnSecondaryText}>TAKE DETOUR</Text>
+                    <Text style={styles.btnSecondaryText}>{t('hud.roadblock.takeDetour')}</Text>
                   </Pressable>
                 </View>
               ) : (
                 <View style={styles.waitingBox}>
-                  <Text style={styles.waitingText}>Waiting for team leader…</Text>
+                  <Text style={styles.waitingText}>{t('hud.roadblock.waitingLeader')}</Text>
                 </View>
               )}
             </>
@@ -188,19 +189,18 @@ const RoadblockOverlay = memo(({
             /* Choice Stage */
             <>
               <Text style={styles.choiceBody}>
-                Your lead triggered a roadblock! Beat a difficult challenge to break through, or take the alternate detour route shown in gold.
+                {t('hud.roadblock.choiceBody')}
               </Text>
 
               <View style={styles.detourBox}>
                 <View style={styles.detourHeader}>
-                  <Text style={styles.detourTag}>GOLD DETOUR ROUTE</Text>
+                  <Text style={styles.detourTag}>{t('hud.roadblock.detourTag')}</Text>
                 </View>
                 <Text style={styles.detourRoute} numberOfLines={2}>
-                  {detourNames || 'Scenic Detour'}
+                  {detourNames || t('hud.roadblock.scenicDetour')}
                 </Text>
                 <Text style={styles.detourHint}>
-                  Your turn ends now. On later turns, each dice roll moves you 1–3
-                  legs along this route; challenges open only where you land.
+                  {t('hud.roadblock.detourHint')}
                 </Text>
               </View>
 
@@ -210,22 +210,22 @@ const RoadblockOverlay = memo(({
                     style={({ pressed }) => [styles.btn, styles.btnPrimary, pressed && styles.btnPressed]}
                     onPress={() => onAction?.('challenge')}
                     accessibilityRole="button"
-                    accessibilityLabel="Break through with hard challenge"
+                    accessibilityLabel={t('hud.roadblock.breakThroughA11y')}
                   >
-                    <Text style={styles.btnPrimaryText}>BREAK THROUGH · HARD CHALLENGE</Text>
+                    <Text style={styles.btnPrimaryText}>{t('hud.roadblock.breakThrough')}</Text>
                   </Pressable>
                   <Pressable
                     style={({ pressed }) => [styles.btn, styles.btnSecondary, pressed && styles.btnPressed]}
                     onPress={() => onAction?.('detour')}
                     accessibilityRole="button"
-                    accessibilityLabel="Take the detour"
+                    accessibilityLabel={t('hud.roadblock.detourA11y')}
                   >
-                    <Text style={styles.btnSecondaryText}>TAKE THE DETOUR</Text>
+                    <Text style={styles.btnSecondaryText}>{t('hud.roadblock.takeTheDetour')}</Text>
                   </Pressable>
                 </View>
               ) : (
                 <View style={styles.waitingBox}>
-                  <Text style={styles.waitingText}>Waiting for team leader to choose…</Text>
+                  <Text style={styles.waitingText}>{t('hud.roadblock.waitingChoice')}</Text>
                 </View>
               )}
             </>

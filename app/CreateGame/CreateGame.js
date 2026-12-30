@@ -15,6 +15,7 @@ import difficultyHardImage from "../../assets/images/3beers-flesje.png";
 import LowerButtonContainer from "../shared/components/LowerButtonContainer/LowerButtonContainer";
 import { getRouteSnapshotForDuration } from "../GameScreen/services/countryStopsService";
 import { countPlayers, getTeamEntries, PLAYER_CAPACITY } from "../Lobby/lobbyState";
+import { useTranslation } from "../shared/i18n/useTranslation";
 
 //TYPE
 /**
@@ -40,6 +41,7 @@ export default function SelectionPages ({ navigation, route }) {
     const [gameSettings, setGameSettings] = useState(DEFAULT_GAME_SETTINGS)
     const [isSaving, setIsSaving] = useState(false);
     const editingGameID = route.params?.editingGameID;
+    const { t } = useTranslation();
 
     useEffect(() => {
         if (!editingGameID) return;
@@ -58,11 +60,11 @@ export default function SelectionPages ({ navigation, route }) {
         try {
             const existingGame = await get(ref(db, `games/${editingGameID}`));
             if (existingGame.val()?.betaScenario || existingGame.val()?.eventScenario) {
-                Alert.alert("Fixed beta scenario", "Create a new beta lobby to use another route or player setup.");
+                Alert.alert(t('createGame.fixedBetaTitle'), t('createGame.fixedBetaMessage'));
                 return;
             }
             const routeStops = await getRouteSnapshotForDuration(gameSettings.duration);
-            let rejectionMessage = "The room may have closed or moved on from the lobby.";
+            let rejectionMessage = t('createGame.rejection.roomClosed');
 
             const transaction = await runTransaction(
                 ref(db),
@@ -70,21 +72,21 @@ export default function SelectionPages ({ navigation, route }) {
                     const currentGame = root?.games?.[editingGameID];
                     if (!currentGame || currentGame.status !== "lobby") return;
                     if (currentGame.betaScenario || currentGame.eventScenario) {
-                        rejectionMessage = "Beta rooms keep their saved route and nine-player setup. Create a new beta lobby to use another scenario.";
+                        rejectionMessage = t('createGame.rejection.betaLocked');
                         return;
                     }
                     const players = root?.players?.[editingGameID] || {};
                     const playerCount = countPlayers(players);
                     const nextCapacity = PLAYER_CAPACITY[gameSettings.nrOfPlayers];
                     if (!nextCapacity || playerCount > nextCapacity) {
-                        rejectionMessage = `${playerCount} players are already in this game. Choose a range that fits everyone.`;
+                        rejectionMessage = t('createGame.rejection.tooManyPlayers', { playerCount });
                         return;
                     }
                     if (
                         gameSettings.nrOfPlayers !== "9-12"
                         && getTeamEntries(players, "team3").length > 0
                     ) {
-                        rejectionMessage = "Choose 9-12 players while Team 3 still has members.";
+                        rejectionMessage = t('createGame.rejection.team3HasMembers');
                         return;
                     }
 
@@ -106,7 +108,7 @@ export default function SelectionPages ({ navigation, route }) {
 
             if (!transaction.committed) {
                 Alert.alert(
-                    "Game can no longer be edited",
+                    t('createGame.cannotEditTitle'),
                     rejectionMessage
                 );
                 return;
@@ -115,7 +117,7 @@ export default function SelectionPages ({ navigation, route }) {
             navigation.goBack();
         } catch (error) {
             console.log("Unable to update game settings", error);
-            Alert.alert("Could not update settings", "Check your connection and try again.");
+            Alert.alert(t('createGame.updateFailedTitle'), t('common.checkConnection'));
         } finally {
             setIsSaving(false);
         }
@@ -159,7 +161,7 @@ export default function SelectionPages ({ navigation, route }) {
     /** @type {GameSettingOption} */
     const difficultySettings = {
         setting: "difficulty",
-        titles: ["EASY", "MEDIUM", "LETHAL"],
+        titles: [t('createGame.difficulty.easy'), t('createGame.difficulty.medium'), t('createGame.difficulty.hard')],
         options: ["easy", "medium", "hard"],
         imgPathOptions: [difficultyEasyImage, difficultyMediumImage, difficultyHardImage],
         gameSettings,
@@ -169,7 +171,7 @@ export default function SelectionPages ({ navigation, route }) {
     /** @type {GameSettingOption} */
     const durationSettings = {
         setting: "duration",
-        titles: ["SHORT", "MEDIUM", "LONG"],
+        titles: [t('createGame.duration.short'), t('createGame.duration.medium'), t('createGame.duration.long')],
         options: ["short", "medium", "long"],
         imgPathOptions: [difficultyEasyImage, difficultyMediumImage, difficultyHardImage],
         gameSettings,
@@ -214,7 +216,7 @@ export default function SelectionPages ({ navigation, route }) {
                     LeftButtonVisible={ true }
                     LeftButtonCopy={ "<-" }
                     handleLeftButton={ handleBackButton }
-                    RightButtonCopy={isSaving ? "SAVING" : "->"}
+                    RightButtonCopy={isSaving ? t('createGame.saving') : "->"}
                     handleRightButton={ handleNextSetting }
                     RightButtonDisabled={!currentSelection || isSaving}
                 />

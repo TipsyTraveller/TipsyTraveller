@@ -1,19 +1,28 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useTranslation } from '../../shared/i18n/useTranslation';
 
 /**
  * Countdown for timed cards. The start is shared through the room; every screen
  * counts from the moment it receives it, so no clock sync is needed.
+ * `onTimeout` fires once when the time runs out.
  */
-export default function CardTimer({ canStart, large, onStart, seconds, started }) {
+export default function CardTimer({ canStart, large, onStart, onTimeout, seconds, started }) {
+  const { t } = useTranslation();
   const [remaining, setRemaining] = useState(seconds);
+  const onTimeoutRef = useRef(onTimeout);
+  onTimeoutRef.current = onTimeout;
 
   useEffect(() => {
     setRemaining(seconds);
     if (!started) return undefined;
     const endsAt = Date.now() + seconds * 1000;
     const interval = setInterval(() => {
-      setRemaining(Math.max(0, Math.ceil((endsAt - Date.now()) / 1000)));
+      const next = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000));
+      setRemaining(next);
+      if (next > 0) return;
+      clearInterval(interval);
+      onTimeoutRef.current?.();
     }, 250);
     return () => clearInterval(interval);
   }, [seconds, started]);
@@ -22,7 +31,7 @@ export default function CardTimer({ canStart, large, onStart, seconds, started }
     if (canStart) {
       return (
         <Pressable accessibilityRole="button" onPress={onStart} style={[styles.box, styles.start]}>
-          <Text style={styles.startText}>{`▶ START ${seconds} SEC`}</Text>
+          <Text style={styles.startText}>{t('challenge.timer.start', { seconds })}</Text>
         </Pressable>
       );
     }
@@ -37,7 +46,7 @@ export default function CardTimer({ canStart, large, onStart, seconds, started }
   return (
     <View style={[styles.box, large && styles.boxLarge, remaining === 0 && styles.over]}>
       <Text style={[styles.time, large && styles.timeLarge, remaining === 0 && styles.overText]}>
-        {remaining === 0 ? "TIME'S UP!" : `00:${String(remaining).padStart(2, '0')}`}
+        {remaining === 0 ? t('challenge.timer.timesUp') : `00:${String(remaining).padStart(2, '0')}`}
       </Text>
     </View>
   );

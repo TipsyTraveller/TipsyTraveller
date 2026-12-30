@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { NavigationContainer } from '@react-navigation/native';
+import React, { useEffect, useState } from 'react';
+import { NavigationContainer, NavigationIndependentTree } from '@react-navigation/native';
 import { createStackNavigator } from '@react-navigation/stack';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -22,6 +22,7 @@ import TestRoom, { TEST_ROOM } from '../shared/dev/TestRoom';
 import { navigationRef } from '../shared/dev/devNavigation';
 import TvScreen from '../Tv/TvScreen';
 import '../shared/webAlert';
+import { initLanguage } from '../shared/i18n/languageStorage';
 
 const Stack = createStackNavigator();
 
@@ -30,11 +31,18 @@ export default function App() {
     "dogicapixelbold": require("../../assets/fonts/dogicapixelbold.otf"),
     "dogicapixel": require("../../assets/fonts/dogicapixel.otf"),
   });
-  if (!fontsLoaded && !fontError) return null;
+  // Screens wait for the saved language so they never flash in the wrong one.
+  const [languageReady, setLanguageReady] = useState(false);
+  useEffect(() => {
+    initLanguage().finally(() => setLanguageReady(true));
+  }, []);
+  if ((!fontsLoaded && !fontError) || !languageReady) return null;
 
   return (
     <GestureHandlerRootView style={{ flex: 1, height: '100%' }}>
       <SafeAreaProvider style={{ flex: 1, height: '100%' }}>
+        {/* Fabric and @react-three/fiber both write to Context._currentValue2; isolate the root container from bridged canvas renders on Fast Refresh. */}
+        <NavigationIndependentTree>
         <NavigationContainer ref={navigationRef}>
           <Stack.Navigator
             initialRouteName={START_ON_DEV_GAME_SCREEN ? "GameScreen" : "Home"}
@@ -98,6 +106,7 @@ export default function App() {
           />
           </Stack.Navigator>
         </NavigationContainer>
+        </NavigationIndependentTree>
         <DevPortal />
         {TEST_ROOM ? <TestRoom /> : null}
       </SafeAreaProvider>

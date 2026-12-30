@@ -1,0 +1,33 @@
+export default {
+  cast: {
+    connectedLabel: 'TV is connected',
+    castLabel: 'Cast to TV',
+    title: 'CAST TO TV',
+    showing: 'The TV shows this room.',
+    starting: 'The game is starting on the TV. This can take a moment.',
+    sameWifi: 'Phone and Chromecast on the same Wi-Fi.',
+    connecting: 'CONNECTING',
+    chooseChromecast: 'CHOOSE CHROMECAST',
+    pickNumber: 'Pick the number shown on the TV.',
+    openOnLaptop: 'On the laptop, open in Chrome:',
+    castFromMenu: 'In the menu there, choose Cast and then the TV.',
+    failed: 'That did not work. Check the Wi-Fi and try again.',
+    continueWithout: 'CONTINUE WITHOUT TV',
+    close: 'CLOSE',
+  },
+  join: {
+    title: 'OPEN THE APP',
+    copy: 'Tap {button} and type this code:',
+    browser: 'No app? Scan and play in the browser.',
+  },
+  screen: {
+    ready: 'TV READY',
+    castFailed: 'Casting is not working right now. Type the room code.',
+    castHint: 'Tap the cast icon on your phone and choose:',
+    orType: 'Or type the room code here.',
+    pinPlaceholder: 'GAME PIN',
+    show: 'Show on TV',
+    missingRoom: 'Room {gameID} does not exist.',
+    loading: 'Loading…',
+  },
+};

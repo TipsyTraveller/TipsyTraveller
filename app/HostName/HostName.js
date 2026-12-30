@@ -13,32 +13,33 @@ import MainAnimation from "../shared/components/MainAnimation/MainAnimation";
 import InputField from "../shared/components/InputField/InputField";
 import { getRouteSnapshotForDuration } from "../GameScreen/services/countryStopsService";
 import { reserveRoomCode } from "../Lobby/lobbyService";
-import { buildChristmasRoute, buildChristmasScenario, CHRISTMAS_EVENT_ID } from "../GameScreen/constants/christmasEvent";
+import { CHRISTMAS_EVENT_ID } from "../GameScreen/constants/christmasEvent";
+import { loadChristmasRoomSnapshot } from "../shared/christmas/christmasPlanStorage";
+import { useTranslation } from "../shared/i18n/useTranslation";
 
 export default function HostName ({ navigation, route }) {
     const [userName, setUserName] = useState('');
     const [isCreating, setIsCreating] = useState(false);
     const { tvHost = false, ...gameSettings } = route.params;
     const autoCreatedRef = useRef(false);
+    const isChristmas = gameSettings.event === CHRISTMAS_EVENT_ID;
     const isHost = true;
     const routeStopsPromiseRef = useRef(null);
+    const { t } = useTranslation();
 
     useEffect(() => {
-        // A party event brings its own route, so it does not wait for Firestore.
-        routeStopsPromiseRef.current = gameSettings.event === CHRISTMAS_EVENT_ID
-            ? Promise.resolve(buildChristmasRoute())
-            : getRouteSnapshotForDuration(gameSettings.duration);
+        if (!isChristmas) routeStopsPromiseRef.current = getRouteSnapshotForDuration(gameSettings.duration);
         getProfile().then((profile) => {
             if (profile?.name) {
                 setUserName(profile.name);
             }
         });
-    }, [gameSettings.duration]);
+    }, [gameSettings.duration, isChristmas]);
     const handleCreate = async () => {
         // A laptop host runs the room without being a player.
         const trimmedUserName = tvHost ? 'TV' : userName.trim();
         if (!trimmedUserName || isCreating){
-            if (!trimmedUserName) Alert.alert("Username required", "Enter a username to create the game.");
+            if (!trimmedUserName) Alert.alert(t('hostName.usernameRequiredTitle'), t('hostName.usernameRequiredMessage'));
             return;
         }
 
@@ -46,11 +47,14 @@ export default function HostName ({ navigation, route }) {
         setIsCreating(true);
         try {
             const deviceIDPromise = AsyncStorage.getItem("deviceID");
-            const [storedDeviceID, localSettings, profile, routeStops] = await Promise.all([
+            const [storedDeviceID, localSettings, profile, itinerary] = await Promise.all([
                 deviceIDPromise,
                 getSettings(),
                 getProfile(),
-                routeStopsPromiseRef.current || getRouteSnapshotForDuration(gameSettings.duration),
+                isChristmas
+                    ? loadChristmasRoomSnapshot()
+                    : (routeStopsPromiseRef.current || getRouteSnapshotForDuration(gameSettings.duration))
+                        .then((routeStops) => ({ routeStops })),
             ]);
             let deviceID = storedDeviceID;
             if(!deviceID){
@@ -65,10 +69,7 @@ export default function HostName ({ navigation, route }) {
             const newGameID = await reserveRoomCode({
                 createGame: () => ({
                     ...synchronizedSettings,
-                    routeStops,
-                    ...(gameSettings.event === CHRISTMAS_EVENT_ID
-                        ? { eventScenario: buildChristmasScenario() }
-                        : {}),
+                    ...itinerary,
                     ...(tvHost ? { tvHost: true } : {}),
                     HostName: trimmedUserName,
                     createdAt: Date.now(),
@@ -114,7 +115,7 @@ export default function HostName ({ navigation, route }) {
             });
         } catch (error) {
             console.log("error creating game",error);
-            Alert.alert("Could not create game", "Check your connection and try again.");
+            Alert.alert(t('hostName.couldNotCreateTitle'), t('common.checkConnection'));
         } finally {
             setIsCreating(false);
         }
@@ -130,8 +131,8 @@ export default function HostName ({ navigation, route }) {
             <SafeAreaView style={style.mainContainer}>
                 <Header showBackButton={ true } navigation={ navigation } />
                 <View style={style.content}>
-                    <Text style={style.inputLabel}>{isCreating ? 'Kamer maken…' : 'Kamer niet gemaakt'}</Text>
-                    {isCreating ? null : <Button buttonCopy="Opnieuw" handlePress={ handleCreate } />}
+                    <Text style={style.inputLabel}>{isCreating ? t('hostName.creatingRoom') : t('hostName.roomNotCreated')}</Text>
+                    {isCreating ? null : <Button buttonCopy={t('hostName.retry')} handlePress={ handleCreate } />}
                 </View>
             </SafeAreaView>
         );
@@ -157,9 +158,9 @@ export default function HostName ({ navigation, route }) {
 
                     <View style={ style.lowerContainer }>
                         <View style={ style.inputContainer}>
-                            <Text style={ style.inputLabel }>ENTER USERNAME</Text>
+                            <Text style={ style.inputLabel }>{t('common.enterUsername')}</Text>
                             <InputField
-                                placeholder="USERNAME"
+                                placeholder={t('common.username')}
                                 value={ userName }
                                 setValue={ setUserName }
                                 onSubmitEditing={handleCreate}
@@ -167,7 +168,7 @@ export default function HostName ({ navigation, route }) {
                         </View>
 
                         <Button
-                            buttonCopy={isCreating ? 'Creating...' : 'Create'}
+                            buttonCopy={isCreating ? t('hostName.creating') : t('hostName.create')}
                             disabled={isCreating || !userName.trim()}
                             handlePress={ handleCreate }
                         />

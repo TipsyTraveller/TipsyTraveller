@@ -5,53 +5,45 @@ import { off, onValue, ref } from 'firebase/database';
 import { db } from '../../firebaseConfig';
 import BackButton from '../shared/components/BackButton/BackButton';
 import LowerButtonContainer from '../shared/components/LowerButtonContainer/LowerButtonContainer';
+import { useTranslation } from '../shared/i18n/useTranslation';
 
 const RULE_STEPS = [
   {
     step: '01',
     icon: '📱',
-    title: 'ONE PHONE PER TEAM',
-    badge: 'TEAM LEADER',
-    body: 'Each team plays from its leader’s phone. Keep that phone with your crew and pass it only when a challenge card names a specific player.',
+    key: 'onePhone',
   },
   {
     step: '02',
     icon: '🎲',
-    title: 'ROLL & HIT THE ROAD',
-    badge: 'TURN FLOW',
-    body: 'When your team is called, throw the 3D die or tap ROLL. Your vehicle drives to the next country stop while every other phone follows live.',
+    key: 'roll',
   },
   {
     step: '03',
     icon: '🎯',
-    title: 'COUNTRY CHALLENGES',
-    badge: 'POINTS & SIPS',
-    body: 'Every stop triggers a timed country challenge. Complete it to earn points—or take the sip penalty if your team comes up short.',
+    key: 'challenges',
   },
   {
     step: '04',
     icon: '🚧',
-    title: 'ROADBLOCKS & DUELS',
-    badge: 'CATCH-UP',
-    body: 'A leading team can hit a roadblock and must beat a hard challenge or take a detour. Passing or landing near rivals starts a GeoGuessr duel.',
+    key: 'roadblocks',
   },
   {
     step: '05',
     icon: '🏁',
-    title: 'FINISH & RECONNECT',
-    badge: 'SAFE STATE',
-    body: 'Route progress, challenges, and finishing order decide the winner. If a phone disconnects, rejoin on the same device to restore the turn.',
+    key: 'finish',
   },
 ];
 
 const QUICK_PILLS = [
-  '1 PHONE / TEAM',
-  '3D DIE & MAP',
-  'TIMED CHALLENGES',
+  'onePhone',
+  'dieMap',
+  'timed',
 ];
 
 export default function Rules({ navigation, route }) {
   const gameID = route?.params?.gameID;
+  const { t } = useTranslation();
 
   useEffect(() => {
     if (!gameID || String(gameID).startsWith('DEV-')) return undefined;
@@ -85,16 +77,16 @@ export default function Rules({ navigation, route }) {
           <BackButton navigation={navigation} onPress={handleBack} />
           {gameID ? (
             <View style={styles.gamePinPill}>
-              <Text style={styles.gamePinLabel}>GAME ID</Text>
+              <Text style={styles.gamePinLabel}>{t('common.gameId')}</Text>
               <Text style={styles.gamePinValue}>{gameID}</Text>
             </View>
           ) : null}
         </View>
 
         <View style={styles.titleContainer}>
-          <Text style={styles.title}>HOW TO PLAY</Text>
+          <Text style={styles.title}>{t('rules.title')}</Text>
           <Text style={styles.subtitle}>
-            SIMPLE RULES FOR YOUR ROAD TRIP ACROSS EUROPE
+            {t('rules.subtitle')}
           </Text>
         </View>
 
@@ -105,14 +97,14 @@ export default function Rules({ navigation, route }) {
           bounces={false}
         >
           <View style={styles.summaryBanner}>
-            <Text style={styles.summaryTitle}>THE GOAL</Text>
+            <Text style={styles.summaryTitle}>{t('rules.goalTitle')}</Text>
             <Text style={styles.summaryBody}>
-              Race from stop to stop, clear country challenges, and rack up the highest score before every team crosses the finish line.
+              {t('rules.goalBody')}
             </Text>
             <View style={styles.pillRow}>
               {QUICK_PILLS.map((pill) => (
                 <View key={pill} style={styles.quickPill}>
-                  <Text style={styles.quickPillText}>{pill}</Text>
+                  <Text style={styles.quickPillText}>{t(`rules.pills.${pill}`)}</Text>
                 </View>
               ))}
             </View>
@@ -127,13 +119,13 @@ export default function Rules({ navigation, route }) {
                   </View>
                   <Text style={styles.ruleIcon}>{item.icon}</Text>
                   <Text style={styles.ruleTitle} numberOfLines={1}>
-                    {item.title}
+                    {t(`rules.steps.${item.key}.title`)}
                   </Text>
                   <View style={styles.tagPill}>
-                    <Text style={styles.tagPillText}>{item.badge}</Text>
+                    <Text style={styles.tagPillText}>{t(`rules.steps.${item.key}.badge`)}</Text>
                   </View>
                 </View>
-                <Text style={styles.ruleBody}>{item.body}</Text>
+                <Text style={styles.ruleBody}>{t(`rules.steps.${item.key}.body`)}</Text>
               </View>
             ))}
           </View>
@@ -142,7 +134,7 @@ export default function Rules({ navigation, route }) {
         <View style={styles.footerContainer}>
           <LowerButtonContainer
             LeftButtonVisible={false}
-            RightButtonCopy={gameID ? 'BACK TO LOBBY' : 'GOT IT'}
+            RightButtonCopy={gameID ? t('rules.backToLobby') : t('rules.gotIt')}
             handleRightButton={handleBack}
           />
         </View>

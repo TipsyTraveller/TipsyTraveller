@@ -55,6 +55,14 @@ export const MODEL_OPTIONS = [
     preserveMaterials: true,
     yaw: Math.PI / 2,
   },
+  {
+    id: 'gluhwein_truck',
+    label: 'Glühwein Truck',
+    source: require('../../../assets/models/gluhwein_truck.glb'),
+    image: require('../../../assets/images/vehicles/gluhwein_truck.png'),
+    preserveMaterials: true,
+    yaw: Math.PI / 2,
+  },
 ];
 
 export const getModelOption = (modelId) => (

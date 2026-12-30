@@ -5,6 +5,7 @@ import {
   EUROPE_MAP_FILL_PATH_DATA,
   EUROPE_SVG_VIEWBOX,
 } from '../constants/europeMapPaths';
+import { ResultBand } from './WordResult';
 import { EUROPE_MAP_OVERVIEW_PATH_DATA } from '../constants/europeMapOverviewPath';
 import {
   boardToSvgCoords,
@@ -16,6 +17,7 @@ import {
   getCachedMonumentPhotoUri,
   loadMonumentPhotoUri,
 } from '../services/monumentPhotoCache';
+import { useTranslation } from '../../shared/i18n/useTranslation';
 
 const TEAM_COLORS = {
   team1: '#E84855',
@@ -68,6 +70,7 @@ const GeoGuessrEuropeMap = memo(({
   revealTarget = false,
   targetPosition,
 }) => {
+  const { t } = useTranslation();
   const [mapLayout, setMapLayout] = useState({ width: 1, height: 1 });
   const [mapView, setMapView] = useState({
     centerX: 0.5,
@@ -442,7 +445,7 @@ const GeoGuessrEuropeMap = memo(({
         <View style={styles.mapControls} pointerEvents="box-none">
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Zoom in on Europe map"
+            accessibilityLabel={t('challenge.geo.zoomInLabel')}
             disabled={mapView.zoom >= MAX_MAP_ZOOM}
             style={({ pressed }) => [styles.mapControlButton, mapView.zoom >= MAX_MAP_ZOOM && styles.buttonDisabled, pressed && styles.buttonPressed]}
             onPress={() => setZoom(mapView.zoom + 1)}
@@ -454,7 +457,7 @@ const GeoGuessrEuropeMap = memo(({
           </View>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Zoom out on Europe map"
+            accessibilityLabel={t('challenge.geo.zoomOutLabel')}
             disabled={mapView.zoom <= MIN_MAP_ZOOM}
             style={({ pressed }) => [styles.mapControlButton, mapView.zoom <= MIN_MAP_ZOOM && styles.buttonDisabled, pressed && styles.buttonPressed]}
             onPress={() => setZoom(mapView.zoom - 1)}
@@ -468,8 +471,8 @@ const GeoGuessrEuropeMap = memo(({
         <View style={styles.mapHintPill} pointerEvents="none">
           <Text style={styles.mapHintText}>
             {canPlacePin
-              ? (draftPosition ? 'PINCH TO ZOOM · DRAG TO MOVE · TAP TO ADJUST' : 'PINCH TO ZOOM · DRAG, THEN TAP TO DROP YOUR PIN')
-              : 'WAITING FOR TEAMS TO LOCK IN'}
+              ? (draftPosition ? t('challenge.geo.hintAdjust') : t('challenge.geo.hintDrop'))
+              : t('challenge.geo.hintWaiting')}
           </Text>
         </View>
       )}
@@ -491,8 +494,10 @@ export default function GeoGuessrDuelView({
   personalPinLocked = false,
   personalSpectator = false,
   remainingSeconds = 18,
+  resultBand = null,
   stage = challenge?.stage || 'photo',
 }) {
+  const { t, tc } = useTranslation();
   const requiredTeamIds = useMemo(
     () => (
       Array.isArray(challenge?.requiredTeamIds) && challenge.requiredTeamIds.length
@@ -613,16 +618,16 @@ export default function GeoGuessrDuelView({
         <View style={styles.headerRow}>
           <View style={[styles.duelBadge, challenge?.isRoadsideDuel && styles.roadsideBadge]}>
             <Text style={styles.duelBadgeText}>
-              {challenge?.isRoadsideDuel ? '⚔ ROADSIDE DUEL · ALL TEAMS' : '🌍 PLACE DUEL · ALL TEAMS'}
+              {challenge?.isRoadsideDuel ? t('challenge.geo.roadsideBadge') : t('challenge.geo.placeBadge')}
             </Text>
           </View>
-          <Text style={styles.timerReadout}>{`${remainingSeconds}S LEFT`}</Text>
+          <Text style={styles.timerReadout}>{t('challenge.geo.secondsLeft', { seconds: remainingSeconds })}</Text>
         </View>
 
         <View style={[styles.postcardFrame, compact && styles.postcardFrameCompact]}>
           {(!imageLoaded || isFetchingPhoto || !activeImageUri) && !imageFailed ? (
             <View style={styles.photoStatus}>
-              <Text style={styles.photoStatusTitle}>LOADING REAL PHOTO...</Text>
+              <Text style={styles.photoStatusTitle}>{t('challenge.geo.loadingPhoto')}</Text>
             </View>
           ) : null}
           {activeImageUri && !imageFailed ? (
@@ -637,12 +642,12 @@ export default function GeoGuessrDuelView({
           ) : null}
           {imageFailed || !monumentImageUrl ? (
             <View style={styles.photoStatus}>
-              <Text style={styles.photoStatusTitle}>PHOTO UNAVAILABLE</Text>
-              <Text style={styles.photoStatusText}>Check the connection and try this round again.</Text>
+              <Text style={styles.photoStatusTitle}>{t('challenge.geo.photoUnavailable')}</Text>
+              <Text style={styles.photoStatusText}>{t('challenge.geo.photoUnavailableCopy')}</Text>
               {monumentImageUrl ? (
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Retry loading photo"
+                  accessibilityLabel={t('challenge.geo.retryPhotoLabel')}
                   style={({ pressed }) => [styles.photoRetryButton, pressed && styles.buttonPressed]}
                   onPress={() => {
                     setPhotoUri(null);
@@ -651,18 +656,20 @@ export default function GeoGuessrDuelView({
                     setRetryKey((k) => k + 1);
                   }}
                 >
-                  <Text style={styles.photoRetryButtonText}>RETRY PHOTO ↻</Text>
+                  <Text style={styles.photoRetryButtonText}>{t('challenge.geo.retryPhoto')}</Text>
                 </Pressable>
               ) : null}
             </View>
           ) : null}
           <View style={styles.postcardClueBar}>
             <Text numberOfLines={2} style={styles.postcardClueText}>
-              {challenge?.monumentClue || 'Memorize the place and its surroundings before the map opens!'}
+              {tc(challenge?.monumentClue) || t('challenge.geo.defaultClue')}
             </Text>
             {challenge?.monumentImageAuthor || challenge?.monumentImageLicense ? (
               <Text numberOfLines={1} style={styles.photoCreditText}>
-                {`PHOTO: ${challenge?.monumentImageAuthor || 'WIKIMEDIA COMMONS'}${challenge?.monumentImageLicense ? ` · ${challenge.monumentImageLicense}` : ''}`}
+                {t('challenge.geo.photoCredit', {
+                  credit: `${challenge?.monumentImageAuthor || 'WIKIMEDIA COMMONS'}${challenge?.monumentImageLicense ? ` · ${challenge.monumentImageLicense}` : ''}`,
+                })}
               </Text>
             ) : null}
           </View>
@@ -671,19 +678,19 @@ export default function GeoGuessrDuelView({
         <View style={styles.footerRow}>
           <Text style={styles.footerInstruction}>
             {personalTimer
-              ? 'Open the map when ready. Your pin timer starts when the map opens.'
-              : `Memorize this spot! In ${remainingSeconds}s every team drops a pin on Europe.`}
+              ? t('challenge.geo.openWhenReady')
+              : t('challenge.geo.memorize', { seconds: remainingSeconds })}
           </Text>
           {personalTimer || canComplete ? (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Open Europe map now"
+              accessibilityLabel={t('challenge.geo.openMapLabel')}
               style={({ pressed }) => [styles.actionButton, pressed && styles.buttonPressed]}
               onPress={() => onChallengeAction?.(personalTimer
                 ? { type: 'openGeoMap', roundId: challenge.geoRoundId }
                 : { type: 'startPinning' })}
             >
-              <Text style={styles.actionButtonText}>OPEN MAP →</Text>
+              <Text style={styles.actionButtonText}>{t('challenge.geo.openMap')}</Text>
             </Pressable>
           ) : null}
         </View>
@@ -696,10 +703,10 @@ export default function GeoGuessrDuelView({
       <View style={styles.container}>
         <Text style={styles.footerInstruction}>
           {personalPinLocked
-            ? 'Pin locked! Waiting for the other players...'
+            ? t('challenge.geo.waitingLocked')
             : personalSpectator
-              ? 'Waiting for players to lock in their pins...'
-              : 'Time is up! Waiting for the other players...'}
+              ? t('challenge.geo.waitingSpectator')
+              : t('challenge.geo.waitingTimeUp')}
         </Text>
       </View>
     );
@@ -716,12 +723,16 @@ export default function GeoGuessrDuelView({
           {!multiplayerEnabled ? (
             <View style={[styles.teamTurnPill, { backgroundColor: activePinColor }]}>
               <Text style={styles.teamTurnPillText}>
-                {`${activePinLabel}: DROP YOUR PIN (${(Number(challenge?.activePinTeamIndex) || 0) + 1}/${requiredTeamIds.length})`}
+                {t('challenge.geo.teamDropPin', {
+                  team: activePinLabel,
+                  current: (Number(challenge?.activePinTeamIndex) || 0) + 1,
+                  total: requiredTeamIds.length,
+                })}
               </Text>
             </View>
           ) : personalTimer ? (
             <View style={[styles.teamTurnPill, { backgroundColor: activePinColor }]}>
-              <Text style={styles.teamTurnPillText}>DROP YOUR PIN</Text>
+              <Text style={styles.teamTurnPillText}>{t('challenge.geo.dropPin')}</Text>
             </View>
           ) : (
             <View style={styles.statusChipRow}>
@@ -762,7 +773,7 @@ export default function GeoGuessrDuelView({
           {canCurrentDevicePin ? (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`Lock in pin for ${activePinLabel}`}
+              accessibilityLabel={t('challenge.geo.lockPinLabel', { team: activePinLabel })}
               disabled={!draftPin}
               style={({ pressed }) => [
                 styles.actionButton,
@@ -781,24 +792,24 @@ export default function GeoGuessrDuelView({
               }}
             >
               <Text style={styles.actionButtonText}>
-                {draftPin ? 'LOCK IN PIN' : 'TAP THE EUROPE MAP FIRST'}
+                {draftPin ? t('challenge.geo.lockPin') : t('challenge.geo.tapMapFirst')}
               </Text>
             </Pressable>
           ) : (
             <View style={styles.waitingRow}>
               <Text style={styles.footerInstruction}>
                 {hasLockedMultiplayerPin
-                  ? 'Pin locked! Waiting for other teams...'
-                  : 'Team leaders are placing their pins on the map...'}
+                  ? t('challenge.geo.pinLockedWaitingTeams')
+                  : t('challenge.geo.leadersPlacing')}
               </Text>
               {canComplete ? (
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Reveal GeoGuessr results now"
+                  accessibilityLabel={t('challenge.geo.revealLabel')}
                   style={({ pressed }) => [styles.actionButton, pressed && styles.buttonPressed]}
                   onPress={() => onChallengeAction?.({ type: 'finalizePinning' })}
                 >
-                  <Text style={styles.actionButtonText}>REVEAL</Text>
+                  <Text style={styles.actionButtonText}>{t('challenge.geo.reveal')}</Text>
                 </Pressable>
               ) : null}
             </View>
@@ -825,23 +836,49 @@ export default function GeoGuessrDuelView({
     .map((item) => item.label)
     .join(' & ');
 
+  const monumentName = tc(challenge?.monumentName) || t('challenge.geo.mysteryPlace');
+  const monumentCity = tc(challenge?.monumentCity);
+  const monumentCountryName = tc(challenge?.monumentCountryName);
+  const place = [
+    monumentName,
+    [monumentCity, monumentCountryName].filter(Boolean).join(', '),
+  ].filter(Boolean).join(' / ');
+
   return (
-    <View style={styles.container}>
+    <View style={resultBand ? styles.bandContainer : styles.container}>
+      {resultBand ? (
+        <ResultBand
+          {...resultBand}
+          shrink={0.62}
+          success={Boolean(winnerNames)}
+          title={winnerNames
+            ? t('challenge.geo.wins', { count: winnerIds.length > 1 ? 2 : 1, names: winnerNames.toUpperCase() })
+            : t('challenge.geo.noWinner')}
+          detail={place}
+          points={winnerNames ? challenge?.pointsAwarded || challenge?.successPoints || 15 : 0}
+        />
+      ) : null}
+      <View style={[styles.container, resultBand && styles.belowBand]}>
+      {resultBand ? null : (
       <View style={styles.headerRow}>
         <View style={styles.revealTitleWrap}>
           <Text numberOfLines={1} style={styles.revealMonumentName}>
-            {`★ ${challenge?.monumentName || 'Mystery Place'}`}
+            {`★ ${monumentName}`}
           </Text>
           <Text numberOfLines={1} style={styles.revealMonumentLocation}>
-            {`${challenge?.monumentCity ? `${challenge.monumentCity}, ` : ''}${challenge?.monumentCountryName || ''}`}
+            {`${monumentCity ? `${monumentCity}, ` : ''}${monumentCountryName || ''}`}
           </Text>
         </View>
         <View style={styles.winnerPointsPill}>
           <Text style={styles.winnerPointsText}>
-            {`${winnerNames || 'WINNER'} +${challenge?.pointsAwarded || challenge?.successPoints || 15} PTS`}
+            {t('challenge.geo.winnerPoints', {
+              names: winnerNames || t('challenge.geo.winnerFallback'),
+              points: challenge?.pointsAwarded || challenge?.successPoints || 15,
+            })}
           </Text>
         </View>
       </View>
+      )}
 
       <GeoGuessrEuropeMap
         canPlacePin={false}
@@ -869,18 +906,21 @@ export default function GeoGuessrDuelView({
               </Text>
               <Text numberOfLines={1} style={styles.rankSubText}>
                 {entry.isWinner
-                  ? `${entry.distanceKm} KM · WINNER!`
-                  : `${entry.distanceKm} KM · TAKE ${penaltySips} ${penaltySips === 1 ? 'SIP' : 'SIPS'}`}
+                  ? t('challenge.geo.distanceWinner', { distance: entry.distanceKm })
+                  : [t('challenge.geo.distance', { distance: entry.distanceKm }), penaltySips > 0 && t('challenge.geo.takeSips', { count: penaltySips })].filter(Boolean).join(' · ')}
               </Text>
             </View>
           </View>
         ))}
+      </View>
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  bandContainer: { flex: 1 },
+  belowBand: { marginTop: 0, paddingVertical: 10, paddingHorizontal: 16 },
   container: {
     flex: 1,
     marginTop: 6,

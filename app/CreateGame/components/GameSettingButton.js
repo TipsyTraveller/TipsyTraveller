@@ -42,6 +42,9 @@ export default function GameSettingButton({ title, setting, option, imgPath, gam
                     source={ imgPath}
                 />
                 <Text
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.7}
                     style={style.buttonCopy}
                 >{ title }</Text>
             </Pressable>
@@ -71,6 +74,9 @@ const style = StyleSheet.create({
         elevation: 8,
     },
     buttonCopy: {
+        alignSelf: "stretch",
+        textAlign: "center",
+        paddingHorizontal: 4,
         paddingBottom: 10,
         fontWeight: 600,
         fontFamily: "dogicapixelbold"

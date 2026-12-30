@@ -1,5 +1,6 @@
 import React from 'react';
 import Svg, { Circle, Ellipse, G, Line, Path, Polygon, Rect } from 'react-native-svg';
+import { useTranslation } from '../../shared/i18n/useTranslation';
 
 const ACCENT = '#FFF1CD';
 
@@ -548,11 +549,12 @@ export const getSilhouetteDimensions = ({ axis = 'height', silhouette, size }) =
 };
 
 export default function SizeItUpSilhouette({ axis = 'height', color, label, silhouette, size }) {
+  const { t } = useTranslation();
   const { height, viewBox, width } = getSilhouetteDimensions({ axis, silhouette, size });
 
   return (
     <Svg
-      accessibilityLabel={`${label} silhouette`}
+      accessibilityLabel={t('challenge.size.silhouetteLabel', { label })}
       height={height}
       preserveAspectRatio="none"
       viewBox={viewBox}

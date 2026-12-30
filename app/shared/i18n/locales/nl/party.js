@@ -1,0 +1,27 @@
+export default {
+  result: {
+    success: 'Gelukt!',
+    failure: 'Mislukt!',
+    word: 'Het woord: {word}',
+    answer: 'Antwoord: {answer}',
+    answerTeamChose: 'Antwoord: {answer}. Team koos: {guess}',
+    nothing: 'niets',
+    teamsWin_one: '{teams} wint!',
+    teamsWin_other: '{teams} winnen!',
+    nobodyWins: 'Niemand wint!',
+    noWeather: 'Geen weer',
+  },
+  drinks: {
+    reason: '{event}: {drinker}',
+    success: 'Gelukt',
+    failure: 'Mislukt',
+    missed_one: '{count} keer gemist',
+    missed_other: '{count} keer gemist',
+    teamDrinks: '{team} drinkt',
+    opponentsDrink: 'andere teams drinken',
+    duelMiss: '{distance} km ernaast: {team} drinkt',
+    weatherShare: '{celsius} °C: onderling te verdelen',
+    betRight: 'Gokte juist: {team} drinkt',
+    betWrong: 'Gokte fout: {team} drinkt',
+  },
+};
