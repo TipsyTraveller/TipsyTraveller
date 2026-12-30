@@ -103,7 +103,7 @@ const DEFAULT_DRINK_RULES = {
   [SIZE_IT_UP_CHALLENGE_TYPE]: { success: 'none', failure: 'wholeTeam' },
 };
 
-/** Everyone who drinks after a challenge: its own penalty first, then the bets. */
+/** Arrows after a challenge: the penalty of the active team first, then every team that bet. */
 export const getResultDrinks = ({ bets = [], challenge, difficulty, getLabel, teamId }) => {
   const outcome = getChallengeOutcome(challenge) ? 'success' : 'failure';
   const rule = challenge.drinkRules?.[outcome] || DEFAULT_DRINK_RULES[challenge.type]?.[outcome] || 'none';
@@ -118,16 +118,17 @@ export const getResultDrinks = ({ bets = [], challenge, difficulty, getLabel, te
       reason: outcome === 'success' ? 'Slokken van de quiz' : 'Quizantwoord fout',
     }
     : {
-    target: { name: player, reason },
+    target: { name: getLabel(teamId), reason },
     teamExceptTarget: { name: getLabel(teamId), reason: `Iedereen behalve ${player}` },
     wholeTeam: { name: `Heel ${getLabel(teamId)}`, reason },
-    opponents: { name: 'Andere teams', reason },
+    // No team colour: this arrow is not for the active team.
+    opponents: { teamId: null, name: 'Andere teams', reason },
   }[rule];
 
   return [
     ...(penalty && sips > 0 ? [{ key: 'penalty', teamId, sips, ...penalty }] : []),
     ...bets.map((bet) => ({
-      key: bet.teamId, teamId: bet.teamId, name: bet.name, sips: bet.sips, reason: describeGuess(bet, getLabel),
+      key: bet.teamId, teamId: bet.teamId, name: getLabel(bet.teamId), sips: bet.sips, reason: `Gokte ${bet.won ? 'juist' : 'fout'}`,
     })),
   ];
 };

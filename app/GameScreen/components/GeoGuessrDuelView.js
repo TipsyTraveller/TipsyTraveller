@@ -5,6 +5,7 @@ import {
   EUROPE_MAP_FILL_PATH_DATA,
   EUROPE_SVG_VIEWBOX,
 } from '../constants/europeMapPaths';
+import { ResultBand } from './WordResult';
 import { EUROPE_MAP_OVERVIEW_PATH_DATA } from '../constants/europeMapOverviewPath';
 import {
   boardToSvgCoords,
@@ -491,6 +492,7 @@ export default function GeoGuessrDuelView({
   personalPinLocked = false,
   personalSpectator = false,
   remainingSeconds = 18,
+  resultBand = null,
   stage = challenge?.stage || 'photo',
 }) {
   const requiredTeamIds = useMemo(
@@ -825,8 +827,25 @@ export default function GeoGuessrDuelView({
     .map((item) => item.label)
     .join(' & ');
 
+  const place = [
+    challenge?.monumentName || 'Mystery Place',
+    [challenge?.monumentCity, challenge?.monumentCountryName].filter(Boolean).join(', '),
+  ].filter(Boolean).join(' / ');
+
   return (
-    <View style={styles.container}>
+    <View style={resultBand ? styles.bandContainer : styles.container}>
+      {resultBand ? (
+        <ResultBand
+          {...resultBand}
+          shrink={0.62}
+          success={Boolean(winnerNames)}
+          title={winnerNames ? `${winnerNames.toUpperCase()} ${winnerIds.length > 1 ? 'WIN' : 'WINS'}!` : 'NO WINNER'}
+          detail={place}
+          points={winnerNames ? challenge?.pointsAwarded || challenge?.successPoints || 15 : 0}
+        />
+      ) : null}
+      <View style={[styles.container, resultBand && styles.belowBand]}>
+      {resultBand ? null : (
       <View style={styles.headerRow}>
         <View style={styles.revealTitleWrap}>
           <Text numberOfLines={1} style={styles.revealMonumentName}>
@@ -842,6 +861,7 @@ export default function GeoGuessrDuelView({
           </Text>
         </View>
       </View>
+      )}
 
       <GeoGuessrEuropeMap
         canPlacePin={false}
@@ -876,11 +896,14 @@ export default function GeoGuessrDuelView({
           </View>
         ))}
       </View>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  bandContainer: { flex: 1 },
+  belowBand: { marginTop: 0, paddingVertical: 10, paddingHorizontal: 16 },
   container: {
     flex: 1,
     marginTop: 6,

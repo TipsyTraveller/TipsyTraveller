@@ -160,6 +160,7 @@ const DEFAULT_CHALLENGE = {
 // destination city, and the landmark drawn in `CityLandmark`. Stops without an
 // entry (for example custom stops) simply render without a landmark.
 const STOP_VISUALS = {
+  'united-kingdom': { code: 'GB', city: 'London', landmark: 'london' },
   france: { code: 'FR', city: 'Paris', landmark: 'paris' },
   'spain-north': { code: 'ES', city: 'Madrid', landmark: 'madrid' },
   portugal: { code: 'PT', city: 'Lisbon', landmark: 'lisbon' },
@@ -167,6 +168,27 @@ const STOP_VISUALS = {
   italy: { code: 'IT', city: 'Rome', landmark: 'rome' },
   germany: { code: 'DE', city: 'Berlin', landmark: 'berlin' },
   'belgium-finish': { code: 'BE', city: 'Brussels', landmark: 'brussels' },
+  iceland: { code: 'IS', city: 'Reykjavik', landmark: 'reykjavik' },
+  ireland: { code: 'IE', city: 'Dublin', landmark: 'dublin' },
+  andorra: { code: 'AD', city: 'Andorra la Vella', landmark: 'andorra' },
+  monaco: { code: 'MC', city: 'Monaco', landmark: 'monaco' },
+  slovenia: { code: 'SI', city: 'Ljubljana', landmark: 'ljubljana' },
+  liechtenstein: { code: 'LI', city: 'Vaduz', landmark: 'vaduz' },
+  luxembourg: { code: 'LU', city: 'Luxembourg City', landmark: 'luxembourg' },
+  netherlands: { code: 'NL', city: 'Amsterdam', landmark: 'amsterdam' },
+  denmark: { code: 'DK', city: 'Copenhagen', landmark: 'copenhagen' },
+  norway: { code: 'NO', city: 'Oslo', landmark: 'oslo' },
+  sweden: { code: 'SE', city: 'Stockholm', landmark: 'dalahorse' },
+  finland: { code: 'FI', city: 'Helsinki', landmark: 'helsinki' },
+  estonia: { code: 'EE', city: 'Tallinn', landmark: 'tallinn' },
+  latvia: { code: 'LV', city: 'Riga', landmark: 'riga' },
+  belarus: { code: 'BY', city: 'Minsk', landmark: 'minsk' },
+  ukraine: { code: 'UA', city: 'Kyiv', landmark: 'kyiv' },
+  moldova: { code: 'MD', city: 'Chisinau', landmark: 'chisinau' },
+  romania: { code: 'RO', city: 'Bucharest', landmark: 'bucharest' },
+  bulgaria: { code: 'BG', city: 'Sofia', landmark: 'sofia' },
+  albania: { code: 'AL', city: 'Tirana', landmark: 'tirana' },
+  greece: { code: 'GR', city: 'Athens', landmark: 'athens' },
 };
 
 export const MAX_PENALTY_SIPS = 9;
@@ -410,6 +432,7 @@ export const getCountryWordRound = (
     resolvedPenaltySips: resolvePenaltySips(challenge.penaltySips, difficulty),
     targetRole: challenge.targeting?.role || 'describer',
     targetCursor: cursor,
+    drinkRules: { ...challenge.drinkRules },
   };
 };
 

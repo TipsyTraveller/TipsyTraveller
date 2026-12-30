@@ -1,6 +1,15 @@
 /** Same value as NAMESPACE in public/cast.js, the page that the Chromecast opens. */
 export const CAST_NAMESPACE = 'urn:x-cast:com.nielspet.tipsytraveller';
 
+/**
+ * Turn on together with the real application ID in AndroidManifest.xml. Until then the app would
+ * open Google's sample receiver, which cannot show the game, so the button stays hidden.
+ */
+export const HAS_CAST_RECEIVER = false;
+
+/** Web version that a laptop opens as big screen; add the room code. */
+export const TV_ADDRESS = 'tipsy-travellers.web.app/?tv=';
+
 /** What useChromecast returns where Google Cast is not available. */
 export const NO_CAST = {
   ChooserAnchor: null, isAvailable: false, isStarting: false, choose: async () => false, stop: async () => {},

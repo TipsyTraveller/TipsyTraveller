@@ -336,7 +336,7 @@ export default function CharacterSelection({ navigation, route }) {
                   accessibilityLabel="Team name"
                   autoCapitalize="words"
                   autoCorrect={false}
-                  maxLength={24}
+                  maxLength={14}
                   onChangeText={setTeamName}
                   placeholder="NAME YOUR CREW"
                   placeholderTextColor="#9A9488"

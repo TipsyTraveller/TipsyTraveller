@@ -18,6 +18,9 @@ import GeoGuessrDuelView from './GeoGuessrDuelView';
 import SizeItUpView from './SizeItUpView';
 import PersonalMatchView from './PersonalMatchView';
 import QuizView from './QuizView';
+import { fitText, LINE_HEIGHT } from '../fitText';
+import WordResult from './WordResult';
+import { getDrinkRecipientNames } from '../drinkLedger';
 import { QUIZ_CHALLENGE_TYPE } from '../constants/quiz';
 import {
   getGeoPhotoDeadline,
@@ -102,6 +105,14 @@ export const getChallengeCardSize = ({ width, height, insets }) => {
   return { cardWidth: cardHeight * PHONE_CARD_RATIO, cardHeight };
 };
 
+const CARD_SHADOW = 8;
+const CARD_BORDER = 4;
+const STUB_WIDTH = 210;
+const STUB_WIDTH_COMPACT = 168;
+// Left border and horizontal padding of the stub.
+const STUB_EDGES = 4 + 26 + 14;
+const STUB_EDGES_COMPACT = 4 + 22 + 10;
+
 const PERFORATION_DASHES = Array.from({ length: 14 });
 
 const Perforation = () => (
@@ -166,6 +177,7 @@ const CardBack = ({ compact, style }) => (
 );
 
 const ChallengePopup = ({
+  activeTeamId,
   autoAdvance = false,
   canComplete = true,
   canFinalizeTimeout = canComplete,
@@ -184,6 +196,7 @@ const ChallengePopup = ({
   pieceRefs,
   routeModel,
   teamLabel,
+  teamMembers,
   visible,
 }) => {
   const insets = useSafeAreaInsets();
@@ -642,11 +655,96 @@ const ChallengePopup = ({
   const smallPrompt = tight || (compact && (!roomy || (!party && width < 700)));
   const failureCopy = `Failure: ${getDrinkRuleCopy(challenge?.drinkRules?.failure || 'wholeTeam')}`;
   const landmarkWidth = Math.max(96, Math.min(160, cardHeight * 0.36));
+  // Long names such as United Kingdom wrap to two lines instead of being cut off.
+  const countrySize = compact ? 16 : 20;
+  const countryName = fitText(String(challenge?.country || '').toUpperCase(), {
+    max: countrySize,
+    width: (compact ? STUB_WIDTH_COMPACT - STUB_EDGES_COMPACT : STUB_WIDTH - STUB_EDGES),
+    height: countrySize * LINE_HEIGHT * 2,
+  });
 
+  // Every card ends under the same verdict band. Place Duel and Size Challenge draw it
+  // themselves, above their map or size comparison.
+  const isResultCard = challengeStage === 'result';
+  const resultBand = isResultCard ? {
+    height: cardHeight - CARD_SHADOW - CARD_BORDER * 2,
+    width: cardWidth - CARD_SHADOW - CARD_BORDER - (compact ? STUB_WIDTH_COMPACT : STUB_WIDTH),
+  } : null;
   const isExplaining = canComplete
     && isCountryWordChallenge
     && challengeStage === 'playing'
     && explanationSeconds > 0;
+
+  const renderResult = () => {
+    const playerName = challenge.selectedPlayerName;
+    const points = (awarded) => (awarded ? challenge.pointsAwarded || challenge.successPoints || 10 : 0);
+    const getDrinkers = (rule) => {
+      const names = getDrinkRecipientNames({
+        playerId: challenge.selectedPlayerId,
+        playerName,
+        rule,
+        teamId: activeTeamId,
+        teamLabels: Object.fromEntries(gamePieces.map((piece) => [piece.id, piece.label])),
+        teamMembers,
+      });
+      // A local game has no player names: the team as a whole drinks.
+      return names.length || !['wholeTeam', 'teamExceptTarget'].includes(rule) ? names : [teamLabel || 'Team'];
+    };
+    let result;
+
+    if (isCountryWordChallenge) {
+      const success = challenge.result === 'guessed';
+      result = {
+        success,
+        title: success ? 'GUESSED!' : 'NOT GUESSED',
+        detail: challenge.secretWord ? `The word: ${challenge.secretWord}` : null,
+        points: points(success),
+        drinkers: getDrinkers(success
+          ? (challenge.drinkRules?.success || 'teamExceptTarget')
+          : (challenge.drinkRules?.failure || 'target')),
+      };
+    } else if (isQuizChallenge) {
+      const success = challenge.result === 'completed';
+      const answer = challenge.quizOptions?.[challenge.quizCorrectIndex];
+      const drinkTeam = gamePieces.find((piece) => piece.id === challenge.quizDrinkTeamId);
+      result = {
+        success,
+        title: success ? 'JUIST!' : 'FOUT!',
+        detail: answer ? `Antwoord: ${answer}` : null,
+        points: success ? Number(challenge.pointsAwarded) || 0 : 0,
+        drinkers: challenge.quizDrinkTeamId ? [drinkTeam?.label || challenge.quizDrinkTeamId] : [],
+        sips: challenge.resolvedPenaltySips,
+      };
+    } else if (isPersonalMatchChallenge) {
+      const success = challenge.result === 'matched';
+      const options = Array.isArray(challenge.personalQuestionOptions) ? challenge.personalQuestionOptions : [];
+      const answer = options[Number(challenge.selectedAnswerIndex)] || 'Unknown';
+      const guess = Number.isInteger(challenge.teamGuessIndex) ? options[challenge.teamGuessIndex] : null;
+      result = {
+        success,
+        title: success ? 'PERFECT MATCH' : 'NOT A MATCH',
+        detail: success ? `Answer: ${answer}` : `Answer: ${answer} / Guess: ${guess || 'time ran out'}`,
+        points: points(success),
+        drinkers: getDrinkers(success ? 'target' : 'teamExceptTarget'),
+      };
+    } else {
+      const success = challenge.result === 'completed';
+      result = {
+        success,
+        title: success ? 'COMPLETED!' : 'FAILED',
+        detail: challengeTitle,
+        drinkers: getDrinkers(success ? challenge.drinkRules?.success : (challenge.drinkRules?.failure || 'wholeTeam')),
+      };
+    }
+
+    return (
+      <WordResult
+        sips={resolvedPenaltySips}
+        {...result}
+        {...resultBand}
+      />
+    );
+  };
 
   const renderCountryWordContent = () => {
     if (!canComplete && challengeStage !== 'result') {
@@ -730,21 +828,7 @@ const ChallengePopup = ({
       );
     }
 
-    const guessed = challenge.result === 'guessed';
-    const successDrinkCopy = challenge.drinkRules?.success === 'teamExceptTarget'
-      ? ` Everyone except ${challenge.selectedPlayerName || 'the describer'} takes ${resolvedPenaltySips} ${resolvedPenaltySips === 1 ? 'sip' : 'sips'}.`
-      : '';
-    return (
-      <View style={styles.wordCenteredContent}>
-        <Text style={[styles.title, compact && styles.titleCompact, roomy && styles.titleRoomy]}>{guessed ? 'GUESSED!' : 'NOT GUESSED'}</Text>
-        <Text style={styles.resultPoints}>{guessed ? `+${challenge.pointsAwarded || challenge.successPoints || 10} POINTS` : '0 POINTS'}</Text>
-        <Text style={[styles.prompt, compact && styles.promptCompact]}>
-          {guessed
-            ? `Great teamwork!${successDrinkCopy}`
-            : `${challenge.result === 'timeout' ? 'Time ran out.' : 'Better luck at the next stop.'} ${challenge.selectedPlayerName || 'The describer'} takes ${resolvedPenaltySips} ${resolvedPenaltySips === 1 ? 'sip' : 'sips'}.`}
-        </Text>
-      </View>
-    );
+    return null;
   };
 
   return (
@@ -806,10 +890,11 @@ const ChallengePopup = ({
                   </View>
                 ) : null}
                 <Text
-                  numberOfLines={1}
-                  style={[styles.country, compact && styles.countryCompact]}
+                  allowFontScaling={false}
+                  numberOfLines={countryName.lines}
+                  style={[styles.country, { fontSize: countryName.fontSize, lineHeight: countryName.fontSize * LINE_HEIGHT }]}
                 >
-                  {challenge.country}
+                  {countryName.text}
                 </Text>
                 {challenge.city ? <Text style={styles.city}>{challenge.city}</Text> : null}
                 {challenge.landmark ? null : <View style={styles.stubSpacer} />}
@@ -871,25 +956,28 @@ const ChallengePopup = ({
               style={[styles.bodyWrap, tearBodyStyle]}
             >
               <View pointerEvents="none" style={[styles.bodyShadow, expandedInteractive && styles.bodyShadowExpanded]} />
-              <View style={[styles.body, compact && styles.bodyCompact, expandedInteractive && styles.bodyExpanded]}>
+              <View style={[styles.body, compact && styles.bodyCompact, expandedInteractive && styles.bodyExpanded, isResultCard && styles.bodyFlush]}>
               <SnowCap />
-              <View style={styles.bodyHeader}>
-                {tight ? null : <Text style={styles.missionCode}>{missionCode}</Text>}
-                {resolvedPenaltySips > 0 ? (
-                  <View style={styles.penaltySummaryChip}>
-                    <Text style={styles.penaltySummaryText}>
-                      {`PENALTY ${resolvedPenaltySips} ${resolvedPenaltySips === 1 ? 'SIP' : 'SIPS'}`}
-                    </Text>
-                  </View>
-                ) : null}
-                {timer ? (
-                  <View style={styles.timerChip}>
-                    <Text style={styles.timerChipText}>{timer}</Text>
-                  </View>
-                ) : null}
-              </View>
-              {isGeoGuessrChallenge ? (
+              {isResultCard ? null : (
+                <View style={styles.bodyHeader}>
+                  {tight ? null : <Text style={styles.missionCode}>{missionCode}</Text>}
+                  {resolvedPenaltySips > 0 ? (
+                    <View style={styles.penaltySummaryChip}>
+                      <Text style={styles.penaltySummaryText}>
+                        {`PENALTY ${resolvedPenaltySips} ${resolvedPenaltySips === 1 ? 'SIP' : 'SIPS'}`}
+                      </Text>
+                    </View>
+                  ) : null}
+                  {timer ? (
+                    <View style={styles.timerChip}>
+                      <Text style={styles.timerChipText}>{timer}</Text>
+                    </View>
+                  ) : null}
+                </View>
+              )}
+              {isResultCard && !isGeoGuessrChallenge && !isSizeItUpChallenge ? renderResult() : isGeoGuessrChallenge ? (
                 <GeoGuessrDuelView
+                  resultBand={resultBand}
                   key={geoRoundId || challengeKey}
                   canComplete={canComplete}
                   challenge={challenge}
@@ -908,6 +996,7 @@ const ChallengePopup = ({
                 />
               ) : isSizeItUpChallenge ? (
                 <SizeItUpView
+                  resultBand={resultBand}
                   canComplete={canComplete}
                   canFinalizeTimeout={canFinalizeTimeout}
                   challenge={challenge}
@@ -928,21 +1017,7 @@ const ChallengePopup = ({
               ) : isQuizChallenge ? (
                 <QuizView key={challenge.quizRoundId} challenge={challenge} canComplete={canComplete && ready}
                   gamePieces={gamePieces} onChallengeAction={onChallengeAction} teamLabel={teamLabel} />
-              ) : isCountryWordChallenge ? renderCountryWordContent() : challengeStage === 'result' ? (
-                <View style={styles.wordCenteredContent}>
-                  <Text style={[styles.title, compact && styles.titleCompact, roomy && styles.titleRoomy]}>
-                    {challenge.result === 'completed'
-                      ? 'COMPLETED!'
-                      : 'CHALLENGE FAILED'}
-                  </Text>
-                  <Text style={[styles.prompt, compact && styles.promptCompact, roomy && styles.promptRoomy]}>
-                    {challenge.result === 'completed'
-                      // Bet drinks are shown separately, so do not claim that nobody drinks.
-                      ? `Challenge complete. ${hasBetResults && !['target', 'teamExceptTarget', 'opponents', 'wholeTeam'].includes(challenge.drinkRules?.success) ? '' : getDrinkRuleCopy(challenge.drinkRules?.success)}`
-                      : getDrinkRuleCopy(challenge.drinkRules?.failure || 'wholeTeam')}
-                  </Text>
-                </View>
-              ) : (
+              ) : isCountryWordChallenge ? renderCountryWordContent() : (
                 <>
                   {/* Only the text scrolls, so the outcome buttons stay on screen on a small phone. */}
                   <ScrollView style={styles.textScroll} showsVerticalScrollIndicator>
@@ -972,6 +1047,7 @@ const ChallengePopup = ({
                       canStart={canComplete}
                       large={party.large}
                       onStart={party.onStartTimer}
+                      onTimeout={canComplete && challenge?.stage ? () => onChallengeAction?.('FAILED') : undefined}
                       seconds={partySeconds}
                       started={party.timerStarted}
                     />
@@ -1263,10 +1339,10 @@ const styles = StyleSheet.create({
     borderBottomLeftRadius: 12,
   },
   stubWrap: {
-    width: 210,
+    width: STUB_WIDTH,
   },
   stubWrapCompact: {
-    width: 168,
+    width: STUB_WIDTH_COMPACT,
   },
   stubWrapHidden: {
     display: 'none',
@@ -1340,11 +1416,7 @@ const styles = StyleSheet.create({
     marginTop: 6,
     color: '#FFF1CD',
     fontFamily: 'dogicapixelbold',
-    fontSize: 20,
-    textTransform: 'uppercase',
-  },
-  countryCompact: {
-    fontSize: 16,
+    textAlign: 'center',
   },
   city: {
     marginTop: 4,
@@ -1458,6 +1530,11 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingLeft: 18,
     paddingRight: 14,
+  },
+  bodyFlush: {
+    paddingVertical: 0,
+    paddingLeft: 0,
+    paddingRight: 0,
   },
   bodyHeader: {
     flexDirection: 'row',
@@ -1661,14 +1738,6 @@ const styles = StyleSheet.create({
   failedButton: {
     flex: 1,
     backgroundColor: '#E8412F',
-  },
-  resultPoints: {
-    marginTop: 14,
-    color: '#1BA39C',
-    fontFamily: 'dogicapixelbold',
-    fontSize: 18,
-    lineHeight: 24,
-    textAlign: 'center',
   },
   penaltyBox: {
     flexDirection: 'row',

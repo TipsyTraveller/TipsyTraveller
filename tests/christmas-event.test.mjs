@@ -12,11 +12,13 @@ import {
   getSyncedDicePhase,
   HOST_THROW_BUFFER,
 } from '../app/GameScreen/constants/diceBounds.js';
-import { resolveGameRouteStops, validateGeneratedRoute } from '../app/GameScreen/constants/countryStops.js';
+import { DEFAULT_COUNTRY_STOPS, resolveGameRouteStops, validateGeneratedRoute } from '../app/GameScreen/constants/countryStops.js';
 import { createRouteModel } from '../app/GameScreen/constants/route.js';
 import { FAST_DICE_TIMING_MULTIPLIER } from '../app/GameScreen/constants/roomRules.js';
 import { getRollTiming } from '../app/GameScreen/gameplayState.js';
 import { resolveLandingChallenge } from '../app/GameScreen/landingChallenge.js';
+import { addDrinksByRule, getDrinkRecipientNames } from '../app/GameScreen/drinkLedger.js';
+import { fitText } from '../app/GameScreen/fitText.js';
 import { canBet, closeGift, describeBet, getResultDrinks, placeBet, stepParty } from '../app/GameScreen/party.js';
 
 const routeStops = resolveGameRouteStops({ routeStops: buildChristmasRoute() });
@@ -174,9 +176,65 @@ test('the result sign lists the penalty and the bets', () => {
     bets, challenge: { ...challenge, result, ...extra }, getLabel, teamId: 'team1',
   }).map(({ name, reason, sips }) => [name, reason, sips]);
   assert.equal(describeBet(bets[0], getLabel), 'Team 2 gokte juist: Anna drinkt 1');
-  assert.deepEqual(drinks('completed'), [['Anna', 'Team 2 gokte juist', 1]]);
-  assert.deepEqual(drinks('failed'), [['Heel Team 1', 'Opdracht mislukt', 2], ['Anna', 'Team 2 gokte juist', 1]]);
+  assert.deepEqual(drinks('completed'), [['Team 2', 'Gokte juist', 1]]);
+  assert.deepEqual(drinks('failed'), [['Heel Team 1', 'Opdracht mislukt', 2], ['Team 2', 'Gokte juist', 1]]);
+  assert.deepEqual(
+    drinks('completed', { drinkRules: { success: 'target' } })[0], ['Team 1', 'Opdracht gelukt', 2]
+  );
+  const [wrongGuess] = getResultDrinks({
+    bets: [{ teamId: 'team3', won: false, name: 'Bram', sips: 3 }], challenge: { ...challenge, result: 'completed' }, getLabel, teamId: 'team1',
+  });
+  assert.deepEqual(wrongGuess, { key: 'team3', teamId: 'team3', name: 'Team 3', sips: 3, reason: 'Gokte fout' });
   assert.deepEqual(drinks('missed', { type: 'personalMatch', drinkRules: undefined })[0], ['Team 1', 'Iedereen behalve Anna', 2]);
+});
+
+test('in a Christmas room a guessed word is for the other teams, a missed one for the whole team', () => {
+  const party = {
+    team1: { a: { name: 'Anna' }, b: { name: 'Bram' } }, team2: { c: { name: 'Cleo' } }, team3: { d: { name: 'Daan' } },
+  };
+  const land = (betaScenario, stops) => resolveLandingChallenge({
+    betaScenario, routeStops: stops, stopIndex: stops.findIndex(({ id }) => id === 'france'), teamId: 'team1',
+    actionId: 'word', current: { teamProgress: {} }, difficulty: 'medium', requiredTeamIds: teamIds, startedAt: 1, fromLeg: 0,
+    players: [{ playerId: 'a', name: 'Anna' }, { playerId: 'b', name: 'Bram' }],
+  }).challengeRound;
+  const snapshot = createChristmasRoomSnapshot();
+  const round = land(snapshot.eventScenario, resolveGameRouteStops(snapshot));
+  assert.equal(round.secretWord, 'croissant');
+  assert.deepEqual(round.drinkRules, { success: 'opponents', failure: 'wholeTeam' });
+  const names = (rule) => getDrinkRecipientNames({
+    playerId: 'a', playerName: 'Anna', rule, teamId: 'team1', teamMembers: party,
+    teamLabels: { team1: 'Rood', team2: 'Groen', team3: 'Blauw' },
+  });
+  assert.deepEqual(names(round.drinkRules.success), ['Groen', 'Blauw']);
+  assert.deepEqual(names(round.drinkRules.failure), ['Anna', 'Bram']);
+  assert.deepEqual(names('target'), ['Anna']);
+  assert.deepEqual(names('teamExceptTarget'), ['Bram']);
+  assert.deepEqual(names('none'), []);
+
+  const drinks = (rule) => {
+    const progress = addDrinksByRule({
+      amount: 2, playerId: 'a', rule, teamId: 'team1', teamMembers: party, teamProgress: { team1: {}, team2: {}, team3: {} },
+    });
+    return Object.values(progress).flatMap(({ playerDrinks }) => Object.values(playerDrinks || {}))
+      .filter((player) => player.drinks).map((player) => `${player.name} ${player.drinks}`);
+  };
+  assert.deepEqual(drinks(round.drinkRules.success), ['Cleo 2', 'Daan 2']);
+  assert.deepEqual(drinks(round.drinkRules.failure), ['Anna 2', 'Bram 2']);
+  // The normal game keeps its own rule.
+  const france = DEFAULT_COUNTRY_STOPS.find(({ id }) => id === 'france');
+  const words = france.challenges.filter(({ type }) => type === 'countryWordGuess');
+  assert.deepEqual(land(null, [{ ...france, challenges: words }]).drinkRules, { success: 'teamExceptTarget', failure: 'target' });
+});
+
+test('names on the result sign shrink or wrap instead of being cut off', () => {
+  const box = { max: 32, width: 262, height: 42 };
+  assert.deepEqual(fitText('TEAM 1', box), { text: 'TEAM 1', lines: 1, fontSize: 32 });
+  assert.equal(fitText('DE GLÜHWEINDRINKERS', { ...box, width: 320 }).lines, 1);
+  assert.equal(fitText('DE VROLIJKE GLÜHWEINDRINKERS', box).text, 'DE VROLIJKE\nGLÜHWEINDRINKERS');
+  const long = fitText('WWWWWWWWWWWWWWWWWWWW', box);
+  assert.equal(long.lines, 1);
+  assert.ok(long.fontSize * 20 * 1.25 <= box.width);
+  assert.ok(fitText('', box).fontSize > 0);
 });
 
 test('each finished round opens exactly one gift and nobody gets two', () => {

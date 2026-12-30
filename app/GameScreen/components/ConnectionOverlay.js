@@ -247,7 +247,7 @@ const styles = StyleSheet.create({
   primaryButtonText: { color: '#FFFFFF', fontFamily: 'dogicapixelbold', fontSize: 8 },
   pressed: { opacity: 0.72 },
   expiredBackdrop: {
-    ...StyleSheet.absoluteFillObject, alignItems: 'center', backgroundColor: 'rgba(16,24,34,0.78)',
+    ...StyleSheet.absoluteFill, alignItems: 'center', backgroundColor: 'rgba(16,24,34,0.78)',
     justifyContent: 'center', zIndex: 50,
   },
   expiredCard: {

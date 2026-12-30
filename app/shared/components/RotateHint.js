@@ -15,7 +15,7 @@ export default function RotateHint() {
 
 const styles = StyleSheet.create({
   cover: {
-    ...StyleSheet.absoluteFillObject, zIndex: 1000, padding: 32, gap: 16,
+    ...StyleSheet.absoluteFill, zIndex: 1000, padding: 32, gap: 16,
     alignItems: 'center', justifyContent: 'center', backgroundColor: '#FAF3E0',
   },
   title: { fontFamily: 'dogicapixelbold', fontSize: 24, color: '#2C3E50', textAlign: 'center' },

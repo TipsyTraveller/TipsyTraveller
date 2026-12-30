@@ -27,13 +27,16 @@ Secret Santa-cadeaus uitdelen. De tv toont het spel, de gsm's dienen om te spele
 - **Gokken:** terwijl een team speelt, zetten de twee andere leiders 1 tot 3 slokken op
   "lukt" of "mislukt". Juist: de speler van het actieve team drinkt. Fout: iemand van
   het gokkende team drinkt. Bij Place Duel speelt iedereen en wordt niet gegokt.
+- **Woord raden:** geraden, dan drinkt iedereen van de andere teams. Niet geraden of tijd op,
+  dan drinkt het hele eigen team. Gokslokken komen daar bovenop.
 - **Pakje per ronde:** heeft elk team gespeeld, dan wijst de tv één speler aan die nog
   niets kreeg. Titels wisselen af: meeste slokken, laatste mislukking, laatste succes,
   laatste verloren gok, loting. Wat overblijft gaat open aan de finish.
 - **Tv:** kamercode, de regels en de route als slides die vanzelf doorlopen, bord, kaarten en
   de uitslag van de gokken. De gsm's tonen de regels en de route niet.
-- **Casten:** cast-icoon op de host-gsm, in de lobby en tijdens het spel. Met Google Cast start het
-  spel vanzelf op de Chromecast; daar hoeft niets geïnstalleerd of geopend te worden.
+- **Casten:** cast-icoon op de host-gsm, in de lobby en tijdens het spel. Zolang Google
+  Cast niet geregistreerd is, toont het icoon het adres dat een laptop opent en naar de tv cast. Na de
+  registratie start het spel vanzelf op de Chromecast.
 - Geen wegversperringen of Roadside Duels. Subtiele kerststijl; gsm's spelen liggend.
 
 Kerstkaarten staan in `app/GameScreen/constants/christmasEvent.js`, de titels voor de
@@ -42,19 +45,20 @@ pakjes in `app/GameScreen/party.js`.
 ## Op het feest
 
 De apk staat op de Android-gsm van elke teamleider, niet op de tv. Eén gsm is host en speelt
-gewoon mee; die gsm en de Chromecast zitten op dezelfde wifi. De andere gsm's hebben alleen
-internet nodig. Vooraf nodig: zie "Google Cast registreren".
+gewoon mee. Een laptop met Chrome toont het tv-scherm; die laptop en de Chromecast zitten op
+dezelfde wifi. De gsm's hebben alleen internet nodig.
 
 1. Zet de tv op de ingang van de Chromecast.
 2. Tik op de host-gsm op **Kersteditie** en typ je naam.
-3. Tik bovenaan op het cast-icoon, dan op **Kies Chromecast** en kies de tv. De tv toont de kamercode.
+3. Tik bovenaan op het cast-icoon. Open het getoonde adres op de laptop in Chrome en kies daar in het
+   menu **Casten** en de tv. De tv toont de kamercode. Hapert het beeld, gebruik dan HDMI.
 4. De twee andere leiders openen de app, tikken op **Join game** en typen de kamercode en een naam.
 5. Typ op de host-gsm de andere spelers bij en tik op **Start**. Kies per gsm een voertuig.
 6. De tv toont vanzelf de regels en de route (ongeveer een minuut). De host-gsm kan dat overslaan.
 
 Tijdens het spel tikt de host-gsm na elk pakje op **Uitgepakt**. De naam staat alleen op de tv.
 
-- **Tv opnieuw gestart:** cast opnieuw vanaf de host-gsm; het spel loopt door.
+- **Tv opnieuw gestart:** open het adres opnieuw op de laptop en cast het tabblad; het spel loopt door.
 - **Tv valt weg:** cast-icoon, **Zonder tv verder**. Het spel gaat door op de gsm's.
 - **Casten lukt niet:** gebruik de laptop hieronder.
 - De app moet openblijven op de host-gsm; die houdt het scherm zelf aan.
@@ -73,7 +77,8 @@ registratie te verwerken.
 3. Kies **Add New Application**, dan **Custom Receiver**. Vul als adres
    `https://tipsy-travellers.web.app/cast.html` in, of `http://WIFI-ADRES:3000/cast.html`.
 4. Noteer het **Application ID** en zet het in `android/app/src/main/AndroidManifest.xml`, in plaats
-   van `CC1AD845`. Bouw daarna pas de apk.
+   van `CC1AD845`. Zet `HAS_CAST_RECEIVER` in `app/Tv/castChannel.js` op `true`; dan verschijnt
+   **Kies Chromecast** in de app. Bouw daarna pas de apk.
 5. Kies **Add New Device** en vul het serienummer van de Chromecast in. Neem het Cast-serienummer
    uit de instellingen van de tv, niet het nummer op het toestel.
 6. Wacht een kwartier tot de status **Ready For Testing** is en herstart de Chromecast.
@@ -125,7 +130,7 @@ Expo Go bevat geen Google Cast. Met `npm run start:cast` toont het cast-icoon da
 
 ## Beslist
 
-- De host-gsm cast naar de Chromecast; op de tv wordt niets geïnstalleerd. De laptop is reserve.
+- Een laptop cast het tv-scherm naar de Chromecast, met HDMI als reserve; de host-gsm maakt de kamer.
 - 12 spelers (nog te bevestigen), 3 teams van 4.
 - Finish in Griekenland.
 

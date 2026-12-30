@@ -528,7 +528,7 @@ const GameHud = ({
 
 const styles = StyleSheet.create({
   celebrationOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     zIndex: 40,
     elevation: 40,
     alignItems: 'center',
@@ -543,7 +543,7 @@ const styles = StyleSheet.create({
   skipCelebrationButton: { marginTop: 24, backgroundColor: '#FFF1CD', borderWidth: 2, borderColor: '#111111', borderRadius: 8, paddingHorizontal: 18, paddingVertical: 12 },
   skipCelebrationText: { fontFamily: 'dogicapixelbold', fontSize: 9, color: '#111111' },
   backdrop: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(17, 17, 17, 0.18)',
     zIndex: 8,
   },

@@ -62,6 +62,7 @@ import BetResults from './components/BetResults';
 import GiftMoment from './components/GiftMoment';
 import useHostThrow from './hooks/useHostThrow';
 import useParty from './hooks/useParty';
+import useTurnSign from './hooks/useTurnSign';
 import { canBet, describeBet, getChallengeOutcome, getResultDrinks } from './party';
 import { resolveLandingChallenge } from './landingChallenge';
 import { QUIZ_CHALLENGE_TYPE } from './constants/quiz';
@@ -2103,7 +2104,6 @@ const GameScreen = ({ navigation, route }) => {
   });
   const party = isPartyRoom ? multiplayer.gameplay?.party : null;
   const gift = party?.gift || null;
-  const [turnSignShowing, setTurnSignShowing] = useState(false);
   const replayThrow = hasSyncedThrow || isPartyTv;
   const hostThrow = useHostThrow(replayThrow ? multiplayer.gameplay?.currentAction : null, multiplayer.serverNow);
   const isThrowInProgress = hostThrow || (hasSyncedThrow && state === 'rolling');
@@ -2120,7 +2120,7 @@ const GameScreen = ({ navigation, route }) => {
     && multiplayer.localTeamId !== activePiece?.id
     && currentChallenge?.type !== GEO_GUESSR_CHALLENGE_TYPE
     && (hasOwnBet || betResult !== null || canBet(multiplayer.gameplay, multiplayer.localTeamId));
-  const outcome = isPartyTv && state === 'challenge' ? getChallengeOutcome(currentChallenge) : null;
+  const outcome = isPartyRoom && state === 'challenge' ? getChallengeOutcome(currentChallenge) : null;
   const [answerShown, setAnswerShown] = useState(false);
   // Special cards first reveal their answer to the table; the others go straight to the sign.
   const revealsAnswer = Boolean(currentChallenge?.type);
@@ -2142,8 +2142,15 @@ const GameScreen = ({ navigation, route }) => {
   const showIntroDeck = introPending && isPartyTv;
   const [routeSlideOpen, setRouteSlideOpen] = useState(false);
   const showRouteFlight = showIntroDeck && routeSlideOpen;
+  const isTurnWaiting = state === 'waiting' && !multiplayer.isLoading && !gift && !introPending;
+  const turnSignShowing = useTurnSign({
+    active: isPartyRoom && (isPartyTv || hasTv) && isTurnWaiting,
+    turnKey: `${multiplayer.gameplay?.sessionId}:${turnNumber}`,
+  });
+  const tvSignShowing = isPartyTv && turnSignShowing;
   const canRoll = state === 'waiting'
     && !gift
+    && !turnSignShowing
     && !waitingForHostIntro
     && !routeOverview.blocksRoll
     && !activeProgress.isDone
@@ -2209,7 +2216,7 @@ const GameScreen = ({ navigation, route }) => {
 
       <Snowfall />
       {/* The challenge card and road sign need the full screen; during a throw the menu would give away the roll. */}
-      {state !== 'challenge' && !isThrowInProgress && !turnSignShowing && !showIntroDeck ? (
+      {state !== 'challenge' && !isThrowInProgress && !tvSignShowing && !showIntroDeck ? (
         <GameHud
           activeTeamColor={activePiece?.color}
           activeTeamId={activePiece?.id}
@@ -2267,7 +2274,7 @@ const GameScreen = ({ navigation, route }) => {
         onRoll={() => requestRoll()}
         routeModel={routeModel}
         teamProgress={teamProgress}
-        visible={state === 'waiting' && !turnSignShowing && !showIntroDeck && (!multiplayerEnabled || !multiplayer.isLoading)}
+        visible={state === 'waiting' && !tvSignShowing && !showIntroDeck && (!multiplayerEnabled || !multiplayer.isLoading)}
       />
       <TurnHandoff
         activeTeamColor={activePiece?.color}
@@ -2276,12 +2283,12 @@ const GameScreen = ({ navigation, route }) => {
         isConnected={!multiplayerEnabled || multiplayer.isConnected}
         localTeamId={multiplayer.localTeamId}
         multiplayerEnabled={multiplayerEnabled}
-        visible={state === 'waiting' && !isPartyTv && !waitingForHostIntro && (!multiplayerEnabled || !multiplayer.isLoading) && !showOnboarding && !routeOverview.blocksRoll}
+        visible={state === 'waiting' && !isPartyTv && !turnSignShowing && !waitingForHostIntro && (!multiplayerEnabled || !multiplayer.isLoading) && !showOnboarding && !routeOverview.blocksRoll}
       />
-      {isPartyTv && state === 'waiting' && !multiplayer.isLoading && !gift && !showIntroDeck ? (
+      {isPartyTv && isTurnWaiting ? (
         <TurnSign
           key={turnNumber}
-          onShowingChange={setTurnSignShowing}
+          signShowing={turnSignShowing}
           teamColor={activePiece?.color}
           teamLabel={activePiece?.label || 'Team'}
           vehicleImage={activePiece?.model.image}
@@ -2299,7 +2306,8 @@ const GameScreen = ({ navigation, route }) => {
         visible={state === 'roadblock'}
       />
       <ChallengePopup
-        autoAdvance={roomRules.autoAdvance}
+        // In a party the result sign stays up until the active team taps Next Turn.
+        autoAdvance={roomRules.autoAdvance && !isPartyRoom}
         canComplete={!multiplayerEnabled || multiplayer.canControlTurn}
         canFinalizeTimeout={!multiplayerEnabled || (
           multiplayer.isConnected && !multiplayer.isRoomExpired
@@ -2312,7 +2320,9 @@ const GameScreen = ({ navigation, route }) => {
         localPlayerId={multiplayer.localPlayerId}
         localTeamId={multiplayerEnabled ? multiplayer.localTeamId : activePiece?.id}
         multiplayerEnabled={multiplayerEnabled}
+        activeTeamId={activePiece?.id}
         teamLabel={activePiece?.label}
+        teamMembers={currentTeamMembers}
         visible={state === 'challenge' && !showBetPanel && !showResultSign}
         party={isPartyRoom ? {
           betResultLines: betLines,
@@ -2383,6 +2393,7 @@ const GameScreen = ({ navigation, route }) => {
             activePiece?.label || 'Team',
             [currentChallenge.targetRole, currentChallenge.selectedPlayerName].filter(Boolean).join(' '),
           ].filter(Boolean).join(' · ')}
+          onNext={!isPartyTv && multiplayer.canControlTurn ? handleChallengeComplete : undefined}
           success={outcome}
           vehicleImage={activePiece?.model.image}
         />
@@ -2390,7 +2401,7 @@ const GameScreen = ({ navigation, route }) => {
       {isPartyTv && betLines?.length && !showResultSign ? (
         <BetResults large lines={betLines} />
       ) : null}
-      {showBetPanel ? (
+      {showBetPanel && !showResultSign ? (
         <BetPanel
           activeTeamColor={activePiece?.color}
           activeTeamLabel={activePiece?.label || 'Team'}

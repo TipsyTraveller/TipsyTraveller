@@ -1,21 +1,29 @@
 import { useEffect, useRef } from 'react';
-import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
+import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { G, Path } from 'react-native-svg';
 import SantaHat from '../../shared/christmas/SantaHat';
+import { fitText, LINE_HEIGHT } from '../fitText';
 import RoadScene, { Lamp } from './RoadScene';
 
 const ARROW_WIDTH = 540;
 const ARROW_DELAY = 960;
 const FIRST_ARROW = 1440;
 // Two arrows fit at full size; a third one needs smaller boards above the road.
-const FULL = { top: 272, step: 138, height: 120, name: 32, reason: 15, gap: 12, pint: 50 };
-const SMALL = { top: 264, step: 98, height: 88, name: 24, reason: 13, gap: 9, pint: 36 };
+const FULL = { top: 272, step: 138, height: 120, name: 32, nameBox: 42, reason: 15, reasonBox: 30, gap: 5, pint: 50 };
+const SMALL = { top: 264, step: 97, height: 92, name: 22, nameBox: 27, reason: 13, reasonBox: 20, gap: 4, pint: 36 };
 const TEAM_COLORS = { team1: '#B3261E', team2: '#117A74', team3: '#1F63C2' };
 const EASE_IN = Easing.bezier(0.42, 0, 1, 1);
 const EASE_OUT = Easing.bezier(0, 0, 0.58, 1);
 
-// Largest font size, up to `max`, at which the pixel font still fits on one line.
-const fitText = (text, max, width) => Math.min(max, width / (String(text).length * 0.92));
+const FittedText = ({ children, style, ...box }) => {
+  const { text, lines, fontSize } = fitText(children, box);
+  return (
+    <Text allowFontScaling={false} numberOfLines={lines} style={[style, { fontSize, lineHeight: fontSize * LINE_HEIGHT }]}>
+      {text}
+    </Text>
+  );
+};
 
 const Pint = ({ width }) => (
   <Svg width={width} height={width * 1.25} viewBox="0 0 80 100">
@@ -51,12 +59,12 @@ const Arrow = ({ drink, pointsRight, size }) => {
       </Svg>
       <View style={[styles.arrowContent, pointsRight ? styles.contentRight : styles.contentLeft]}>
         <View style={{ width: textWidth, gap: size.gap }}>
-          <Text numberOfLines={1} style={[styles.name, { fontSize: fitText(drink.name, size.name, textWidth), lineHeight: size.name }]}>
+          <FittedText max={size.name} width={textWidth} height={size.nameBox} style={styles.name}>
             {drink.name.toUpperCase()}
-          </Text>
-          <Text numberOfLines={1} style={[styles.reason, { fontSize: fitText(drink.reason, size.reason, textWidth), lineHeight: size.reason }]}>
+          </FittedText>
+          <FittedText max={size.reason} width={textWidth} height={size.reasonBox} style={styles.reason}>
             {drink.reason}
-          </Text>
+          </FittedText>
         </View>
         <View style={styles.pints}>
           {countWidth ? <Text style={[styles.name, { fontSize: size.name }]}>{`${drink.sips}×`}</Text> : null}
@@ -67,8 +75,12 @@ const Arrow = ({ drink, pointsRight, size }) => {
   );
 };
 
-/** Host screen, end of a challenge: the verdict on a road sign, with one arrow per person or team that drinks. */
-export default function ResultSign({ drinks, eyebrow, success, vehicleImage }) {
+/**
+ * End of a challenge: the verdict on a road sign, with one arrow per penalty or bet.
+ * The device that controls the turn passes `onNext` and gets the Next Turn button.
+ */
+export default function ResultSign({ drinks, eyebrow, onNext, success, vehicleImage }) {
+  const insets = useSafeAreaInsets();
   // One clock in milliseconds; every movement below reads its own part of it.
   const clock = useRef(new Animated.Value(0)).current;
 
@@ -88,6 +100,7 @@ export default function ResultSign({ drinks, eyebrow, success, vehicleImage }) {
   const size = arrows.length > 2 ? SMALL : FULL;
 
   return (
+    <>
     <RoadScene vehicleImage={vehicleImage}>
       <Animated.View
         style={[styles.sign, { transform: [{ translateY: during([0, 560, 800, 1040], [-700, 0, -24, 0], EASE_IN) }] }]}
@@ -98,7 +111,7 @@ export default function ResultSign({ drinks, eyebrow, success, vehicleImage }) {
         <Lamp startsOff style={{ left: 1120, top: 18 }} />
         <View style={[styles.board, !success && styles.boardFailed]}>
           <View style={styles.inner}>
-            <Text numberOfLines={1} style={[styles.eyebrow, { fontSize: fitText(eyebrow, 18, 560) }]}>{eyebrow.toUpperCase()}</Text>
+            <FittedText max={18} width={560} style={styles.eyebrow}>{eyebrow.toUpperCase()}</FittedText>
             <Text style={styles.verdict}>{success ? 'GELUKT!' : 'MISLUKT!'}</Text>
           </View>
         </View>
@@ -122,24 +135,40 @@ export default function ResultSign({ drinks, eyebrow, success, vehicleImage }) {
         );
       })}
     </RoadScene>
+    {onNext ? (
+      <Pressable
+        accessibilityRole="button"
+        onPress={onNext}
+        style={({ pressed }) => [
+          styles.next, { right: insets.right + 20, bottom: insets.bottom + 16 }, pressed && styles.nextPressed,
+        ]}
+      >
+        <Text allowFontScaling={false} style={styles.nextText}>NEXT TURN</Text>
+      </Pressable>
+    ) : null}
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  sign: { ...StyleSheet.absoluteFillObject },
+  sign: { ...StyleSheet.absoluteFill },
   pole: { position: 'absolute', top: 200, width: 26, height: 362, backgroundColor: '#8A8F96', borderColor: '#111111', borderWidth: 4 },
   board: { position: 'absolute', left: 620, top: 50, width: 620, height: 200, padding: 12, backgroundColor: '#117A74', borderColor: '#111111', borderWidth: 5, borderRadius: 28 },
   boardFailed: { backgroundColor: '#B3261E' },
   inner: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 20, borderColor: '#FFFFFF', borderWidth: 5, borderRadius: 16 },
-  eyebrow: { fontFamily: 'dogicapixelbold', lineHeight: 18, color: '#FFFFFF' },
+  eyebrow: { fontFamily: 'dogicapixelbold', textAlign: 'center', color: '#FFFFFF' },
   verdict: { fontFamily: 'dogicapixelbold', fontSize: 70, lineHeight: 70, color: '#FFFFFF' },
   hat: { left: 566, top: 2 },
   arrow: { position: 'absolute', width: ARROW_WIDTH },
   arrowShape: { position: 'absolute', left: 0, top: 0 },
-  arrowContent: { ...StyleSheet.absoluteFillObject, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  arrowContent: { ...StyleSheet.absoluteFill, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   contentLeft: { paddingLeft: 62, paddingRight: 34 },
   contentRight: { paddingLeft: 34, paddingRight: 62 },
   name: { fontFamily: 'dogicapixelbold', color: '#111111' },
   reason: { fontFamily: 'dogicapixel', color: '#2C3E50' },
   pints: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  // Above the road scene, which ignores touches.
+  next: { position: 'absolute', zIndex: 860, elevation: 86, paddingVertical: 14, paddingHorizontal: 22, backgroundColor: '#1BA39C', borderColor: '#111111', borderWidth: 3, borderBottomWidth: 7, borderRadius: 12 },
+  nextPressed: { borderBottomWidth: 3, transform: [{ translateY: 3 }] },
+  nextText: { fontFamily: 'dogicapixelbold', fontSize: 14, color: '#FFFFFF' },
 });

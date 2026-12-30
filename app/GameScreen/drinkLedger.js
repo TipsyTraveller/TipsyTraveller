@@ -110,6 +110,18 @@ export const addDrinksToTeam = (ledger, amount) => (
   }), {})
 );
 
+/** Names to show for a drink rule: players of the team itself, or the labels of the other teams. */
+export const getDrinkRecipientNames = ({ playerId, playerName, rule, teamId, teamLabels, teamMembers }) => {
+  if (rule === 'target') return playerName ? [playerName] : [];
+  if (rule === 'opponents') {
+    return Object.entries(teamLabels || {}).filter(([id]) => id !== teamId).map(([, label]) => label);
+  }
+  if (rule !== 'wholeTeam' && rule !== 'teamExceptTarget') return [];
+  return getTeamPlayers(teamMembers, teamId)
+    .filter((player) => rule === 'wholeTeam' || player.playerId !== playerId)
+    .map((player) => player.name);
+};
+
 export const addDrinksByRule = ({
   amount,
   playerId,

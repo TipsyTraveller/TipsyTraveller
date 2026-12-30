@@ -1,19 +1,26 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 /**
  * Countdown for timed cards. The start is shared through the room; every screen
  * counts from the moment it receives it, so no clock sync is needed.
+ * `onTimeout` fires once when the time runs out.
  */
-export default function CardTimer({ canStart, large, onStart, seconds, started }) {
+export default function CardTimer({ canStart, large, onStart, onTimeout, seconds, started }) {
   const [remaining, setRemaining] = useState(seconds);
+  const onTimeoutRef = useRef(onTimeout);
+  onTimeoutRef.current = onTimeout;
 
   useEffect(() => {
     setRemaining(seconds);
     if (!started) return undefined;
     const endsAt = Date.now() + seconds * 1000;
     const interval = setInterval(() => {
-      setRemaining(Math.max(0, Math.ceil((endsAt - Date.now()) / 1000)));
+      const next = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000));
+      setRemaining(next);
+      if (next > 0) return;
+      clearInterval(interval);
+      onTimeoutRef.current?.();
     }, 250);
     return () => clearInterval(interval);
   }, [seconds, started]);

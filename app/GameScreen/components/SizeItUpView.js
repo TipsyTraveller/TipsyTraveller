@@ -8,6 +8,7 @@ import {
   SIZE_IT_UP_MAX_RATIO,
   SIZE_IT_UP_MIN_RATIO,
 } from '../constants/sizeItUp';
+import { ResultBand } from './WordResult';
 import SizeItUpSilhouette, {
   getSilhouetteAspectRatio,
   getSilhouetteDimensions,
@@ -90,6 +91,7 @@ export default function SizeItUpView({
   getNow = Date.now,
   onChallengeAction,
   remainingSeconds,
+  resultBand = null,
 }) {
   const initialRatio = clampSizeEstimate(challenge.estimatedRatio);
   const [draftRatio, setDraftRatio] = useState(initialRatio);
@@ -239,8 +241,21 @@ export default function SizeItUpView({
     if (url) Linking.openURL(url).catch(() => {});
   };
 
+  const showBand = result && resultBand;
+
   return (
-    <View style={styles.container}>
+    <View style={showBand ? styles.bandContainer : styles.container}>
+      {showBand ? (
+        <ResultBand
+          {...resultBand}
+          shrink={0.62}
+          success={passed}
+          title={passed ? 'SIZED UP!' : 'OUT OF SCALE'}
+          detail={`${errorPercent.toFixed(1)}% off / Guessed ${formatSizeMeasurement(finalGuessedMetres)} vs real ${formatSizeMeasurement(target.metres)}`}
+        />
+      ) : null}
+      <View style={[styles.container, showBand && styles.belowBand]}>
+      {showBand ? null : (
       <View style={styles.headingRow}>
         <View style={styles.headingCopy}>
           <Text style={[styles.title, compact && styles.titleCompact]}>
@@ -266,6 +281,7 @@ export default function SizeItUpView({
           </View>
         ) : null}
       </View>
+      )}
 
       <View style={[
         styles.scaleBoard,
@@ -432,12 +448,15 @@ export default function SizeItUpView({
           </Pressable>
         </View>
       )}
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, gap: 6 },
+  bandContainer: { flex: 1 },
+  belowBand: { paddingVertical: 10, paddingHorizontal: 16 },
   headingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   headingCopy: { flex: 1, minWidth: 0 },
   title: { color: '#111111', fontFamily: 'dogicapixelbold', fontSize: 16, lineHeight: 20 },

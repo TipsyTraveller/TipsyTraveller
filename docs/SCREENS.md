@@ -40,11 +40,13 @@ Development may start on `GameScreen` when `START_ON_DEV_GAME_SCREEN` in
   player. With a TV (`tvHost`), phones skip the tutorial and route overview; the
   TV runs `IntroDeck`, slides that advance by themselves and then set `introDone`. Its last
   slide is see-through: `RouteFlight` draws the route of that game on the 3D board behind it.
-  In the party event the TV opens each turn with a road sign (`TurnSign`) and replays the
+  In the party event the TV opens each turn with a road sign (`TurnSign`); phones run
+  the same clock (`useTurnSign`) and only offer the die afterwards. The TV then replays the
   phone's roll with the same dice throw. `movementStartsAt` is later in a `tvHost` room, so
-  every device waits for that replay. A judged challenge ends on the TV with a second road
-  sign (`ResultSign`): the verdict plus one arrow per penalty or bet, from `getResultDrinks`
-  in `party.js`. Special cards first show their own answer for five seconds.
+  every device waits for that replay. A judged challenge ends on every screen with a second road
+  sign (`ResultSign`): the verdict plus one arrow with a team name per penalty or bet, from
+  `getResultDrinks` in `party.js`. Special cards first show their own answer for five seconds.
+  The sign stays until the active team taps Next Turn on its own sign; party rooms ignore `autoAdvance`.
 - `CreateGameScreen`: three-step difficulty, duration, and player-range selection.
   Edit mode updates the same lobby; reducing capacity is rejected when the roster or
   Team 3 would no longer fit. Changing duration creates a new room route snapshot.

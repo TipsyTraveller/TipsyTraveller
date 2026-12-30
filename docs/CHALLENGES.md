@@ -48,6 +48,10 @@ assigns the resolved penalty to the describer, exactly once through an idempoten
 transaction. Next Turn remains disabled
 until a result exists.
 
+The round also snapshots `drinkRules`. In a Christmas room a guessed word makes every
+player of the other teams drink, and a failure or timeout the whole active team. Rounds
+without `drinkRules` keep the older rule. The result card names who drinks.
+
 ## GeoGuessr Place Duel
 
 Every bundled country includes `geo-guessr-duel` (`type: geoGuessr`). It can be

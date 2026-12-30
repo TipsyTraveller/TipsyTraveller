@@ -4,6 +4,7 @@ import {
 } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { castRoomToTv, setRoomTv, watchTvs } from './tvCast';
+import { TV_ADDRESS } from './castChannel';
 import useChromecast from './useChromecast';
 
 const START_TIMEOUT_MS = 45000;
@@ -129,7 +130,11 @@ export default function CastButton({ connected, gameID, size = 24, style }) {
                 ))}
               </>
             ) : !connected && !chromecast.isAvailable ? (
-              <Text style={styles.copy}>Open TipsyTraveller op de Chromecast. De tv verschijnt hier vanzelf.</Text>
+              <>
+                <Text style={styles.copy}>Open op de laptop in Chrome:</Text>
+                <Text selectable style={styles.address}>{`${TV_ADDRESS}${gameID}`}</Text>
+                <Text style={styles.copy}>Kies daar in het menu Casten en dan de tv.</Text>
+              </>
             ) : null}
             {failed ? <Text style={styles.error}>Dat lukte niet. Controleer de wifi en probeer opnieuw.</Text> : null}
             {connected ? (
@@ -162,6 +167,7 @@ const styles = StyleSheet.create({
   },
   title: { fontFamily: 'dogicapixelbold', fontSize: 14, color: '#2C3E50', textAlign: 'center' },
   copy: { fontFamily: 'dogicapixel', fontSize: 10, lineHeight: 18, color: '#2C3E50', textAlign: 'center' },
+  address: { fontFamily: 'dogicapixelbold', fontSize: 10, lineHeight: 18, color: '#1BA39C', textAlign: 'center' },
   error: { fontFamily: 'dogicapixelbold', fontSize: 9, lineHeight: 16, color: '#C8243B', textAlign: 'center' },
   button: {
     minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10,

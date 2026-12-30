@@ -96,7 +96,7 @@ export default function GiftMoment({ canConfirm, gift, names, onDone, showName, 
 }
 
 const styles = StyleSheet.create({
-  overlay: { ...StyleSheet.absoluteFillObject, zIndex: 900, elevation: 90, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(10,16,26,0.82)' },
+  overlay: { ...StyleSheet.absoluteFill, zIndex: 900, elevation: 90, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(10,16,26,0.82)' },
   card: { width: '80%', maxWidth: 620, backgroundColor: '#FFF1CD', borderColor: '#111111', borderWidth: 4, borderRadius: 18, padding: 18, gap: 10, alignItems: 'center' },
   eyebrow: { fontFamily: 'dogicapixelbold', fontSize: 11, color: '#C8243B' },
   heading: { fontFamily: 'dogicapixelbold', fontSize: 18, color: '#2C3E50', textAlign: 'center' },

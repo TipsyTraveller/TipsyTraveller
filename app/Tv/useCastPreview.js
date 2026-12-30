@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Platform } from 'react-native';
-import { NO_CAST } from './castChannel';
-
-const TV_URL = 'https://tipsy-travellers.web.app/?tv=';
+import { NO_CAST, TV_ADDRESS } from './castChannel';
 
 /**
  * Development only: Expo Go does not contain Google Cast, so this shows the same steps without it.
@@ -22,7 +20,7 @@ export default function useCastPreview({ connected, gameID }) {
     }
     Alert.alert(
       'Voorbeeld: kies een tv',
-      `Hier toont Google straks je Chromecasts. Open nu op je laptop:\n\n${TV_URL}${gameID}`,
+      `Hier toont Google straks je Chromecasts. Open nu op je laptop:\n\nhttps://${TV_ADDRESS}${gameID}`,
       [
         { text: 'Annuleren', style: 'cancel' },
         { text: 'Woonkamer-tv', onPress: () => setIsStarting(true) },

@@ -35,8 +35,8 @@ const CHRISTMAS_STOPS = [
 
 export const CHRISTMAS_CITY_COORDINATES = {
   sweden: { city: 'Falun', longitude: 15.63, latitude: 60.60 },
-  finland: { city: 'Tampere', longitude: 23.76, latitude: 61.50 },
-  estonia: { city: 'Rakvere', longitude: 26.36, latitude: 59.35 },
+  finland: { city: 'Tampere', landmark: 'tampere', longitude: 23.76, latitude: 61.50 },
+  estonia: { city: 'Rakvere', landmark: 'rakvere', longitude: 26.36, latitude: 59.35 },
 };
 
 const card = (id, title, prompt, role) => ({
@@ -57,6 +57,13 @@ export const CHRISTMAS_CARDS = [
   card('toast', 'Oudjaarstoost', '{targetPlayerName} geeft een toost op het voorbije jaar waarin elk team voorkomt.', 'spreker'),
 ];
 
+// A guessed word is for the other teams, a missed one for the whole team. Applied on landing,
+// because loading a route replaces the word card with the bundled one.
+const WORD_DRINK_RULES = { success: 'opponents', failure: 'wholeTeam' };
+export const withPartyRules = (challenge) => (
+  challenge.type === 'countryWordGuess' ? { ...challenge, drinkRules: WORD_DRINK_RULES } : challenge
+);
+
 // The marker also remains readable for Christmas rooms created before the planner.
 export const buildChristmasScenario = () => ({ schemaVersion: 1, eventId: CHRISTMAS_EVENT_ID });
 
@@ -67,6 +74,7 @@ export const buildChristmasRoute = () => CHRISTMAS_STOPS.map(([id, svgX, svgY], 
   return {
     ...stop,
     city: CHRISTMAS_CITY_COORDINATES[id]?.city ?? stop.city,
+    landmark: CHRISTMAS_CITY_COORDINATES[id]?.landmark ?? stop.landmark,
     order,
     position: { x, y },
     challenges: extra ? [extra, ...stop.challenges] : stop.challenges,

@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { NativeModules, Platform } from 'react-native';
-import { NO_CAST, sendRoom } from './castChannel';
+import { HAS_CAST_RECEIVER, NO_CAST, sendRoom } from './castChannel';
 import useCastPreview from './useCastPreview';
 
 // Expo Go does not contain the cast library, and a TV does not cast itself.
-const googleCast = NativeModules.RNGCCastContext && !Platform.isTV ? require('react-native-google-cast') : null;
+const googleCast = HAS_CAST_RECEIVER && NativeModules.RNGCCastContext && !Platform.isTV
+  ? require('react-native-google-cast')
+  : null;
 
 const choose = () => googleCast.CastContext.showCastDialog();
 const stop = () => googleCast.CastContext.getSessionManager().endCurrentSession(true);

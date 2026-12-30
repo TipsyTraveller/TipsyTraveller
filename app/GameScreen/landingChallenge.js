@@ -15,7 +15,7 @@ import {
   SIZE_IT_UP_CHALLENGE_TYPE,
 } from './constants/challenges';
 import { getBetaLandingPlan, getBetaRequiredLanding } from './betaPlannedContent';
-import { CHRISTMAS_EVENT_ID } from './constants/christmasEvent';
+import { CHRISTMAS_EVENT_ID, withPartyRules } from './constants/christmasEvent';
 import { QUIZ_CHALLENGE_TYPE } from './constants/quiz';
 import { createQuizRound } from './quizRound';
 import { isPartyEvent, toPlannedRoundContent } from './plannedScenario';
@@ -47,7 +47,7 @@ export const resolveLandingChallenge = ({
 }) => {
   // At a party every card needs an outcome, otherwise there is nothing to bet on.
   const landingStop = isPartyEvent(betaScenario) && routeStops[stopIndex]
-    ? { ...routeStops[stopIndex], challenges: routeStops[stopIndex].challenges.filter((item) => item.type || item.targeting?.role) }
+    ? { ...routeStops[stopIndex], challenges: routeStops[stopIndex].challenges.filter((item) => item.type || item.targeting?.role).map(withPartyRules) }
     : routeStops[stopIndex];
   const playedStopIds = current.playedBetaStopIdsByTeam?.[teamId] || [];
   const required = getBetaRequiredLanding(betaScenario, routeStops, stopIndex, playedStopIds);

@@ -1,40 +1,30 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
 import SantaHat from '../../shared/christmas/SantaHat';
+import { fitText } from '../fitText';
 import RoadScene, { Lamp } from './RoadScene';
 
-const SIGN_MS = 3600;
+const ENTRANCE_MS = 2400;
 const NAME_SIZE = 58;
 const NAME_WIDTH = 440;
-const NAME_CHARACTER_WIDTH = 0.92;
 const EASE_IN = Easing.bezier(0.42, 0, 1, 1);
 const EASE_OUT = Easing.bezier(0, 0, 0.58, 1);
 
 /** Host screen, start of a turn: a road sign drops in, the team's car drives up, then a small label waits for the roll. */
-export default function TurnSign({ onShowingChange, teamColor, teamLabel, vehicleImage }) {
+export default function TurnSign({ signShowing, teamColor, teamLabel, vehicleImage }) {
   // One clock in milliseconds; every movement below reads its own part of it.
   const clock = useRef(new Animated.Value(0)).current;
-  const [waiting, setWaiting] = useState(false);
 
   useEffect(() => {
     const entrance = Animated.timing(clock, {
-      toValue: SIGN_MS, duration: SIGN_MS, easing: Easing.linear, useNativeDriver: false,
+      toValue: ENTRANCE_MS, duration: ENTRANCE_MS, easing: Easing.linear, useNativeDriver: false,
     });
-    onShowingChange(true);
     entrance.start();
-    const label = setTimeout(() => {
-      setWaiting(true);
-      onShowingChange(false);
-    }, SIGN_MS);
-    return () => {
-      entrance.stop();
-      clearTimeout(label);
-      onShowingChange(false);
-    };
-  }, [clock, onShowingChange]);
+    return () => entrance.stop();
+  }, [clock]);
 
   const color = teamColor || '#1BA39C';
-  if (waiting) {
+  if (!signShowing) {
     return (
       <View pointerEvents="none" style={styles.labelRow}>
         <View style={styles.label}>
@@ -49,7 +39,7 @@ export default function TurnSign({ onShowingChange, teamColor, teamLabel, vehicl
   const during = (inputRange, outputRange, easing) => (
     clock.interpolate({ inputRange, outputRange, easing, extrapolate: 'clamp' })
   );
-  const nameSize = Math.min(NAME_SIZE, NAME_WIDTH / (teamLabel.length * NAME_CHARACTER_WIDTH));
+  const name = fitText(teamLabel.toUpperCase(), { max: NAME_SIZE, width: NAME_WIDTH });
 
   return (
     <RoadScene
@@ -72,13 +62,14 @@ export default function TurnSign({ onShowingChange, teamColor, teamLabel, vehicl
           <View style={styles.inner}>
             <Text style={styles.eyebrow}>VOLGENDE CHAUFFEUR</Text>
             <Animated.Text
-              numberOfLines={1}
+              allowFontScaling={false}
+              numberOfLines={name.lines}
               style={[styles.name, {
-                fontSize: nameSize,
+                fontSize: name.fontSize,
                 transform: [{ scale: during([900, 1260, 1500], [0, 1.12, 1], EASE_OUT) }],
               }]}
             >
-              {teamLabel.toUpperCase()}
+              {name.text}
             </Animated.Text>
           </View>
         </View>
@@ -91,7 +82,7 @@ export default function TurnSign({ onShowingChange, teamColor, teamLabel, vehicl
 const styles = StyleSheet.create({
   sign: { position: 'absolute', left: 690, top: 140, width: 520, height: 270 },
   pole: { position: 'absolute', top: 250, width: 26, height: 172, backgroundColor: '#8A8F96', borderColor: '#111111', borderWidth: 4 },
-  board: { ...StyleSheet.absoluteFillObject, padding: 14, borderColor: '#111111', borderWidth: 5, borderRadius: 30 },
+  board: { ...StyleSheet.absoluteFill, padding: 14, borderColor: '#111111', borderWidth: 5, borderRadius: 30 },
   inner: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 24, borderColor: '#FFFFFF', borderWidth: 5, borderRadius: 18, overflow: 'hidden' },
   eyebrow: { fontFamily: 'dogicapixelbold', fontSize: 18, color: '#FFFFFF' },
   name: { maxWidth: '100%', fontFamily: 'dogicapixelbold', color: '#FFFFFF', textAlign: 'center' },

@@ -6,7 +6,7 @@ import { TOURING_CREAM, TOURING_NAVY, TOURING_TEAL } from '../constants/touringP
 
 const RULE_MS = 9000;
 // The flight itself, then the whole route stays in view for a while.
-const ROUTE_MS = ROUTE_FLIGHT_SECONDS * 1000 + 5000;
+const ROUTE_MS = ROUTE_FLIGHT_SECONDS * 1000 + 1500;
 // The slide color covers the board until the flight has drawn its first frames.
 const COVER_START = 150 / ROUTE_MS;
 const COVER_END = 500 / ROUTE_MS;
@@ -125,7 +125,7 @@ export default function IntroDeck({ canSkip, onDone, onRouteSlide, stopCount }) 
 }
 
 const styles = StyleSheet.create({
-  screen: { ...StyleSheet.absoluteFillObject, zIndex: 850, elevation: 85, backgroundColor: '#24747A' },
+  screen: { ...StyleSheet.absoluteFill, zIndex: 850, elevation: 85, backgroundColor: '#24747A' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   card: { alignItems: 'center', borderWidth: 4, borderColor: '#111111', borderRadius: 22, backgroundColor: TOURING_CREAM },
   title: { fontFamily: 'dogicapixelbold', color: TOURING_NAVY, textAlign: 'center' },
