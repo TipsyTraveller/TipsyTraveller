@@ -11,8 +11,10 @@ export default {
   previousVehicle: 'Vorig voertuig',
   nextVehicle: 'Volgend voertuig',
   rideCount: 'WAGEN {index} VAN {total}',
+  takenBy: 'GEKOZEN DOOR {team}',
   saving: 'OPSLAAN...',
   rideSelected: 'WAGEN GEKOZEN',
+  rideTaken: 'AL GEKOZEN',
   selectRide: 'KIES DEZE WAGEN',
   hangTight: 'EVEN GEDULD!',
   waitingText: 'Je teamleider kiest een voertuig. Het spel start zodra elk team klaar is.',
@@ -23,5 +25,7 @@ export default {
   changeDefaultNameMessage: 'Wijzig de standaard teamnaam voordat je je wagen kiest.',
   changeDefaultNameHint: 'WIJZIG DE STANDAARD TEAMNAAM',
   enterTeamNameHint: 'VUL EEN TEAMNAAM IN OM JE WAGEN TE KIEZEN',
+  vehicleTakenTitle: 'Wagen al gekozen',
+  vehicleTakenMessage: '{team} heeft deze wagen al gekozen. Kies een andere wagen.',
   saveFailedTitle: 'Voertuig opslaan mislukt',
 };

@@ -11,8 +11,10 @@ export default {
   previousVehicle: 'Previous vehicle',
   nextVehicle: 'Next vehicle',
   rideCount: 'RIDE {index} OF {total}',
+  takenBy: 'TAKEN BY {team}',
   saving: 'SAVING...',
   rideSelected: 'RIDE SELECTED',
+  rideTaken: 'ALREADY TAKEN',
   selectRide: 'SELECT THIS RIDE',
   hangTight: 'HANG TIGHT!',
   waitingText: 'Your team leader is choosing a vehicle. The game starts when every team is ready.',
@@ -23,5 +25,7 @@ export default {
   changeDefaultNameMessage: 'Change the default team name before selecting your ride.',
   changeDefaultNameHint: 'CHANGE THE DEFAULT TEAM NAME',
   enterTeamNameHint: 'ENTER A TEAM NAME TO SELECT YOUR RIDE',
+  vehicleTakenTitle: 'Vehicle already taken',
+  vehicleTakenMessage: '{team} already selected this ride. Pick a different vehicle.',
   saveFailedTitle: 'Could not save vehicle',
 };

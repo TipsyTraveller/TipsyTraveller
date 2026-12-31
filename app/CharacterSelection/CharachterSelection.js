@@ -1,7 +1,7 @@
 import { Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { get, onValue, ref, runTransaction, update } from 'firebase/database';
+import { get, onValue, ref, runTransaction } from 'firebase/database';
 import { useFrame } from '@react-three/fiber/native';
 import GameCanvas from '../shared/components/GameCanvas';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -14,7 +14,7 @@ import { isChristmasGame } from '../GameScreen/constants/christmasEvent';
 import { getModelOptionsForGame, MODEL_OPTIONS } from '../GameScreen/constants/modelOptions';
 import { createInitialGameplay } from '../GameScreen/gameplayState';
 import { getProfile } from '../shared/storage/userSettings';
-import { getLobbyReadiness } from '../Lobby/lobbyState';
+import { getLobbyReadiness, getRequiredTeamKeys } from '../Lobby/lobbyState';
 import { runBetaRoomAction } from '../Lobby/lobbyService';
 import { useTranslation } from '../shared/i18n/useTranslation';
 import {
@@ -23,12 +23,13 @@ import {
   isTeamNameValidForGame,
   normalizeTeamName,
 } from './teamName';
-
-const getRequiredTeamKeys = (gameData) => (
-  gameData?.nrOfPlayers === '9-12'
-    ? ['team1', 'team2', 'team3']
-    : ['team1', 'team2']
-);
+import {
+  getInitialVehicleIndex,
+  getVehicleTakenByTeam,
+  isTeamSelectionReady,
+  reduceVehicleSelection,
+  transactVehicleSelection,
+} from './vehicleSelection';
 
 const getTeamColor = (teamKey) => (
   GAME_PIECES.find((team) => team.id === teamKey)?.color || '#d71920'
@@ -52,6 +53,10 @@ export default function CharacterSelection({ navigation, route }) {
   const safeSelectedModelIndex = selectedModelIndex < modelOptions.length ? selectedModelIndex : 0;
   const selectedModel = modelOptions[safeSelectedModelIndex];
   const confirmedModelIdRef = useRef(null);
+  const liveGameDataRef = useRef(liveGameData);
+  liveGameDataRef.current = liveGameData;
+  const hasManuallyBrowsedRef = useRef(false);
+  const initializedSelectionKeyRef = useRef(null);
   const { t } = useTranslation();
 
   useEffect(() => {
@@ -59,38 +64,34 @@ export default function CharacterSelection({ navigation, route }) {
   }, []);
 
   useEffect(() => {
+    if (!playerTeam) return undefined;
+    const initKey = `${gameID}:${playerTeam}:${isChristmas ? 'christmas' : 'standard'}`;
+    if (initializedSelectionKeyRef.current === initKey) return undefined;
     let active = true;
     getProfile().then((profile) => {
-      if (!active || confirmedModelIdRef.current) return;
-      const preferredIndex = modelOptions.findIndex(
-        (model) => model.id === profile.preferredVehicle
-      );
-      if (preferredIndex >= 0) {
-        setSelectedModelIndex(preferredIndex);
-      } else {
-        setSelectedModelIndex((currentIndex) => (
-          currentIndex < modelOptions.length ? currentIndex : 0
-        ));
-      }
+      if (!active || initializedSelectionKeyRef.current === initKey) return;
+      initializedSelectionKeyRef.current = initKey;
+      if (confirmedModelIdRef.current || hasManuallyBrowsedRef.current) return;
+      setSelectedModelIndex((currentIndex) => getInitialVehicleIndex({
+        gameData: liveGameDataRef.current,
+        modelOptions,
+        teamKey: playerTeam,
+        preferredVehicleId: profile.preferredVehicle,
+        currentIndex,
+      }));
     });
     return () => { active = false; };
-  }, [modelOptions]);
+  }, [gameID, isChristmas, modelOptions, playerTeam]);
 
   const requiredTeamKeys = useMemo(
     () => getRequiredTeamKeys(liveGameData),
-    [liveGameData?.nrOfPlayers]
+    [liveGameData?.betaScenario, liveGameData?.nrOfPlayers]
   );
   const allTeamsReady = requiredTeamKeys.every(
-    (teamKey) => Boolean(
-      liveGameData?.teamModels?.[teamKey]
-      && isTeamNameValidForGame(liveGameData, liveGameData?.teamNames?.[teamKey])
-    )
+    (teamKey) => isTeamSelectionReady(liveGameData, teamKey)
   );
   const readyTeamCount = requiredTeamKeys.filter(
-    (teamKey) => Boolean(
-      liveGameData?.teamModels?.[teamKey]
-      && isTeamNameValidForGame(liveGameData, liveGameData?.teamNames?.[teamKey])
-    )
+    (teamKey) => isTeamSelectionReady(liveGameData, teamKey)
   ).length;
   const confirmedModelId = playerTeam
     ? liveGameData?.teamModels?.[playerTeam]
@@ -99,6 +100,8 @@ export default function CharacterSelection({ navigation, route }) {
   const confirmedTeamName = playerTeam
     ? liveGameData?.teamNames?.[playerTeam]
     : null;
+  const takenByTeam = getVehicleTakenByTeam(liveGameData, selectedModel?.id, playerTeam);
+  const takenByTeamLabel = takenByTeam ? getGameTeamLabel(liveGameData, takenByTeam) : null;
 
   useEffect(() => {
     const identifyPlayer = async () => {
@@ -131,6 +134,8 @@ export default function CharacterSelection({ navigation, route }) {
   useEffect(() => {
     hasNavigatedRef.current = false;
     initialGameplayRef.current = null;
+    hasManuallyBrowsedRef.current = false;
+    initializedSelectionKeyRef.current = null;
     setGameDataToStart(null);
     setLiveGameData(initialGameData || {});
 
@@ -236,6 +241,7 @@ export default function CharacterSelection({ navigation, route }) {
   }, [allTeamsReady, gameID, isHost, liveGameData?.status]);
 
   const handlePreviousModel = () => {
+    hasManuallyBrowsedRef.current = true;
     setSelectedModelIndex((previousIndex) => {
       const currentIndex = previousIndex < modelOptions.length ? previousIndex : 0;
       return currentIndex === 0 ? modelOptions.length - 1 : currentIndex - 1;
@@ -243,6 +249,7 @@ export default function CharacterSelection({ navigation, route }) {
   };
 
   const handleNextModel = () => {
+    hasManuallyBrowsedRef.current = true;
     setSelectedModelIndex((previousIndex) => {
       const currentIndex = previousIndex < modelOptions.length ? previousIndex : 0;
       return currentIndex === modelOptions.length - 1 ? 0 : currentIndex + 1;
@@ -263,18 +270,40 @@ export default function CharacterSelection({ navigation, route }) {
       return;
     }
 
+    const currentTakenByTeam = getVehicleTakenByTeam(liveGameData, selectedModel.id, playerTeam);
+    if (currentTakenByTeam) {
+      Alert.alert(
+        t('character.vehicleTakenTitle'),
+        t('character.vehicleTakenMessage', {
+          team: getGameTeamLabel(liveGameData, currentTakenByTeam),
+        })
+      );
+      return;
+    }
+
+    const allowedModelIds = modelOptions.map((model) => model.id);
+
     if (gameID === 'DEV-MOCK') {
+      const reduced = reduceVehicleSelection(liveGameData, {
+        teamKey: playerTeam,
+        modelId: selectedModel.id,
+        teamName: trimmedTeamName,
+        allowedModelIds,
+      });
+      if (!reduced.outcome.ok || !reduced.nextGame) {
+        if (reduced.outcome.code === 'vehicle_taken') {
+          Alert.alert(
+            t('character.vehicleTakenTitle'),
+            t('character.vehicleTakenMessage', {
+              team: reduced.outcome.takenByLabel || getGameTeamLabel(liveGameData, reduced.outcome.takenByTeam),
+            })
+          );
+        }
+        return;
+      }
       const nextGameData = {
-        ...liveGameData,
+        ...reduced.nextGame,
         status: 'game',
-        teamModels: {
-          ...(liveGameData?.teamModels || {}),
-          [playerTeam]: selectedModel.id,
-        },
-        teamNames: {
-          ...(liveGameData?.teamNames || {}),
-          [playerTeam]: trimmedTeamName,
-        },
       };
       hasNavigatedRef.current = true;
       setLiveGameData(nextGameData);
@@ -284,10 +313,34 @@ export default function CharacterSelection({ navigation, route }) {
 
     setIsSaving(true);
     try {
-      await update(ref(db, `games/${gameID}`), {
-        [`teamModels/${playerTeam}`]: selectedModel.id,
-        [`teamNames/${playerTeam}`]: trimmedTeamName,
-      });
+      const outcome = await transactVehicleSelection(
+        (updater) => runTransaction(ref(db, `games/${gameID}`), updater, { applyLocally: false }),
+        {
+          teamKey: playerTeam,
+          modelId: selectedModel.id,
+          teamName: trimmedTeamName,
+          allowedModelIds,
+        }
+      );
+      if (!outcome.ok) {
+        if (outcome.code === 'vehicle_taken') {
+          Alert.alert(
+            t('character.vehicleTakenTitle'),
+            t('character.vehicleTakenMessage', {
+              team: outcome.takenByLabel || getGameTeamLabel(liveGameDataRef.current, outcome.takenByTeam),
+            })
+          );
+        } else if (outcome.code === 'invalid_name') {
+          Alert.alert(
+            t('character.nameTeamTitle'),
+            isChristmas && isDefaultTeamName(trimmedTeamName)
+              ? t('character.changeDefaultNameMessage')
+              : t('character.nameTeamMessage')
+          );
+        } else if (outcome.code !== 'closed') {
+          Alert.alert(t('character.saveFailedTitle'), t('common.checkConnection'));
+        }
+      }
     } catch (error) {
       console.log('Unable to save vehicle selection', error);
       Alert.alert(t('character.saveFailedTitle'), t('common.checkConnection'));
@@ -300,9 +353,10 @@ export default function CharacterSelection({ navigation, route }) {
   const teamNameIsValid = isTeamNameValidForGame(liveGameData, normalizedTeamName);
   const defaultTeamNameBlocked = isChristmas && isDefaultTeamName(normalizedTeamName);
   const choiceIsSaved = confirmedModelId === selectedModel.id
+    && !takenByTeam
     && normalizeTeamName(confirmedTeamName) === normalizedTeamName
     && teamNameIsValid;
-  const confirmDisabled = !teamNameIsValid || choiceIsSaved || isSaving;
+  const confirmDisabled = !teamNameIsValid || Boolean(takenByTeam) || choiceIsSaved || isSaving;
 
   if (gameDataToStart) {
     return (
@@ -346,11 +400,8 @@ export default function CharacterSelection({ navigation, route }) {
           <View style={styles.readinessTeams}>
             {requiredTeamKeys.map((teamKey) => {
               const modelId = liveGameData?.teamModels?.[teamKey];
-              const savedTeamName = liveGameData?.teamNames?.[teamKey];
               const model = MODEL_OPTIONS.find((option) => option.id === modelId);
-              const teamIsReady = Boolean(
-                model && isTeamNameValidForGame(liveGameData, savedTeamName)
-              );
+              const teamIsReady = Boolean(model && isTeamSelectionReady(liveGameData, teamKey));
               return (
                 <View
                   key={teamKey}
@@ -407,7 +458,13 @@ export default function CharacterSelection({ navigation, route }) {
                   </Text>
                 ) : null}
               </View>
-              <View style={[styles.modelPreview, { height: Math.max(150, Math.min(230, height * 0.3)) }]}>
+              <View
+                style={[
+                  styles.modelPreview,
+                  takenByTeam && styles.modelPreviewTaken,
+                  { height: Math.max(150, Math.min(230, height * 0.3)) },
+                ]}
+              >
                 <GameCanvas camera={{ position: [0, 0.45, 3.1], fov: 38 }}>
                   <ambientLight intensity={1.8} />
                   <hemisphereLight args={['#fff7df', '#223144', 1.4]} />
@@ -419,6 +476,16 @@ export default function CharacterSelection({ navigation, route }) {
                     />
                   </Suspense>
                 </GameCanvas>
+                {takenByTeam ? (
+                  <View pointerEvents="none" style={styles.takenBadge}>
+                    <View
+                      style={[styles.teamDot, { backgroundColor: getTeamColor(takenByTeam) }]}
+                    />
+                    <Text numberOfLines={1} style={styles.takenBadgeText}>
+                      {t('character.takenBy', { team: takenByTeamLabel.toUpperCase() })}
+                    </Text>
+                  </View>
+                ) : null}
               </View>
 
               <View style={styles.selectorContainer}>
@@ -456,7 +523,13 @@ export default function CharacterSelection({ navigation, route }) {
                 ]}
               >
                 <Text style={styles.confirmText}>
-                  {isSaving ? t('character.saving') : choiceIsSaved ? t('character.rideSelected') : t('character.selectRide')}
+                  {isSaving
+                    ? t('character.saving')
+                    : takenByTeam
+                      ? t('character.rideTaken')
+                      : choiceIsSaved
+                        ? t('character.rideSelected')
+                        : t('character.selectRide')}
                 </Text>
               </TouchableOpacity>
             </View>
@@ -648,6 +721,30 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     borderRadius: 14,
     backgroundColor: '#FFF1CD',
+  },
+  modelPreviewTaken: {
+    borderWidth: 2,
+    borderColor: '#A93226',
+  },
+  takenBadge: {
+    position: 'absolute',
+    bottom: 10,
+    alignSelf: 'center',
+    maxWidth: '90%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 10,
+    backgroundColor: '#FFF5F5',
+    borderWidth: 2,
+    borderColor: '#A93226',
+  },
+  takenBadgeText: {
+    flexShrink: 1,
+    color: '#A93226',
+    fontFamily: 'dogicapixelbold',
+    fontSize: 8,
   },
   selectorContainer: {
     width: '100%',

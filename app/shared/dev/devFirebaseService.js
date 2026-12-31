@@ -2,6 +2,7 @@ import { child, get, push, ref, remove, runTransaction, serverTimestamp, set } f
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { db } from '../../../firebaseConfig';
 import { isChristmasGame } from '../../GameScreen/constants/christmasEvent';
+import { getModelOptionsForGame } from '../../GameScreen/constants/modelOptions';
 import { isTeamNameValidForGame } from '../../CharacterSelection/teamName';
 import { getRouteSnapshotForDuration } from '../../GameScreen/services/countryStopsService';
 
@@ -114,12 +115,16 @@ export const readyUpTeams = async (gameID, { excludeTeamKeys = [] } = {}) => {
   const isThreeTeams = gameData?.nrOfPlayers === '9-12';
   const requiredTeams = isThreeTeams ? ['team1', 'team2', 'team3'] : ['team1', 'team2'];
 
+  const isChristmas = isChristmasGame(gameData);
+  const christmasModelIds = isChristmas
+    ? getModelOptionsForGame(gameData).map((model) => model.id)
+    : [];
   const defaultModels = {
     team1: 'car1',
     team2: 'car2',
     team3: 'car3',
   };
-  const defaultNames = isChristmasGame(gameData)
+  const defaultNames = isChristmas
     ? {
         team1: 'Rendieren',
         team2: 'Elfen',
@@ -135,10 +140,26 @@ export const readyUpTeams = async (gameID, { excludeTeamKeys = [] } = {}) => {
   const existingTeamNames = gameData?.teamNames || {};
   const updatedTeamModels = { ...existingTeamModels };
   const updatedTeamNames = { ...existingTeamNames };
+  const usedChristmasModels = new Set(
+    isChristmas
+      ? requiredTeams
+        .filter((teamKey) => excludeTeamKeys.includes(teamKey))
+        .map((teamKey) => updatedTeamModels[teamKey])
+        .filter((modelId) => christmasModelIds.includes(modelId))
+      : []
+  );
 
   requiredTeams.forEach((teamKey) => {
     if (excludeTeamKeys.includes(teamKey)) return;
-    if (!updatedTeamModels[teamKey]) {
+    if (isChristmas) {
+      const currentModel = updatedTeamModels[teamKey];
+      const keepCurrent = christmasModelIds.includes(currentModel) && !usedChristmasModels.has(currentModel);
+      const nextModel = keepCurrent
+        ? currentModel
+        : christmasModelIds.find((id) => !usedChristmasModels.has(id)) || christmasModelIds[0];
+      updatedTeamModels[teamKey] = nextModel;
+      usedChristmasModels.add(nextModel);
+    } else if (!updatedTeamModels[teamKey]) {
       updatedTeamModels[teamKey] = defaultModels[teamKey] || 'car1';
     }
     if (!isTeamNameValidForGame(gameData, updatedTeamNames[teamKey])) {

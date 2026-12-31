@@ -1848,12 +1848,72 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
     if (['start', 'reveal'].includes(action.type) && !isHost) return false;
     if (action.type === 'move' && !identity.isTeamLeader) return false;
     const result = await runTransaction(ref(db, `games/${gameID}/gameplay`), (current) => {
-      const next = updateFinale(current, action, identity.localTeamId, now());
+      const next = updateFinale(current, action, identity.localTeamId, now(), teamMembersRef.current);
       if (next === current) return undefined;
       return { ...next, revision: (current.revision || 0) + 1, updatedAt: now() };
     });
     return result.committed;
   }, [enabled, gameID, isConnected, isRoomExpired, isHost, identity.isTeamLeader, identity.localTeamId, now]);
+
+  /** Dev-portal-only host helper: brings every team to Greece and opens a fresh Minotaur finale on all screens. */
+  const jumpToMinotaurFinale = useCallback(async () => {
+    if (!isDevPortalEnabled() || !enabled || !gameID || !isConnected || isRoomExpired || !isHost) {
+      return false;
+    }
+    const teamIds = getRequiredTeamIds(gameDataRef.current);
+    const finalStopIndex = routeModel.finalStopIndex;
+    const allPlayerIds = teamIds.flatMap((id) => (
+      getTeamPlayers(teamMembersRef.current, id).map((player) => player.playerId)
+    ));
+    const result = await runTransaction(ref(db, `games/${gameID}/gameplay`), (current) => {
+      if (!current) return undefined;
+      const nextTeamProgress = Object.fromEntries(teamIds.map((id, index) => {
+        const previous = current.teamProgress?.[id] || {};
+        const challengePoints = Number(previous.challengePoints) || 0;
+        const finishPosition = Number(previous.finishPosition) || (index + 1);
+        const playerDrinks = createPlayerDrinkLedger(
+          teamMembersRef.current,
+          id,
+          previous.playerDrinks,
+          previous.drinks
+        );
+        const { detour: _detour, drinks: _legacyDrinks, ...rest } = previous;
+        return [id, {
+          ...rest,
+          currentLeg: finalStopIndex,
+          isDone: true,
+          challengePoints,
+          finishPosition,
+          score: getTeamScore({ challengePoints, currentLeg: finalStopIndex, finishPosition }),
+          playerDrinks,
+        }];
+      }));
+      return {
+        ...current,
+        phase: 'done',
+        introDone: true,
+        starterRoll: null,
+        currentAction: null,
+        challengeStop: null,
+        challengeStopData: null,
+        challengeId: null,
+        challengeRound: null,
+        roadblock: null,
+        butlerResult: null,
+        minotaurFinale: null,
+        finaleForced: true,
+        teamProgress: nextTeamProgress,
+        party: {
+          ...(current.party || {}),
+          gift: null,
+          gifted: allPlayerIds,
+        },
+        revision: (current.revision || 0) + 1,
+        updatedAt: now(),
+      };
+    });
+    return result.committed;
+  }, [enabled, gameID, isConnected, isHost, isRoomExpired, now, routeModel.finalStopIndex]);
 
   const runDevTurnAction = useCallback(async (turn, action) => {
     if (!canActForDevTurn(turn)) return false;
@@ -2036,6 +2096,7 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
     isActiveLeaderConnected,
     isHost,
     isLoading,
+    jumpToMinotaurFinale,
     rematch,
     isRoomExpired,
     leaders,

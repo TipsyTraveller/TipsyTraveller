@@ -302,6 +302,49 @@ export default function DevPortalModal({ visible, onClose }) {
     onClose();
   };
 
+  const handleOpenMinotaurPreview = () => {
+    navigate('MinotaurPreview');
+    onClose();
+  };
+
+  const handleLaunchMinotaurFinale = async () => {
+    const routeInfo = getCurrentRouteInfo();
+    if (routeInfo?.name === 'GameScreen') {
+      let message = 'The board is still loading. Try again in a moment.';
+      devEventBus.emit('dev:launchMinotaurFinale', { onResult: (result) => { message = result; } });
+      if (message) showStatus(message);
+      else onClose();
+      return;
+    }
+
+    setLoadingAction('minotaurFinale');
+    try {
+      await startInstantGameScreen({ teamCount: 3, christmas: true, devMinotaurFinale: true });
+      onClose();
+    } catch (error) {
+      showStatus(error.message || 'Could not launch the Minotaur Finale board.');
+    } finally {
+      setLoadingAction(null);
+    }
+  };
+
+  const handleJumpRoomToFinale = async (state) => {
+    if (!state?.jumpToMinotaurFinale || loadingAction) return;
+    setLoadingAction('jumpFinale');
+    try {
+      const committed = await state.jumpToMinotaurFinale();
+      if (committed) {
+        onClose();
+      } else {
+        showStatus('Could not jump room to the Minotaur Finale. Ensure you are the connected host.');
+      }
+    } catch (error) {
+      showStatus(`Could not jump room to finale: ${error.message}`);
+    } finally {
+      setLoadingAction(null);
+    }
+  };
+
   const handleSkipChallenge = () => {
     devEventBus.emit('dev:skipChallenge');
     showStatus('Skipped challenge!');
@@ -491,9 +534,27 @@ export default function DevPortalModal({ visible, onClose }) {
             {/* TAB 1: SCREENS */}
             {activeTab === 'screens' && (
               <View style={styles.section}>
-                <TouchableOpacity style={[styles.actionButton, styles.primaryButton]} onPress={() => { navigate('MinotaurPreview'); onClose(); }}>
-                  <Text style={styles.actionButtonText}>🏛️ Test Minotaurusfinale</Text>
-                </TouchableOpacity>
+                <Text style={styles.sectionHeading}>🏛️ Minotaur Finale (Labyrint)</Text>
+                <Text style={styles.sectionDescription}>
+                  Test the Athens labyrinth finale in an offline sandbox (with role switch &amp; bots) or directly inside a 3-team Christmas GameScreen.
+                </Text>
+                <View style={styles.buttonRow}>
+                  <TouchableOpacity
+                    style={[styles.actionButton, styles.primaryButton]}
+                    onPress={handleOpenMinotaurPreview}
+                  >
+                    <Text style={styles.actionButtonText}>🏛️ Finale Sandbox (Preview)</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.actionButton, styles.accentButton]}
+                    onPress={handleLaunchMinotaurFinale}
+                    disabled={loadingAction === 'minotaurFinale'}
+                  >
+                    <Text style={styles.actionButtonText}>
+                      {loadingAction === 'minotaurFinale' ? 'Opening...' : '🎮 Finale on Board'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
                 <Text style={styles.sectionHeading}>Instant Board Play (No Lobby)</Text>
                 <Text style={styles.sectionDescription}>
                   Skip lobby and character selection entirely and test 3D board mechanics immediately.
@@ -692,6 +753,23 @@ export default function DevPortalModal({ visible, onClose }) {
                     ))}
                   </View>
                 )}
+                {turnState?.isHost && turnState?.isConnected && (
+                  <>
+                    <Text style={styles.sectionHeading}>🏛️ Live Room Finale Test</Text>
+                    <Text style={styles.sectionDescription}>
+                      Brings every team to Greece, skips remaining gifts, and opens a fresh Minotaur Finale on all connected phones and the TV.
+                    </Text>
+                    <TouchableOpacity
+                      style={[styles.actionButton, styles.primaryButton, loadingAction && styles.disabledButton]}
+                      onPress={() => handleJumpRoomToFinale(turnState)}
+                      disabled={Boolean(loadingAction)}
+                    >
+                      <Text style={styles.actionButtonText}>
+                        {loadingAction === 'jumpFinale' ? 'Jumping...' : '🏛️ Jump Room to Minotaur Finale'}
+                      </Text>
+                    </TouchableOpacity>
+                  </>
+                )}
                 <Text style={styles.sectionHeading}>Target Game PIN</Text>
                 <View style={styles.pinInputRow}>
                   <TextInput
@@ -815,6 +893,28 @@ export default function DevPortalModal({ visible, onClose }) {
                       <Text style={styles.diceButtonText}>{num}</Text>
                     </TouchableOpacity>
                   ))}
+                </View>
+
+                <Text style={styles.sectionHeading}>🏛️ Minotaur Finale (Labyrint)</Text>
+                <Text style={styles.sectionDescription}>
+                  Jump the current local board or hosted live room straight to Greece and open the Minotaur Labyrinth Finale, or open the standalone sandbox.
+                </Text>
+                <View style={styles.buttonRow}>
+                  <TouchableOpacity
+                    style={[styles.actionButton, styles.primaryButton]}
+                    onPress={handleLaunchMinotaurFinale}
+                    disabled={loadingAction === 'minotaurFinale'}
+                  >
+                    <Text style={styles.actionButtonText}>
+                      {loadingAction === 'minotaurFinale' ? 'Launching...' : '🏛️ Launch Minotaur Finale'}
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.actionButton, styles.accentButton]}
+                    onPress={handleOpenMinotaurPreview}
+                  >
+                    <Text style={styles.actionButtonText}>🧪 Open Finale Sandbox</Text>
+                  </TouchableOpacity>
                 </View>
 
                 <Text style={styles.sectionHeading}>GeoGuessr Place Duel</Text>

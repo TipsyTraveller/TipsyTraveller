@@ -51,7 +51,7 @@ without that flag is never overwritten. Production bundles ignore the variable.
   **Kersteditie** maakt op de laptop direct een kamer met het lokaal opgeslagen
   plan. Een andere browser of webadres zonder opgeslagen plan gebruikt de
   standaardindeling. **Download kerstplan** bewaart op web een kopie als JSON.
-- **Screens / Quick Start:** open mock two- or three-team GameScreen, quick-host a live
+- **Screens / Quick Start:** open the standalone **Minotaur Finale Sandbox** (with role switching for Host/Leader/TV, bot toggle, skip-preview, escape/timeout shortcuts, and podium handoff) or **Finale on Board** (3-team Christmas `GameScreen` starting in Greece); open mock two- or three-team GameScreen, quick-host a live
   multiplayer room directly on CharacterSelection with rival teams already ready, open
   mock character selection, create a live test lobby, or navigate to setup screens.
   **Christmas Board** opens the 25-stop Christmas itinerary locally during the
@@ -61,10 +61,14 @@ without that flag is never overwritten. Production bundles ignore the variable.
   its roll, resolve a roadblock, or skip a challenge and end the turn. The tab
   shows the room, active team, phase, and revision; a roll closes the portal
   so you can watch the board. These controls are available to the host in rooms
-  created by the Dev Portal (`devTurnTesting: true`). The same tab can fill
+  created by the Dev Portal (`devTurnTesting: true`). While hosting a connected
+  live room on `GameScreen`, **Jump Room to Minotaur Finale** moves all teams to
+  Greece, clears remaining gifts, and opens a fresh Minotaur Finale across all
+  connected phones and the TV. The same tab can fill
   lobbies by PIN, add/remove team bots, and assign default vehicles.
   These bot/fill/vehicle shortcuts reject beta rooms.
-- **Board & Game Tools:** force rolls 1–3, move to a route stop and open its challenge,
+- **Board & Game Tools:** force rolls 1–3, launch the **Minotaur Finale** on the
+  current local board or live room (or open the standalone Finale Sandbox), move to a route stop and open its challenge,
   skip active challenge/roadblock steps, test or clear roadblocks, and reset board
   state. Test Roadblock Event opens a mock board from Home and runs on the current
   mock board when it is waiting for a roll. Use Instant Board Play to test from a
@@ -99,6 +103,7 @@ see [MULTIPLAYER.md](MULTIPLAYER.md).
 
 - `app/shared/dev/devConfig.js`: visibility.
 - `DevPortal.js`, `DevPortalButton.js`, `DevPortalModal.js`: container and UI.
+- `MinotaurPreview.js`: standalone Minotaur Finale sandbox with role switching, bot control, and podium preview.
 - `CountryStopsTab.js`: web authoring controls.
 - `BetaTestTab.js`, `betaDraft.js`, `betaRoomService.js`: beta editor, local draft,
   snapshot preview and real nine-player room setup (all platforms).

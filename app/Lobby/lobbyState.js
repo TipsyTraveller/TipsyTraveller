@@ -1,3 +1,4 @@
+import { isChristmasGame } from '../GameScreen/constants/christmasEvent.js';
 import { t } from '../shared/i18n/core.js';
 
 export const ALL_TEAM_KEYS = ['team1', 'team2', 'team3'];
@@ -96,12 +97,31 @@ export const getBetaRosterIssues = (game, players, { requireComplete = false } =
   return issues;
 };
 
+const appendVehicleIssues = (issues, gameData, teamKeys) => {
+  const uniqueVehicles = isChristmasGame(gameData);
+  const vehicleOwners = new Map();
+
+  teamKeys.forEach((teamKey, index) => {
+    const label = `Team ${index + 1}`;
+    const modelId = gameData?.teamModels?.[teamKey];
+    if (!modelId) {
+      issues.push(t('lobby.issues.needsVehicle', { team: label }));
+      return;
+    }
+    if (!uniqueVehicles) return;
+    const otherTeamLabel = vehicleOwners.get(modelId);
+    if (otherTeamLabel) {
+      issues.push(t('lobby.issues.differentVehicle', { team: label, otherTeam: otherTeamLabel }));
+    } else {
+      vehicleOwners.set(modelId, label);
+    }
+  });
+};
+
 export const getLobbyReadiness = (gameData, players, { requireVehicles = false } = {}) => {
   if (gameData?.betaScenario) {
     const issues = getBetaRosterIssues(gameData, players, { requireComplete: true });
-    if (requireVehicles) ALL_TEAM_KEYS.forEach((key, index) => {
-      if (!gameData.teamModels?.[key]) issues.push(t('lobby.issues.needsVehicle', { team: `Team ${index + 1}` }));
-    });
+    if (requireVehicles) appendVehicleIssues(issues, gameData, ALL_TEAM_KEYS);
     return { isReady: !issues.length, issues, reason: issues[0] || '', requiredTeamKeys: ALL_TEAM_KEYS, playerCount: countPlayers(players), capacity: 9 };
   }
   const issues = [];
@@ -130,11 +150,11 @@ export const getLobbyReadiness = (gameData, players, { requireVehicles = false }
         leaderDeviceTeams.set(deviceID, label);
       }
     }
-
-    if (requireVehicles && !gameData?.teamModels?.[teamKey]) {
-      issues.push(t('lobby.issues.needsVehicle', { team: label }));
-    }
   });
+
+  if (requireVehicles) {
+    appendVehicleIssues(issues, gameData, requiredTeamKeys);
+  }
 
   const capacity = PLAYER_CAPACITY[gameData?.nrOfPlayers];
   const playerCount = countPlayers(players);

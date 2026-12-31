@@ -64,6 +64,7 @@ export default {
     ninePlayers: 'The beta requires exactly nine players',
     hostIsLeader: 'The host must be one of the leader phones',
     needsVehicle: '{team} needs to select a vehicle',
+    differentVehicle: '{team} needs a different vehicle than {otherTeam}',
     needsPlayer: '{team} needs a player',
     needsLeaderPhone: '{team} needs a leader with a connected phone',
     oneLeader: '{team} must have exactly one leader',
