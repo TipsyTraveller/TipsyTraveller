@@ -64,6 +64,7 @@ export default {
     ninePlayers: 'De bèta vraagt precies negen spelers',
     hostIsLeader: 'De host moet een van de leidersgsm’s zijn',
     needsVehicle: '{team} moet nog een voertuig kiezen',
+    differentVehicle: '{team} moet een ander voertuig kiezen dan {otherTeam}',
     needsPlayer: '{team} heeft een speler nodig',
     needsLeaderPhone: '{team} heeft een leider met een verbonden gsm nodig',
     oneLeader: '{team} moet precies één leider hebben',

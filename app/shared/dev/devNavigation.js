@@ -43,7 +43,13 @@ export const getOpenGameID = () => {
  * Starts GameScreen directly with mock data, bypassing lobby and character selection entirely.
  */
 export const startInstantGameScreen = async ({
-  teamCount = 2, teamModels, duration = 'long', routeStops, devRoadblockTest = false, christmas = false,
+  teamCount = 2,
+  teamModels,
+  duration = 'long',
+  routeStops,
+  devRoadblockTest = false,
+  devMinotaurFinale = false,
+  christmas = false,
 } = {}) => {
   const isThreeTeams = teamCount === 3;
   const deviceID = await getOrCreateDevDeviceId();
@@ -115,6 +121,7 @@ export const startInstantGameScreen = async ({
     gameData: mockGameData,
     teamMembers: mockTeamMembers,
     ...(devRoadblockTest ? { devRoadblockTest: true } : {}),
+    ...(devMinotaurFinale ? { devMinotaurFinale: true } : {}),
   });
 };
 

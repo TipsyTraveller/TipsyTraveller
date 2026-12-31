@@ -12,6 +12,11 @@ export const GEO_GUESSR_CHALLENGE_TYPE = 'geoGuessr';
 export const GEO_GUESSR_PHOTO_SECONDS = 18;
 export const GEO_GUESSR_PIN_SECONDS = 20;
 export const GEO_GUESSR_SUCCESS_POINTS = 15;
+export const GEO_GUESSR_MIN_PENALTY_SIPS = 1;
+export const GEO_GUESSR_MAX_PENALTY_SIPS = 5;
+// Exclusive upper bounds (km) for 1, 2, 3, and 4 sips:
+// <100 -> 1, 100-199 -> 2, 200-499 -> 3, 500-999 -> 4, >=1000 -> 5.
+export const GEO_GUESSR_PENALTY_THRESHOLDS_KM = Object.freeze([100, 200, 500, 1000]);
 
 // Keep the legacy monument naming in the stored shape for multiplayer compatibility,
 // while classifying broader views so the duel can alternate between landmarks and places.
@@ -1453,6 +1458,23 @@ export const generateFallbackPin = (targetPosition, teamId, seed = '') => {
   };
 };
 
+export const getGeoGuessrPenaltySips = (distanceKm) => {
+  const distance = Number(distanceKm);
+  if (!Number.isFinite(distance)) return GEO_GUESSR_MAX_PENALTY_SIPS;
+  for (let index = 0; index < GEO_GUESSR_PENALTY_THRESHOLDS_KM.length; index += 1) {
+    if (distance < GEO_GUESSR_PENALTY_THRESHOLDS_KM[index]) return index + 1;
+  }
+  return GEO_GUESSR_MAX_PENALTY_SIPS;
+};
+
+export const getGeoGuessrTeamPenaltySips = ({ guess, isWinner = false } = {}) => {
+  if (isWinner) return 0;
+  if (guess && guess.penaltySips !== null && guess.penaltySips !== undefined && Number.isFinite(Number(guess.penaltySips))) {
+    return Math.max(0, Math.min(GEO_GUESSR_MAX_PENALTY_SIPS, Math.round(Number(guess.penaltySips))));
+  }
+  return getGeoGuessrPenaltySips(guess?.distanceKm);
+};
+
 export const evaluateGeoGuessrGuesses = ({
   guesses = {},
   requiredTeamIds = [],
@@ -1492,6 +1514,13 @@ export const evaluateGeoGuessrGuesses = ({
   const winnerTeamIds = entries
     .filter(([, guess]) => guess.distanceKm === bestDistanceKm)
     .map(([teamId]) => teamId);
+
+  entries.forEach(([teamId, guess]) => {
+    finalGuesses[teamId] = {
+      ...guess,
+      penaltySips: winnerTeamIds.includes(teamId) ? 0 : getGeoGuessrPenaltySips(guess.distanceKm),
+    };
+  });
 
   return {
     guesses: finalGuesses,

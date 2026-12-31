@@ -1,12 +1,13 @@
 import { useEffect } from 'react';
 import { Platform } from 'react-native';
-import { get, onValue, ref, update } from 'firebase/database';
+import { get, onValue, ref, runTransaction, update } from 'firebase/database';
 import { db } from '../../../firebaseConfig';
 import { loadChristmasRoomSnapshot } from '../christmas/christmasPlanStorage';
 import { getTeamLabel } from '../../GameScreen/constants/gamePieces';
 import { isChristmasGame } from '../../GameScreen/constants/christmasEvent';
 import { getModelOptionsForGame } from '../../GameScreen/constants/modelOptions';
 import { isTeamNameValidForGame } from '../../CharacterSelection/teamName';
+import { getInitialVehicleIndex, transactVehicleSelection } from '../../CharacterSelection/vehicleSelection';
 import { roomRulesFromSettings } from '../../GameScreen/constants/roomRules';
 import { joinRoomTransaction, restoreHostConnection, startCharacterSelection } from '../../Lobby/lobbyService';
 import { ALL_TEAM_KEYS, findPlayerByDevice, getLobbyReadiness } from '../../Lobby/lobbyState';
@@ -83,10 +84,21 @@ const pickVehicle = async (game, deviceID) => {
     : (isChristmasGame(game)
       ? CHRISTMAS_TEST_TEAM_NAMES[teamIndex % CHRISTMAS_TEST_TEAM_NAMES.length]
       : getTeamLabel(game, own.teamKey));
-  await update(ref(db, `games/${TEST_ROOM}`), {
-    [`teamModels/${own.teamKey}`]: modelOptions[teamIndex % modelOptions.length].id,
-    [`teamNames/${own.teamKey}`]: teamName,
+  const modelIndex = getInitialVehicleIndex({
+    gameData: game,
+    modelOptions,
+    teamKey: own.teamKey,
   });
+  const chosenModel = modelOptions[modelIndex] || modelOptions[0];
+  await transactVehicleSelection(
+    (updater) => runTransaction(ref(db, `games/${TEST_ROOM}`), updater, { applyLocally: false }),
+    {
+      teamKey: own.teamKey,
+      modelId: chosenModel.id,
+      teamName,
+      allowedModelIds: modelOptions.map((model) => model.id),
+    }
+  );
 };
 
 const joinRoom = async (gameData, deviceID) => {

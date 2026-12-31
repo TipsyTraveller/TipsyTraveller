@@ -108,7 +108,9 @@ Stages:
    toward the result. Teams with no submission receive a fallback guess. Local
    games pass the device between teams.
 3. `result`: reveal the target, connect guesses, display distances, award the closest
-   team 15 points, and assign the difficulty-scaled two-sip base penalty to losing teams.
+   team 15 points, and assign each losing team 1–5 sips based on its own distance in km
+   from the target (`< 100` → 1, `< 200` → 2, `< 500` → 3, `< 1000` → 4, `>= 1000` → 5,
+   fixed across difficulties and snapshotted on each evaluated guess as `penaltySips`).
 
 `challengeRound` stores the selected player/word or duel stage, server-adjusted start
 time, results, awarded points, the resolved penalty, and the drink award ID. New
@@ -198,11 +200,15 @@ max 15). When the timer runs out, the round fails automatically and awards zero.
 A team that passes the scheduled stop does not play its charades card: nothing is
 carried over to the finish.
 
-For Blinde Synchroon-Slok the active leader starts a shared 15-second countdown.
-The TV displays the countdown while the active team counts silently with eyes
-closed, takes one sip, and sets down their glasses. After the countdown each
-opposing team leader votes yes if at most one second passed between the first and
-last glass touching down. The active team sees each vote and any changes. The
+For Blinde Synchroon-Slok the whole active team plays simultaneously. Before the
+active leader starts the shared 15-second countdown (`stage: 'ready'`), opposing
+team leaders see `BetPanel` and can place party bets. Starting the timer closes
+betting and switches opposing leaders to the countdown and watching view. The TV
+and opposing phones display the countdown while every active teammate counts
+silently with eyes closed, takes one sip, and sets down their glass. After the
+countdown each opposing team leader votes yes if at least 3 of 4 active teammates
+(`total - 1` for teams of 3+, all for teams of 2) set their glasses down within
+one second of each other. The active team sees each vote and any changes. The
 jury can discuss and change its votes while the outcome is open. Changing a vote
 clears its confirmation and any agreement to accept a split. The round resolves
 when both leaders confirm matching votes or both explicitly accept the split
@@ -210,8 +216,9 @@ verdict. If a jury team stays silent for 20 seconds after the countdown, the hos
 may step in for that team (`hostOverrideSynchronizedSip`). Two confirmed yes votes
 award 10 points (`ResultSign` notes the 1 sip was already taken). An accepted split
 or two no votes award zero points and add one extra sip per active player, on top
-of the sip taken during the round (`ResultSign` shows the 1 extra sip). The host
-screen is a read-only display. This round uses jury votes in place of party bets.
+of the sip taken during the round (`ResultSign` shows the 1 extra sip). Any party
+bets placed before the countdown settle atomically on resolution and appear on
+`ResultSign`. The host screen is a read-only display.
 
 Hive Mind names a player from another team on the phone and TV to supply a
 category while the active team tries to say a matching word (at least two

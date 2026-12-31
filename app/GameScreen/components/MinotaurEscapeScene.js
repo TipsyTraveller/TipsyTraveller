@@ -1,26 +1,33 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, Image, Platform, StyleSheet, View } from 'react-native';
+import { useTranslation } from '../../shared/i18n/useTranslation';
 
-const SPARKS = Array.from({ length: 28 }, (_, index) => ({
+const SPARKS = Array.from({ length: 24 }, (_, index) => ({
   x: 12 + (index * 37) % 76,
   y: 12 + (index * 19) % 36,
-  color: ['#ffcc77', '#77e2d4', '#fff4d3', '#f59378'][index % 4],
+  color: ['#E7B44C', '#1BA39C', '#FAF3E0', '#D97B66'][index % 4],
   angle: index * 2.4,
 }));
+const BASE_HEIGHT = 196;
 
-/** Lightweight stage animation using the same vehicle artwork as the podium. */
-export default function MinotaurEscapeScene({ pieces, escaped = false, onComplete }) {
+/** Calm Touring-Club styled gate animation matching the app's muted palette. */
+export default function MinotaurEscapeScene({ pieces = [], escaped = false, compact = false, onComplete }) {
+  const { t } = useTranslation();
   const clock = useRef(new Animated.Value(0)).current;
   const [reduceMotion, setReduceMotion] = useState(false);
-  const [width, setWidth] = useState(600);
+  const [width, setWidth] = useState(480);
   const completion = useRef(onComplete);
   completion.current = onComplete;
+
   useEffect(() => {
     let mounted = true;
-    AccessibilityInfo.isReduceMotionEnabled().then((value) => { if (mounted) setReduceMotion(value); });
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then((value) => { if (mounted) setReduceMotion(Boolean(value)); })
+      .catch(() => {});
     const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduceMotion);
     return () => { mounted = false; subscription.remove(); };
   }, []);
+
   useEffect(() => {
     clock.setValue(0);
     if (!escaped) return undefined;
@@ -29,63 +36,297 @@ export default function MinotaurEscapeScene({ pieces, escaped = false, onComplet
       completion.current?.();
       return undefined;
     }
-    const animation = Animated.timing(clock, { toValue: 1, duration: 3600, easing: Easing.linear, useNativeDriver: Platform.OS !== 'web' });
+    const animation = Animated.timing(clock, {
+      toValue: 1,
+      duration: 3200,
+      easing: Easing.linear,
+      useNativeDriver: Platform.OS !== 'web',
+    });
     animation.start(({ finished }) => { if (finished) completion.current?.(); });
     return () => animation.stop();
   }, [clock, escaped, reduceMotion]);
+
   const during = (inputRange, outputRange) => clock.interpolate({ inputRange, outputRange, extrapolate: 'clamp' });
-  return <View style={styles.scene} onLayout={(event) => setWidth(event.nativeEvent.layout.width)} accessibilityLabel={escaped ? 'De poort gaat open. Jullie voertuigen rijden Athene binnen onder het vuurwerk.' : 'De bronzen poort van het labyrint onder de sterrenhemel.'}>
-    {SPARKS.slice(0, 15).map((spark, index) => <View key={`star${index}`} style={[styles.star, { left: `${spark.x}%`, top: `${spark.y}%`, opacity: .25 + (index % 3) * .2 }]} />)}
-    <View style={styles.moon} />
-    <View style={styles.acropolis}><View style={styles.templeRoof} /><View style={styles.templeColumns}>{[0, 1, 2, 3, 4].map((id) => <View key={id} style={styles.templeColumn} />)}</View></View>
-    <View style={styles.road} />
-    <View style={styles.gateGlow} />
-    <View style={styles.gate}>
-      <View style={styles.lintel}><View style={styles.greekKey} /></View>
-      <View style={[styles.column, { left: -12 }]} />
-      <View style={[styles.column, { right: -12 }]} />
-      <View style={styles.doorway}>
-        <Animated.View style={[styles.door, { left: 0, transform: [{ translateX: during([0, .35, 1], [0, -85, -85]) }] }]}><View style={styles.doorMedallion} /></Animated.View>
-        <Animated.View style={[styles.door, { right: 0, transform: [{ translateX: during([0, .35, 1], [0, 85, 85]) }] }]}><View style={styles.doorMedallion} /></Animated.View>
+  const height = compact ? 104 : BASE_HEIGHT;
+  const stageScale = compact ? height / BASE_HEIGHT : 1;
+  const accessibilityLabel = !escaped
+    ? t('hud.finale.sceneClosedA11y')
+    : pieces.length > 0
+      ? t('hud.finale.sceneEscapedA11y')
+      : t('hud.finale.sceneFinishedEmptyA11y');
+
+  return (
+    <View
+      style={[styles.scene, { height }]}
+      onLayout={(event) => {
+        const nextWidth = event.nativeEvent.layout.width;
+        if (nextWidth > 0) setWidth(nextWidth);
+      }}
+      accessibilityLabel={accessibilityLabel}
+    >
+      <View
+        style={[
+          styles.stage,
+          compact && {
+            width: width / stageScale,
+            transform: [{ scale: stageScale }],
+          },
+        ]}
+      >
+        {SPARKS.slice(0, 12).map((spark, index) => (
+          <View
+            key={`star${index}`}
+            style={[styles.star, { left: `${spark.x}%`, top: `${spark.y}%`, opacity: 0.25 + (index % 3) * 0.18 }]}
+          />
+        ))}
+        <View style={styles.moon} />
+        <View style={styles.acropolis}>
+          <View style={styles.templeRoof} />
+          <View style={styles.templeColumns}>
+            {[0, 1, 2, 3, 4].map((id) => <View key={id} style={styles.templeColumn} />)}
+          </View>
+        </View>
+        <View style={styles.horizon} />
+        <View style={styles.road} />
+        <View style={styles.roadDash} />
+        <View style={styles.gateGlow} />
+        <View style={styles.gate}>
+          <View style={styles.lintel}><View style={styles.greekKey} /></View>
+          <View style={[styles.column, { left: -10 }]} />
+          <View style={[styles.column, { right: -10 }]} />
+          <View style={styles.doorway}>
+            <Animated.View style={[styles.door, { left: 0, transform: [{ translateX: during([0, 0.35, 1], [0, -78, -78]) }] }]}>
+              <View style={styles.doorMedallion} />
+            </Animated.View>
+            <Animated.View style={[styles.door, { right: 0, transform: [{ translateX: during([0, 0.35, 1], [0, 78, 78]) }] }]}>
+              <View style={styles.doorMedallion} />
+            </Animated.View>
+          </View>
+        </View>
+        {[0, 1].map((side) => (
+          <View key={side} style={[styles.torch, { left: side ? '76%' : '22%' }]}>
+            <View style={styles.flame} />
+          </View>
+        ))}
+        {escaped && pieces.map((piece, index) => {
+          const stageWidth = compact ? width / stageScale : width;
+          const lane = (index - (pieces.length - 1) / 2) * Math.min(104, stageWidth / 3.2);
+          const offset = Math.min(index * 0.06, 0.12);
+          return (
+            <Animated.View
+              key={piece.id}
+              style={[
+                styles.car,
+                {
+                  left: stageWidth / 2 - 74,
+                  opacity: during([0, 0.22 + offset, 0.3 + offset, 1], [0, 0, 1, 1]),
+                  transform: [
+                    { translateY: during([0, 0.26 + offset, 0.85 + offset, 1], [-58, -58, 6, 6]) },
+                    { translateX: during([0, 0.26 + offset, 0.85 + offset, 1], [0, 0, lane, lane]) },
+                    { scale: during([0, 0.26 + offset, 0.85 + offset, 1], [0.14, 0.14, 0.86, 0.86]) },
+                  ],
+                },
+              ]}
+            >
+              <View style={styles.carShadow} />
+              <Image source={piece.model?.image} resizeMode="contain" style={styles.carImage} />
+            </Animated.View>
+          );
+        })}
+        {escaped && SPARKS.map((spark, index) => (
+          <Animated.View
+            key={index}
+            style={[
+              styles.spark,
+              {
+                backgroundColor: spark.color,
+                left: `${spark.x}%`,
+                top: `${spark.y}%`,
+                opacity: during([0, 0.38, 0.56, 0.85, 1], [0, 0, 0.9, 0.9, 0.45]),
+                transform: [
+                  { translateX: during([0, 0.38, 1], [0, 0, Math.cos(spark.angle) * 50]) },
+                  { translateY: during([0, 0.38, 1], [0, 0, Math.sin(spark.angle) * 40 + 26]) },
+                  { rotate: `${index * 29}deg` },
+                ],
+              },
+            ]}
+          />
+        ))}
       </View>
     </View>
-    {[0, 1].map((side) => <View key={side} style={[styles.torch, { left: side ? '77%' : '21%' }]}><View style={styles.flame} /></View>)}
-    {escaped && pieces.map((piece, index) => {
-      const lane = (index - (pieces.length - 1) / 2) * Math.min(115, width / 3.2);
-      const offset = index * .06;
-      return <Animated.View key={piece.id} style={[styles.car, { left: width / 2 - 85, opacity: during([0, .22 + offset, .3 + offset, 1], [0, 0, 1, 1]), transform: [
-        { translateY: during([0, .26 + offset, .85 + offset, 1], [-70, -70, 8, 8]) },
-        { translateX: during([0, .26 + offset, .85 + offset, 1], [0, 0, lane, lane]) },
-        { scale: during([0, .26 + offset, .85 + offset, 1], [.12, .12, .9, .9]) },
-      ] }]}><View style={styles.carShadow} /><Image source={piece.model?.image} resizeMode="contain" style={styles.carImage} /></Animated.View>;
-    })}
-    {escaped && SPARKS.map((spark, index) => <Animated.View key={index} style={[styles.spark, { backgroundColor: spark.color, left: `${spark.x}%`, top: `${spark.y}%`, opacity: during([0, .4, .58, .85, 1], [0, 0, 1, 1, .6]), transform: [
-      { translateX: during([0, .4, 1], [0, 0, Math.cos(spark.angle) * 55]) },
-      { translateY: during([0, .4, 1], [0, 0, Math.sin(spark.angle) * 45 + 30]) },
-      { rotate: `${index * 29}deg` },
-    ] }]} />)}
-  </View>;
+  );
 }
+
+const SLATE = '#1B2836';
+
 const styles = StyleSheet.create({
-  scene: { width: '100%', height: 245, overflow: 'hidden', backgroundColor: '#0a1724', borderRadius: 16 },
-  star: { position: 'absolute', width: 2, height: 2, borderRadius: 1, backgroundColor: '#fff3d4' },
-  moon: { position: 'absolute', right: '16%', top: 24, width: 35, height: 35, borderRadius: 18, backgroundColor: '#f4ddb0', opacity: .85 },
-  acropolis: { position: 'absolute', left: '12%', top: 54, width: 94, opacity: .32 },
-  templeRoof: { height: 0, borderLeftWidth: 47, borderRightWidth: 47, borderBottomWidth: 16, borderLeftColor: 'transparent', borderRightColor: 'transparent', borderBottomColor: '#e8b966' },
-  templeColumns: { flexDirection: 'row', justifyContent: 'space-around', borderTopWidth: 5, borderBottomWidth: 5, borderColor: '#e8b966' },
-  templeColumn: { width: 8, height: 25, backgroundColor: '#e8b966' },
-  road: { position: 'absolute', bottom: -180, left: '20%', width: '60%', height: 300, backgroundColor: '#21313a', transform: [{ rotate: '45deg' }], borderWidth: 1, borderColor: '#45616a' },
-  gateGlow: { position: 'absolute', top: 66, left: '35%', width: '30%', height: 160, backgroundColor: '#e7aa3c', opacity: .12, borderRadius: 80 },
-  gate: { position: 'absolute', top: 55, left: '50%', marginLeft: -88, width: 176, height: 144 },
-  lintel: { position: 'absolute', top: -12, left: -26, width: 228, height: 28, borderTopWidth: 4, borderBottomWidth: 4, borderColor: '#edc984', backgroundColor: '#a77c43', zIndex: 3 },
-  greekKey: { marginHorizontal: 10, marginTop: 4, borderWidth: 2, borderColor: '#574427', height: 11 },
-  column: { position: 'absolute', top: 10, bottom: 0, width: 25, backgroundColor: '#b99762', borderLeftWidth: 5, borderRightWidth: 5, borderColor: '#ddbd83', zIndex: 3 },
-  doorway: { position: 'absolute', top: 16, left: 13, right: 13, bottom: 0, backgroundColor: '#efcf80', overflow: 'hidden' },
-  door: { position: 'absolute', width: '50%', height: '100%', backgroundColor: '#533e2a', borderWidth: 3, borderColor: '#b89353', alignItems: 'center', justifyContent: 'center' },
-  doorMedallion: { width: 26, height: 44, borderWidth: 3, borderColor: '#a98444', transform: [{ rotate: '45deg' }] },
-  torch: { position: 'absolute', top: 131, width: 5, height: 34, backgroundColor: '#856d46' },
-  flame: { position: 'absolute', top: -15, left: -5, width: 15, height: 23, borderRadius: 10, backgroundColor: '#ffcb68', borderWidth: 3, borderColor: '#e78940' },
-  car: { position: 'absolute', top: 121, width: 170, height: 110, zIndex: 5 },
-  carImage: { width: '100%', height: '100%' }, carShadow: { position: 'absolute', bottom: 3, left: 20, right: 20, height: 15, borderRadius: 70, backgroundColor: '#0009' },
-  spark: { position: 'absolute', width: 3, height: 9, borderRadius: 2, zIndex: 6 },
+  scene: {
+    width: '100%',
+    height: BASE_HEIGHT,
+    overflow: 'hidden',
+    backgroundColor: '#223144',
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: '#2C3E50',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stage: { width: '100%', height: BASE_HEIGHT },
+  star: { position: 'absolute', width: 2.5, height: 2.5, borderRadius: 1.5, backgroundColor: '#FAF3E0' },
+  moon: {
+    position: 'absolute',
+    right: '14%',
+    top: 16,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: '#F3E5C2',
+    opacity: 0.9,
+  },
+  acropolis: { position: 'absolute', left: '10%', top: 38, width: 82, opacity: 0.35 },
+  templeRoof: {
+    height: 0,
+    borderLeftWidth: 41,
+    borderRightWidth: 41,
+    borderBottomWidth: 14,
+    borderLeftColor: 'transparent',
+    borderRightColor: 'transparent',
+    borderBottomColor: '#D8CCB2',
+  },
+  templeColumns: {
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    borderTopWidth: 3.5,
+    borderBottomWidth: 3.5,
+    borderColor: '#D8CCB2',
+  },
+  templeColumn: { width: 7, height: 20, backgroundColor: '#D8CCB2' },
+  horizon: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 48,
+    backgroundColor: '#2E4352',
+    borderTopWidth: 2,
+    borderColor: SLATE,
+  },
+  road: {
+    position: 'absolute',
+    bottom: -175,
+    left: '23%',
+    width: '54%',
+    height: 245,
+    backgroundColor: '#3B4652',
+    transform: [{ rotate: '45deg' }],
+    borderWidth: 2,
+    borderColor: SLATE,
+  },
+  roadDash: {
+    position: 'absolute',
+    bottom: 10,
+    left: '50%',
+    marginLeft: -3,
+    width: 6,
+    height: 22,
+    borderRadius: 2,
+    backgroundColor: '#E8DCC2',
+    opacity: 0.75,
+  },
+  gateGlow: {
+    position: 'absolute',
+    top: 38,
+    left: '36%',
+    width: '28%',
+    height: 126,
+    backgroundColor: '#E7B44C',
+    opacity: 0.14,
+    borderRadius: 64,
+  },
+  gate: { position: 'absolute', top: 34, left: '50%', marginLeft: -76, width: 152, height: 120 },
+  lintel: {
+    position: 'absolute',
+    top: -10,
+    left: -20,
+    width: 192,
+    height: 24,
+    borderWidth: 2,
+    borderColor: SLATE,
+    borderRadius: 5,
+    backgroundColor: '#C8B085',
+    zIndex: 3,
+    justifyContent: 'center',
+  },
+  greekKey: { marginHorizontal: 10, borderWidth: 1.5, borderColor: '#5B4930', height: 8, borderRadius: 2 },
+  column: {
+    position: 'absolute',
+    top: 10,
+    bottom: 0,
+    width: 22,
+    backgroundColor: '#E4D8BE',
+    borderWidth: 2,
+    borderColor: SLATE,
+    zIndex: 3,
+  },
+  doorway: {
+    position: 'absolute',
+    top: 14,
+    left: 11,
+    right: 11,
+    bottom: 0,
+    backgroundColor: '#E7C883',
+    borderWidth: 2,
+    borderColor: SLATE,
+    overflow: 'hidden',
+  },
+  door: {
+    position: 'absolute',
+    width: '50%',
+    height: '100%',
+    backgroundColor: '#6B4F37',
+    borderWidth: 2,
+    borderColor: SLATE,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  doorMedallion: {
+    width: 18,
+    height: 30,
+    backgroundColor: '#B89457',
+    borderWidth: 1.5,
+    borderColor: SLATE,
+    transform: [{ rotate: '45deg' }],
+  },
+  torch: {
+    position: 'absolute',
+    top: 102,
+    width: 6,
+    height: 30,
+    backgroundColor: '#7C6245',
+    borderWidth: 1.5,
+    borderColor: SLATE,
+  },
+  flame: {
+    position: 'absolute',
+    top: -13,
+    left: -4.5,
+    width: 12,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: '#E7B44C',
+    borderWidth: 1.5,
+    borderColor: '#C46841',
+  },
+  car: { position: 'absolute', top: 90, width: 148, height: 96, zIndex: 5 },
+  carImage: { width: '100%', height: '100%' },
+  carShadow: {
+    position: 'absolute',
+    bottom: 4,
+    left: 18,
+    right: 18,
+    height: 12,
+    borderRadius: 60,
+    backgroundColor: 'rgba(17, 25, 38, 0.45)',
+  },
+  spark: { position: 'absolute', width: 4, height: 8, borderRadius: 2, zIndex: 6 },
 });

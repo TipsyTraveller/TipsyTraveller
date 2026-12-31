@@ -7,6 +7,7 @@ import {
   COUNTRY_WORD_CHALLENGE_TYPE,
   GEO_GUESSR_CHALLENGE_ID,
   GEO_GUESSR_CHALLENGE_TYPE,
+  getGeoGuessrTeamPenaltySips,
   getResolvedPenaltySips,
   PERSONAL_MATCH_CHALLENGE_TYPE,
   SIZE_IT_UP_CHALLENGE_TYPE,
@@ -45,7 +46,7 @@ export const canBet = (gameplay, teamId) => Boolean(
   && gameplay.challengeRound.activityKind !== WEATHER_SIPS
   // The Drink Butler outcome comes a round later, so there is nothing to bet on yet.
   && gameplay.challengeRound.kind !== DRINK_BUTLER_KIND
-  && gameplay.challengeRound.activityKind !== SYNCHRONIZED_SIP
+  && (gameplay.challengeRound.activityKind !== SYNCHRONIZED_SIP || gameplay.challengeRound.stage === 'ready')
   && (gameplay.challengeRound.activityKind !== HIVE_MIND
     || (gameplay.challengeRound.stage === 'playing' && !(gameplay.challengeRound.hiveMisses > 0)))
   && (gameplay.challengeRound.type !== QUIZ_CHALLENGE_TYPE || gameplay.challengeRound.stage === 'answering')
@@ -181,14 +182,17 @@ export const getResultVerdict = (challenge, getLabel) => {
 /** Arrows after a challenge: who did it large, below it one short line with what happened and who drinks. */
 export const getResultDrinks = ({ bets = [], challenge, difficulty, getLabel, teamId }) => {
   if (isFinishedDuel(challenge)) {
-    const sips = getResolvedPenaltySips(challenge, difficulty);
     return Object.entries(challenge.guesses)
-      .filter(([id]) => sips > 0 && !(challenge.winnerTeamIds || []).includes(id))
+      .filter(([id]) => !(challenge.winnerTeamIds || []).includes(id))
       .sort(([left], [right]) => left.localeCompare(right))
       .map(([id, guess]) => ({
-        key: id, teamId: id, name: getLabel(id), sips,
+        key: id,
+        teamId: id,
+        name: getLabel(id),
+        sips: getGeoGuessrTeamPenaltySips({ guess, isWinner: false }),
         reason: t('party.drinks.duelMiss', { distance: guess.distanceKm, team: getLabel(id) }),
-      }));
+      }))
+      .filter(({ sips }) => sips > 0);
   }
   // Sips are for a whole team, so the name of the team says enough.
   const describeTeam = (id) => t('party.drinks.teamDrinks', { team: getLabel(id) });

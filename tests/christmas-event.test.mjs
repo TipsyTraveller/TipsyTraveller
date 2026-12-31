@@ -8,6 +8,16 @@ import {
   normalizeTeamName,
 } from '../app/CharacterSelection/teamName.js';
 import {
+  getInitialVehicleIndex,
+  getTakenVehicleOwners,
+  getVehicleTakenByTeam,
+  hasDuplicateTeamModels,
+  isTeamSelectionReady,
+  reduceVehicleSelection,
+  transactVehicleSelection,
+} from '../app/CharacterSelection/vehicleSelection.js';
+import { getLobbyReadiness } from '../app/Lobby/lobbyState.js';
+import {
   buildChristmasRoute, buildChristmasScenario, CHRISTMAS_DETOUR_CARDS, isChristmasGame, withPartyRules,
 } from '../app/GameScreen/constants/christmasEvent.js';
 import {
@@ -603,13 +613,29 @@ test('the result sign covers every kind of challenge, with its answer', (context
   );
 
   const duel = {
-    type: 'geoGuessr', stage: 'result', winnerTeamIds: ['team2'], monumentName: 'Atomium', monumentCity: 'Brussel', resolvedPenaltySips: 2,
+    type: 'geoGuessr', stage: 'result', winnerTeamIds: ['team2'], monumentName: 'Atomium', monumentCity: 'Brussel', resolvedPenaltySips: 5,
     guesses: { team1: { distanceKm: 900 }, team2: { distanceKm: 40 }, team3: { distanceKm: 120 } },
   };
   assert.deepEqual(verdict(duel), [true, 'Team 2 wint!', 'Atomium, Brussel']);
   assert.deepEqual(getResultDrinks({ challenge: duel, getLabel, teamId: 'team1' }).map(({ name, reason, sips }) => [name, reason, sips]), [
-    ['Team 1', '900 km ernaast: Team 1 drinkt', 2], ['Team 3', '120 km ernaast: Team 3 drinkt', 2],
+    ['Team 1', '900 km ernaast: Team 1 drinkt', 4], ['Team 3', '120 km ernaast: Team 3 drinkt', 2],
   ]);
+  assert.deepEqual(
+    getResultDrinks({
+      challenge: { ...duel, guesses: { team1: { distanceKm: 1000 }, team2: { distanceKm: 40 }, team3: { distanceKm: 200 } } },
+      getLabel,
+      teamId: 'team1',
+    }).map(({ name, sips }) => [name, sips]),
+    [['Team 1', 5], ['Team 3', 3]]
+  );
+  assert.deepEqual(
+    getResultDrinks({
+      challenge: { ...duel, guesses: { team1: { distanceKm: 60 }, team2: { distanceKm: 40 } } },
+      getLabel,
+      teamId: 'team1',
+    }).map(({ name, sips }) => [name, sips]),
+    [['Team 1', 1]]
+  );
 });
 
 test('party sips are for whole teams and a guessed team match costs nothing', () => {
@@ -879,4 +905,280 @@ test('getTopDrinkers ranks individual drinkers across teams and assigns shared r
     { name: 'Cas', drinks: 8, rank: 1 },
     { name: 'Bram', drinks: 5, rank: 3 },
   ]);
+});
+
+test('Christmas rooms prevent teams from choosing the same vehicle while normal rooms allow it', () => {
+  const christmasModels = [
+    { id: 'reindeer_quad' },
+    { id: 'sleigh_hotrod' },
+    { id: 'gluhwein_truck' },
+  ];
+  const allowedModelIds = christmasModels.map((model) => model.id);
+  const christmasRooms = [
+    { event: 'christmas', nrOfPlayers: '9-12', status: 'characterSelection' },
+    { eventScenario: buildChristmasScenario(), nrOfPlayers: '9-12', status: 'characterSelection' },
+    { betaScenario: buildChristmasScenario(), nrOfPlayers: '9-12', status: 'characterSelection' },
+  ];
+
+  for (const baseRoom of christmasRooms) {
+    const first = reduceVehicleSelection(baseRoom, {
+      teamKey: 'team1',
+      modelId: 'sleigh_hotrod',
+      teamName: 'De Elfen',
+      allowedModelIds,
+    });
+    assert.equal(first.outcome.ok, true);
+    assert.equal(first.nextGame.teamModels.team1, 'sleigh_hotrod');
+
+    assert.equal(getVehicleTakenByTeam(first.nextGame, 'sleigh_hotrod', 'team1'), null);
+    assert.equal(getVehicleTakenByTeam(first.nextGame, 'sleigh_hotrod', 'team2'), 'team1');
+    assert.deepEqual(getTakenVehicleOwners(first.nextGame, 'team2'), { sleigh_hotrod: 'team1' });
+    assert.equal(hasDuplicateTeamModels(first.nextGame), false);
+    assert.equal(isTeamSelectionReady(first.nextGame, 'team1'), true);
+
+    // Another team cannot claim the same Christmas ride.
+    const duplicate = reduceVehicleSelection(first.nextGame, {
+      teamKey: 'team2',
+      modelId: 'sleigh_hotrod',
+      teamName: 'Rendieren',
+      allowedModelIds,
+    });
+    assert.equal(duplicate.nextGame, undefined);
+    assert.deepEqual(duplicate.outcome, {
+      ok: false,
+      code: 'vehicle_taken',
+      takenByTeam: 'team1',
+      takenByLabel: 'De Elfen',
+    });
+
+    // The owning team can still rename itself while keeping its own ride.
+    const renamed = reduceVehicleSelection(first.nextGame, {
+      teamKey: 'team1',
+      modelId: 'sleigh_hotrod',
+      teamName: 'Super Elfen',
+      allowedModelIds,
+    });
+    assert.equal(renamed.outcome.ok, true);
+    assert.equal(renamed.nextGame.teamNames.team1, 'Super Elfen');
+
+    // Switching rides releases the previous one so another team can take it.
+    const switched = reduceVehicleSelection(renamed.nextGame, {
+      teamKey: 'team1',
+      modelId: 'gluhwein_truck',
+      teamName: 'Super Elfen',
+      allowedModelIds,
+    });
+    assert.equal(switched.outcome.ok, true);
+    assert.equal(getVehicleTakenByTeam(switched.nextGame, 'sleigh_hotrod', 'team2'), null);
+
+    const claimed = reduceVehicleSelection(switched.nextGame, {
+      teamKey: 'team2',
+      modelId: 'sleigh_hotrod',
+      teamName: 'Rendieren',
+      allowedModelIds,
+    });
+    assert.equal(claimed.outcome.ok, true);
+    assert.equal(claimed.nextGame.teamModels.team2, 'sleigh_hotrod');
+
+    // Already-duplicated state is flagged as not ready.
+    const forcedDuplicate = {
+      ...claimed.nextGame,
+      teamModels: { team1: 'reindeer_quad', team2: 'reindeer_quad', team3: 'gluhwein_truck' },
+      teamNames: { team1: 'A', team2: 'B', team3: 'C' },
+    };
+    assert.equal(hasDuplicateTeamModels(forcedDuplicate), true);
+    assert.equal(isTeamSelectionReady(forcedDuplicate, 'team1'), false);
+    assert.equal(isTeamSelectionReady(forcedDuplicate, 'team2'), false);
+    assert.equal(isTeamSelectionReady(forcedDuplicate, 'team3'), true);
+  }
+
+  // Normal rooms still allow two teams to pick the same vehicle.
+  const normalRoom = { duration: 'long', nrOfPlayers: '1-4', status: 'characterSelection' };
+  const normalFirst = reduceVehicleSelection(normalRoom, {
+    teamKey: 'team1',
+    modelId: 'barrel_roadster',
+    teamName: 'Team 1',
+  });
+  const normalSecond = reduceVehicleSelection(normalFirst.nextGame, {
+    teamKey: 'team2',
+    modelId: 'barrel_roadster',
+    teamName: 'Team 2',
+  });
+  assert.equal(normalSecond.outcome.ok, true);
+  assert.equal(normalSecond.nextGame.teamModels.team1, 'barrel_roadster');
+  assert.equal(normalSecond.nextGame.teamModels.team2, 'barrel_roadster');
+  assert.equal(hasDuplicateTeamModels(normalSecond.nextGame), false);
+
+  // Selections are rejected once the room leaves characterSelection.
+  const closed = reduceVehicleSelection(
+    { event: 'christmas', nrOfPlayers: '9-12', status: 'game' },
+    { teamKey: 'team1', modelId: 'reindeer_quad', teamName: 'De Elfen', allowedModelIds }
+  );
+  assert.equal(closed.nextGame, undefined);
+  assert.equal(closed.outcome.code, 'closed');
+});
+
+test('concurrent Christmas vehicle picks commit at most once and cold caches retry cleanly', async () => {
+  let state = { event: 'christmas', nrOfPlayers: '9-12', status: 'characterSelection' };
+  let revision = 0;
+  const transact = async (updater) => {
+    const before = revision;
+    let next = updater(structuredClone(state));
+    await Promise.resolve();
+    if (before !== revision) next = updater(structuredClone(state));
+    if (next === undefined) return { committed: false };
+    state = structuredClone(next);
+    revision += 1;
+    return { committed: true };
+  };
+
+  const results = await Promise.all([
+    transactVehicleSelection(transact, {
+      teamKey: 'team1',
+      modelId: 'reindeer_quad',
+      teamName: 'De Elfen',
+    }),
+    transactVehicleSelection(transact, {
+      teamKey: 'team2',
+      modelId: 'reindeer_quad',
+      teamName: 'Kerstballen',
+    }),
+  ]);
+
+  assert.equal(results.filter((result) => result.ok).length, 1);
+  const rejected = results.find((result) => !result.ok);
+  assert.equal(rejected.code, 'vehicle_taken');
+  assert.equal(rejected.takenByTeam, 'team1');
+  assert.equal(rejected.takenByLabel, 'De Elfen');
+  assert.deepEqual(state.teamModels, { team1: 'reindeer_quad' });
+
+  // Cold RTDB cache first calls updater with null, then retries with server data.
+  let coldCalls = 0;
+  const coldTransact = async (updater) => {
+    coldCalls += 1;
+    const first = updater(null);
+    assert.equal(first, null);
+    coldCalls += 1;
+    const retried = updater(structuredClone(state));
+    assert.ok(retried);
+    state = structuredClone(retried);
+    return { committed: true };
+  };
+  const coldResult = await transactVehicleSelection(coldTransact, {
+    teamKey: 'team2',
+    modelId: 'sleigh_hotrod',
+    teamName: 'Kerstballen',
+  });
+  assert.equal(coldCalls, 2);
+  assert.equal(coldResult.ok, true);
+  assert.equal(state.teamModels.team2, 'sleigh_hotrod');
+
+  // Truly missing room returns unavailable even though writing null commits.
+  const missingResult = await transactVehicleSelection(
+    async (updater) => {
+      assert.equal(updater(null), null);
+      return { committed: true };
+    },
+    { teamKey: 'team1', modelId: 'reindeer_quad', teamName: 'De Elfen' }
+  );
+  assert.deepEqual(missingResult, { ok: false, code: 'unavailable' });
+});
+
+test('getInitialVehicleIndex skips taken Christmas vehicles and spreads teams cleanly', () => {
+  const models = [
+    { id: 'reindeer_quad' },
+    { id: 'sleigh_hotrod' },
+    { id: 'gluhwein_truck' },
+  ];
+  const emptyChristmas = { event: 'christmas', nrOfPlayers: '9-12' };
+  assert.equal(getInitialVehicleIndex({ gameData: emptyChristmas, modelOptions: models, teamKey: 'team1' }), 0);
+  assert.equal(getInitialVehicleIndex({ gameData: emptyChristmas, modelOptions: models, teamKey: 'team2' }), 1);
+  assert.equal(getInitialVehicleIndex({ gameData: emptyChristmas, modelOptions: models, teamKey: 'team3' }), 2);
+
+  // Uses preferred Christmas vehicle when free, skips it when already taken.
+  const takenFirst = { ...emptyChristmas, teamModels: { team1: 'sleigh_hotrod' } };
+  assert.equal(
+    getInitialVehicleIndex({
+      gameData: emptyChristmas,
+      modelOptions: models,
+      teamKey: 'team2',
+      preferredVehicleId: 'sleigh_hotrod',
+    }),
+    1
+  );
+  assert.equal(
+    getInitialVehicleIndex({
+      gameData: takenFirst,
+      modelOptions: models,
+      teamKey: 'team2',
+      preferredVehicleId: 'sleigh_hotrod',
+    }),
+    0
+  );
+
+  // When two rides are taken, lands directly on the only remaining ride.
+  const twoTaken = {
+    ...emptyChristmas,
+    teamModels: { team1: 'reindeer_quad', team2: 'sleigh_hotrod' },
+  };
+  assert.equal(
+    getInitialVehicleIndex({
+      gameData: twoTaken,
+      modelOptions: models,
+      teamKey: 'team3',
+      preferredVehicleId: 'reindeer_quad',
+    }),
+    2
+  );
+});
+
+test('getLobbyReadiness blocks duplicate Christmas vehicles before starting the game', () => {
+  const players = {
+    team1: { p1: { name: 'A', isLeader: true, deviceID: 'd1' } },
+    team2: { p2: { name: 'B', isLeader: true, deviceID: 'd2' } },
+    team3: { p3: { name: 'C', isLeader: true, deviceID: 'd3' } },
+  };
+  const christmasDuplicate = {
+    event: 'christmas',
+    nrOfPlayers: '9-12',
+    teamModels: { team1: 'reindeer_quad', team2: 'reindeer_quad', team3: 'gluhwein_truck' },
+  };
+  const duplicateReadiness = getLobbyReadiness(christmasDuplicate, players, { requireVehicles: true });
+  assert.equal(duplicateReadiness.isReady, false);
+  assert.equal(duplicateReadiness.issues.length, 1);
+
+  const christmasUnique = {
+    ...christmasDuplicate,
+    teamModels: { team1: 'reindeer_quad', team2: 'sleigh_hotrod', team3: 'gluhwein_truck' },
+  };
+  assert.equal(getLobbyReadiness(christmasUnique, players, { requireVehicles: true }).isReady, true);
+
+  // Normal rooms remain ready with duplicate vehicles.
+  const normalDuplicate = {
+    nrOfPlayers: '9-12',
+    teamModels: { team1: 'barrel_roadster', team2: 'barrel_roadster', team3: 'barrel_roadster' },
+  };
+  assert.equal(getLobbyReadiness(normalDuplicate, players, { requireVehicles: true }).isReady, true);
+
+  // Beta Christmas rooms also reject duplicate vehicles.
+  const betaPlayers = {
+    team1: { p1: { name: 'A', isLeader: true, deviceID: 'd1' }, g1: { name: 'G1', isLeader: false }, g2: { name: 'G2', isLeader: false } },
+    team2: { p2: { name: 'B', isLeader: true, deviceID: 'd2' }, g3: { name: 'G3', isLeader: false }, g4: { name: 'G4', isLeader: false } },
+    team3: { p3: { name: 'C', isLeader: true, deviceID: 'd3' }, g5: { name: 'G5', isLeader: false }, g6: { name: 'G6', isLeader: false } },
+  };
+  const betaChristmasDuplicate = {
+    betaScenario: { ...buildChristmasScenario(), playerCount: 9 },
+    nrOfPlayers: '9-12',
+    hostDeviceID: 'd1',
+    teamModels: { team1: 'sleigh_hotrod', team2: 'reindeer_quad', team3: 'sleigh_hotrod' },
+  };
+  assert.equal(getLobbyReadiness(betaChristmasDuplicate, betaPlayers, { requireVehicles: true }).isReady, false);
+  assert.equal(
+    getLobbyReadiness(
+      { ...betaChristmasDuplicate, teamModels: { team1: 'sleigh_hotrod', team2: 'reindeer_quad', team3: 'gluhwein_truck' } },
+      betaPlayers,
+      { requireVehicles: true }
+    ).isReady,
+    true
+  );
 });

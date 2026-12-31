@@ -143,11 +143,14 @@ On the phone and TV, check that the quiz goes straight to the animated road sign
 after a wrong answer or after choosing a recipient. Check that the arrows show
 the recipient and sip count, plus the bets placed. Verify that repeating a
 submission has no effect.
-For Blinde Synchroon-Slok, start the 15-second clock from the active phone and
-check that the TV displays the round without controls. After the countdown, vote
-from each opposing leader phone and watch both votes appear on the active phone.
-Confirm a split and check that either team can still switch. Verify that both
-jurors must accept the split to close it and two confirmed yes votes award points.
+For Blinde Synchroon-Slok, confirm opposing leader phones show the betting panel
+before the timer starts, then start the 15-second clock from the active phone and
+check that betting closes, opposing phones switch to the countdown, and the TV
+displays the round without controls. After the countdown, vote from each opposing
+leader phone (using the 3-of-4-within-1-second rule) and watch both votes appear
+on the active phone. Confirm a split and check that either team can still switch.
+Verify that both jurors must accept the split to close it, two confirmed yes votes
+award points, and any bets placed before the countdown settle on `ResultSign`.
 For the other activities, check charades word visibility and the synchronized
 30-second countdown, Hive Mind retries, and the weather round ending on a
 whole-degree temperature with that many sips to share.

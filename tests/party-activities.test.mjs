@@ -2,8 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createChristmasPlan } from '../app/GameScreen/constants/christmasPlan.js';
 import { getTeamDrinkTotal } from '../app/GameScreen/drinkLedger.js';
-import { canBet } from '../app/GameScreen/party.js';
-import { getActivityDeadline, getCharadesPoints, SIP_HOST_OVERRIDE_DELAY_MS } from '../app/GameScreen/partyActivity.js';
+import { canBet, getResultDrinks, placeBet } from '../app/GameScreen/party.js';
+import {
+  getActivityDeadline,
+  getCharadesPoints,
+  getSipSyncTarget,
+  SIP_HOST_OVERRIDE_DELAY_MS,
+} from '../app/GameScreen/partyActivity.js';
 import { toPlannedRoundContent } from '../app/GameScreen/plannedScenario.js';
 import { createMultiplayerHarness } from '../scripts/test-support/multiplayerHarness.mjs';
 
@@ -95,16 +100,34 @@ test('charades times out after 30 seconds, awards 1 point just before expiry', a
   assert.equal(progress(buzzer, 'team3').score, beforeBuzzerScore + 1);
 });
 
-test('both opponent leaders must vote after 15 seconds, with unanimous yes worth ten points', async () => {
+test('Blinde Synchroon-Slok sync target requires 3 of 4 players and scales for smaller teams', () => {
+  assert.deepEqual(getSipSyncTarget(4), { required: 3, total: 4 });
+  assert.deepEqual(getSipSyncTarget(3), { required: 2, total: 3 });
+  assert.deepEqual(getSipSyncTarget(2), { required: 2, total: 2 });
+  assert.deepEqual(getSipSyncTarget(5), { required: 4, total: 5 });
+  assert.deepEqual(getSipSyncTarget(1), { required: 3, total: 4 });
+  assert.deepEqual(getSipSyncTarget(0), { required: 3, total: 4 });
+  assert.deepEqual(getSipSyncTarget(undefined), { required: 3, total: 4 });
+});
+
+test('opposing teams can bet before the 15s countdown, then both leaders vote with unanimous yes worth ten points', async () => {
   const h = setup();
   await land(h, 'ireland', 'team3');
   assert.deepEqual(round(h).sipJuryTeamIds, ['team1', 'team2']);
+  assert.equal(canBet(h.room.gameplay, 'team1'), true);
+  assert.equal(canBet(h.room.gameplay, 'team2'), true);
+  assert.equal(canBet(h.room.gameplay, 'team3'), false);
+  h.room.gameplay = placeBet(h.room.gameplay, { teamId: 'team1', success: true, sips: 2 });
   assert.equal(canBet(h.room.gameplay, 'team1'), false);
+  assert.equal(canBet(h.room.gameplay, 'team2'), true);
   const score = progress(h, 'team3').score;
   const vote = (teamId, success, extra = {}) => act(h, 'voteSynchronizedSip', { success, ...extra }, teamId);
   assert.equal(await vote('team1', true), false);
   assert.equal(await act(h, 'startActivity', {}, 'team1'), false);
   assert.equal(await act(h, 'startActivity'), true);
+  // Starting the timer closes betting immediately for teams that have not bet yet.
+  assert.equal(canBet(h.room.gameplay, 'team2'), false);
+  assert.equal(placeBet(h.room.gameplay, { teamId: 'team2', success: false, sips: 1 }), undefined);
   h.setTime(getActivityDeadline(round(h)) - 1);
   assert.equal(await vote('team1', true), false);
   h.setTime(getActivityDeadline(round(h)));
@@ -135,12 +158,29 @@ test('both opponent leaders must vote after 15 seconds, with unanimous yes worth
   assert.equal(round(h).result, 'completed');
   assert.equal(round(h).pointsAwarded, 10);
   assert.equal(progress(h, 'team3').score, score + 10);
-  assert.equal(getTeamDrinkTotal(progress(h, 'team3').playerDrinks), 3);
+  // 1 round sip + 2 winning bet sips from team1 = 3 sips per player across 3 players.
+  assert.equal(getTeamDrinkTotal(progress(h, 'team3').playerDrinks), 9);
+  assert.equal(getTeamDrinkTotal(progress(h, 'team1').playerDrinks), 0);
+  assert.deepEqual(h.room.gameplay.party.betResult.bets, [{ teamId: 'team1', won: true, sips: 2 }]);
+  const resultDrinks = getResultDrinks({
+    bets: h.room.gameplay.party.betResult.bets,
+    challenge: round(h),
+    difficulty: 'medium',
+    getLabel: (id) => id,
+    teamId: 'team3',
+  });
+  assert.equal(resultDrinks.length, 2);
+  assert.equal(resultDrinks[0].key, 'penalty');
+  assert.equal(resultDrinks[1].key, 'team1');
+  assert.equal(resultDrinks[1].sips, 2);
 });
 
-const splitJury = async () => {
+const splitJury = async ({ bets = [] } = {}) => {
   const h = setup();
   await land(h, 'ireland', 'team3');
+  for (const bet of bets) {
+    h.room.gameplay = placeBet(h.room.gameplay, bet);
+  }
   assert.equal(await act(h, 'startActivity'), true);
   h.setTime(getActivityDeadline(round(h)));
   // A room already in progress may not have snapshotted its jury.
@@ -170,8 +210,13 @@ test('a split jury can switch after both confirmations and clear an earlier spli
   assert.equal(getTeamDrinkTotal(progress(h, 'team3').playerDrinks), 3);
 });
 
-test('both jurors have to accept a split before recording failure and one extra sip', async () => {
-  const h = await splitJury();
+test('both jurors have to accept a split before recording failure, one extra sip, and settled bets', async () => {
+  const h = await splitJury({
+    bets: [
+      { teamId: 'team1', success: true, sips: 1 },
+      { teamId: 'team2', success: false, sips: 2 },
+    ],
+  });
   const score = progress(h, 'team3').score;
   assert.equal(await act(h, 'acceptSynchronizedSipSplit', { success: true }, 'team3'), false);
   assert.equal(await act(h, 'acceptSynchronizedSipSplit', { success: false }, 'team1'), false);
@@ -182,7 +227,15 @@ test('both jurors have to accept a split before recording failure and one extra 
   assert.equal(round(h).result, 'failed');
   assert.equal(round(h).pointsAwarded, 0);
   assert.equal(progress(h, 'team3').score, score);
-  assert.equal(getTeamDrinkTotal(progress(h, 'team3').playerDrinks), 6);
+  // 2 round sips + 2 winning bet sips from team2 = 4 sips per player across 3 players.
+  assert.equal(getTeamDrinkTotal(progress(h, 'team3').playerDrinks), 12);
+  // team1 lost its 1-sip bet across 3 players; team2 won so drinks 0.
+  assert.equal(getTeamDrinkTotal(progress(h, 'team1').playerDrinks), 3);
+  assert.equal(getTeamDrinkTotal(progress(h, 'team2').playerDrinks), 0);
+  assert.deepEqual(h.room.gameplay.party.betResult.bets, [
+    { teamId: 'team1', won: false, sips: 1 },
+    { teamId: 'team2', won: true, sips: 2 },
+  ]);
 });
 
 for (const result of ['COMPLETED', 'FAILED']) {

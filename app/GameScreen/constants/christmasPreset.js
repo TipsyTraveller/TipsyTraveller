@@ -13,7 +13,7 @@ const charades = (secretWord) => activity(CHARADES, 'Beeld het woord uit', 'Beel
 const synchronizedSip = () => activity(
   SYNCHRONIZED_SIP,
   'Blinde Synchroon-Slok',
-  'De teamleider start de timer en geeft het startsein. Sluit je ogen, tel in stilte tot 15, neem één slok en zet je glas meteen neer. De andere teams stemmen elk ja of nee. Ze stemmen ja bij maximaal 1 seconde verschil. Twee ja-stemmen leveren 10 punten op. Anders neemt elke speler één extra slok.',
+  'Heel het team speelt tegelijk. De andere teams kunnen eerst gokken; zodra de teamleider de timer start, sluit iedereen de ogen, telt in stilte tot 15, neemt één slok en zet het glas meteen neer. De andere teams stemmen elk ja als minstens 3 van de 4 spelers hun glas binnen 1 seconde van elkaar neerzetten. Twee ja-stemmen leveren 10 punten op. Anders neemt elke speler één extra slok.',
 );
 // Every team can land on Hive Mind once: stop 7 for Team 2, 9 for Team 3 and 12 for Team 1.
 const hiveMind = () => activity(HIVE_MIND, 'Hive Mind', 'De aangeduide speler van een ander team noemt een categorie, bijvoorbeeld een biersoort, kleur, Europees land of snack. Tel af van 3 en roep tegelijk elk één woord. Zeggen minstens 2 spelers hetzelfde? Dan is het gelukt! Zonder match neemt heel je team eerst 1 slok en noemt een nieuwe speler een categorie. Binnen 3 pogingen krijg je 10 punten; daarna geen punten meer, maar je gaat door tot het lukt.');
@@ -75,11 +75,7 @@ export const CHRISTMAS_PRESET = {
   ],
   netherlands: [
     sizeItUp('cross-palm-bus'),
-    activity(
-      SYNCHRONIZED_SIP,
-      'Blinde Synchroon-Slok',
-      'Zodra de teamleider start zegt, sluit iedereen de ogen en telt zelf in stilte tot 15. Neem één slok en zet je glas meteen neer. De andere teams stemmen elk over het verschil tussen het eerste en laatste glas. Maximaal 1 seconde verschil is een ja-stem. Bij twee ja-stemmen krijg je 10 punten. Anders neemt elke speler één extra slok.',
-    ),
+    synchronizedSip(),
     charades('glühweinkraam'),
   ],
   germany: [

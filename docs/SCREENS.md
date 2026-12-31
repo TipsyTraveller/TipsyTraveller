@@ -66,7 +66,8 @@ Development may start on `GameScreen` when `START_ON_DEV_GAME_SCREEN` in
 - `RulesScreen`: displays the concise how-to-play guide in the app's card style and
   returns automatically if the room advances from the lobby.
 - `CharacterSelection`: identifies the local team role, preselects the leader's saved
-  preferred vehicle, lets leaders name their team and choose one vehicle per team,
+  preferred vehicle, lets leaders name their team and choose one vehicle per team
+  (requiring custom team names and unique vehicles per team in Christmas rooms),
   observes readiness, and enters the game when host initialization completes.
   Non-leaders spectate readiness.
 - `GameScreen`: locks landscape, restores canonical gameplay, coordinates board and

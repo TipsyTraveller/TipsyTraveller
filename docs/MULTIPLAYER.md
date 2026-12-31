@@ -129,7 +129,8 @@ is a known development-only security risk.
   placeholders, and the host player record.
 - Lobby clients subscribe to both game and player records. Starting clears prior
   model choices and sets `status: characterSelection`.
-- Each leader writes its team model. When all required teams are ready, the host
+- Each leader writes its team model and name transactionally (Christmas rooms reject
+  duplicate vehicles across teams). When all required teams are ready, the host
   transaction creates initial gameplay and sets `status: game`.
 - The last active room code is stored locally and offered as a Resume action on Home.
   Rejoining from Resume or the normal Join screen restores the canonical state when
@@ -166,12 +167,16 @@ ledger. Turn completion also settles a result saved by an older client if needed
 
 Blinde Synchroon-Slok snapshots eligible opposing team IDs in `sipJuryTeamIds`
 and stores each team’s current vote and confirmation in `sipVotes` and
-`sipConfirmedVotes`. The transaction derives the voter from the submitting team
-leader and enforces the shared countdown deadline. Changing a vote clears that
-team’s confirmation and any split acceptances. The transaction commits the score
-and drinks after matching confirmed votes or after both jurors accept the split
-in `sipSplitAccepted`. After a 20-second grace period past the countdown deadline,
-the host may submit `hostOverrideSynchronizedSip` for an unconfirmed jury team.
+`sipConfirmedVotes`. Opposing team leaders may place party bets while the round
+is in `stage: 'ready'`; starting the 15-second countdown (`startActivity`) closes
+betting immediately and switches opposing devices to the countdown and jury vote.
+The transaction derives the voter from the submitting team leader and enforces
+the shared countdown deadline. Changing a vote clears that team’s confirmation
+and any split acceptances. The transaction commits the score, round drinks, and
+settled party bets after matching confirmed votes or after both jurors accept the
+split in `sipSplitAccepted`. After a 20-second grace period past the countdown
+deadline, the host may submit `hostOverrideSynchronizedSip` for an unconfirmed
+jury team.
 
 Roster entries may include a badge and a persistent local `profileId`. The latter is
 used only to associate that device's saved profile with career statistics; names are

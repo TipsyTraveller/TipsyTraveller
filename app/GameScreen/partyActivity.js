@@ -51,6 +51,12 @@ export const getSipJuryTeamIds = (round, teamIds = [], activeTeamId) => (
   round.sipJuryTeamIds || [...new Set(teamIds)].filter((teamId) => teamId && teamId !== activeTeamId)
 );
 
+export const getSipSyncTarget = (teamSize) => {
+  const total = Number(teamSize);
+  if (!Number.isInteger(total) || total <= 1) return { required: 3, total: 4 };
+  return { required: total === 2 ? 2 : total - 1, total };
+};
+
 export const hasConfirmedSipSplit = (round, juryTeamIds) => (
   juryTeamIds.every((id) => round.sipConfirmedVotes?.[id] === true)
   && juryTeamIds.some((id) => round.sipVotes?.[id] === true)
