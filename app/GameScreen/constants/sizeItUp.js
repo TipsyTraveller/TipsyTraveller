@@ -256,10 +256,14 @@ export const evaluateSizeEstimate = ({
   };
 };
 
-export const selectSizeItUpRound = ({ seed = '', usedRoundIds = [] } = {}) => {
+export const selectSizeItUpRound = ({ seed = '', usedRoundIds = [], reservedRoundIds = [] } = {}) => {
   const used = new Set(Array.isArray(usedRoundIds) ? usedRoundIds : []);
+  const reserved = new Set(Array.isArray(reservedRoundIds) ? reservedRoundIds : []);
+  const unusedUnreserved = SIZE_IT_UP_ROUNDS.filter(({ id }) => !used.has(id) && !reserved.has(id));
   const unused = SIZE_IT_UP_ROUNDS.filter(({ id }) => !used.has(id));
-  const candidates = unused.length ? unused : SIZE_IT_UP_ROUNDS;
+  const candidates = unusedUnreserved.length
+    ? unusedUnreserved
+    : (unused.length ? unused : SIZE_IT_UP_ROUNDS);
   const selected = candidates[hashSeed(seed) % candidates.length] || SIZE_IT_UP_ROUNDS[0];
   const nextUsedRoundIds = unused.length
     ? [...used, selected.id]

@@ -1,3 +1,5 @@
+import MinotaurFinale from './components/MinotaurFinale';
+import { updateFinale } from './minotaurFinale';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useKeepAwake } from 'expo-keep-awake';
@@ -56,7 +58,15 @@ import useMultiplayerGame from './hooks/useMultiplayerGame';
 import Snowfall from '../shared/christmas/Snowfall';
 import { getBetaLandingPlan, getBetaRequiredLanding, isBetaScenario } from './betaPlannedContent';
 import { getPlannedScenario, isPartyEvent } from './plannedScenario';
-import { CHRISTMAS_EVENT_ID } from './constants/christmasEvent';
+import { CHRISTMAS_EVENT_ID, withPartyRules } from './constants/christmasEvent';
+import StarterRollOverlay from './components/StarterRollOverlay';
+import {
+  advanceStarterRoll,
+  applyStarterRoll,
+  createStarterRoll,
+  rollRandomStarterDie,
+  STARTER_ROLL_PHASE,
+} from './starterRoll';
 import TvPanel from './components/TvPanel';
 import CastButton from '../Tv/CastButton';
 import FullscreenButton from '../Tv/FullscreenButton';
@@ -129,8 +139,6 @@ import useGameFeedback from './hooks/useGameFeedback';
 import { useTranslation } from '../shared/i18n/useTranslation';
 
 const EMPTY_GAME_DATA = {};
-// How long an answer stays on the card before the result sign takes over, where nobody taps Show Result.
-const ANSWER_REVEAL_MS = 5000;
 
 const getFocusedPiece = (gamePieces, teamProgress) => (
   gamePieces.find((piece) => !teamProgress[piece.id]?.isDone) || gamePieces[0]
@@ -176,7 +184,17 @@ const GameScreen = ({ navigation, route }) => {
     if (multiplayerEnabled) saveActiveGameId(gameID);
   }, [gameID, multiplayerEnabled]);
 
-  const [state, setState] = useState('waiting');
+  const shouldUseLocalStarterRoll = !multiplayerEnabled
+    && isChristmas
+    && getGamePiecesForGame(gameData).length >= 2;
+  const [state, setState] = useState(() => (shouldUseLocalStarterRoll ? STARTER_ROLL_PHASE : 'waiting'));
+  const [localStarterRoll, setLocalStarterRoll] = useState(() => (
+    shouldUseLocalStarterRoll
+      ? createStarterRoll({ teamIds: getGamePiecesForGame(gameData).map((piece) => piece.id) })
+      : null
+  ));
+  const [localResultSignTurn, setLocalResultSignTurn] = useState(null);
+  const [localCardTimerTurn, setLocalCardTimerTurn] = useState(null);
   const [activeTeamIndex, setActiveTeamIndex] = useState(0);
   const [lastRoll, setLastRoll] = useState(null);
   const [remainingMoves, setRemainingMoves] = useState(0);
@@ -210,8 +228,10 @@ const GameScreen = ({ navigation, route }) => {
   const usedMonumentIdsRef = useRef([]);
   const usedSizeRoundIdsRef = useRef([]);
   const usedPersonalQuestionIdsRef = useRef([]);
+  const usedCountryWordsRef = useRef([]);
   const usedChallengeKeysRef = useRef([]);
   const playedBetaStopIdsByTeamRef = useRef({});
+  const playedChristmasTypesByTeamRef = useRef({});
   const targetCursorsRef = useRef({});
   const localSessionIdRef = useRef(createSessionId());
   const devForceChallengeTypeRef = useRef(null);
@@ -390,6 +410,7 @@ const GameScreen = ({ navigation, route }) => {
     usedPersonalQuestionIdsRef.current = [];
     usedChallengeKeysRef.current = [];
     playedBetaStopIdsByTeamRef.current = {};
+    playedChristmasTypesByTeamRef.current = {};
     targetCursorsRef.current = {};
     localSessionIdRef.current = createSessionId();
     setState('waiting');
@@ -516,7 +537,13 @@ const GameScreen = ({ navigation, route }) => {
     setCurrentChallenge(null);
     setLastRoll(null);
     visualActionIdRef.current = null;
-    setState(gameplay.phase === 'done' ? 'done' : 'waiting');
+    setState(
+      gameplay.phase === 'done'
+        ? 'done'
+        : gameplay.phase === STARTER_ROLL_PHASE
+          ? STARTER_ROLL_PHASE
+          : 'waiting'
+    );
   }, [
     gamePieces,
     multiplayer.gameplay,
@@ -590,7 +617,9 @@ const GameScreen = ({ navigation, route }) => {
         betaScenario: plannedScenario, actionId: seed,
         current: { sessionId: localSessionIdRef.current, teamProgress: currentTeamProgress, usedChallengeKeys: usedChallengeKeysRef.current,
           usedMonumentIds: usedMonumentIdsRef.current, usedSizeRoundIds: usedSizeRoundIdsRef.current,
-          usedPersonalQuestionIds: usedPersonalQuestionIdsRef.current, targetCursors: targetCursorsRef.current,
+          usedPersonalQuestionIds: usedPersonalQuestionIdsRef.current, usedCountryWords: usedCountryWordsRef.current,
+          targetCursors: targetCursorsRef.current,
+          playedChristmasTypesByTeam: playedChristmasTypesByTeamRef.current,
           playedBetaStopIdsByTeam: playedBetaStopIdsByTeamRef.current, butlerTasks: localButlerTasksRef.current,
           butlerPlayed: localButlerPlayedRef.current },
         difficulty: gameData?.difficulty, monumentPool: getCachedMonumentPool(), players,
@@ -605,10 +634,12 @@ const GameScreen = ({ navigation, route }) => {
         storeLocalButlerTasks(history.butlerTasks);
       }
       if (history.playedBetaStopIdsByTeam) playedBetaStopIdsByTeamRef.current = history.playedBetaStopIdsByTeam;
+      if (history.playedChristmasTypesByTeam) playedChristmasTypesByTeamRef.current = history.playedChristmasTypesByTeam;
       usedChallengeKeysRef.current = history.usedChallengeKeys;
       usedMonumentIdsRef.current = history.usedMonumentIds;
       usedSizeRoundIdsRef.current = history.usedSizeRoundIds;
       usedPersonalQuestionIdsRef.current = history.usedPersonalQuestionIds;
+      if (history.usedCountryWords) usedCountryWordsRef.current = history.usedCountryWords;
       targetCursorsRef.current = history.targetCursors;
       const { challenge, challengeRound } = landing;
       return {
@@ -787,15 +818,30 @@ const GameScreen = ({ navigation, route }) => {
   };
 
   const resetLocalGame = () => {
+    const startWithStarterRoll = isChristmas && gamePieces.length >= 2;
     activeCarProgressRef.current = 0;
     usedMonumentIdsRef.current = [];
     usedSizeRoundIdsRef.current = [];
     usedPersonalQuestionIdsRef.current = [];
+    usedCountryWordsRef.current = [];
     usedChallengeKeysRef.current = [];
     playedBetaStopIdsByTeamRef.current = {};
+    playedChristmasTypesByTeamRef.current = {};
     targetCursorsRef.current = {};
     localSessionIdRef.current = createSessionId();
-    setState('waiting');
+    localButlerTasksRef.current = {};
+    localButlerPlayedRef.current = false;
+    localActivityRoundRef.current = null;
+    localOrdinaryResultRef.current = null;
+    setLocalButlerTasks({});
+    setLocalButlerResult(null);
+    setLocalFinale(null);
+    setLocalResultSignTurn(null);
+    setLocalCardTimerTurn(null);
+    setLocalStarterRoll(startWithStarterRoll
+      ? createStarterRoll({ teamIds: gamePieces.map((piece) => piece.id) })
+      : null);
+    setState(startWithStarterRoll ? STARTER_ROLL_PHASE : 'waiting');
     setActiveTeamIndex(0);
     setLastRoll(null);
     setRemainingMoves(0);
@@ -816,7 +862,20 @@ const GameScreen = ({ navigation, route }) => {
     setTeamProgress(createInitialTeamProgress(gamePieces, currentTeamMembers));
   };
 
+  const [localFinale, setLocalFinale] = useState(null);
+  const minotaurFinale = multiplayerEnabled ? multiplayer.gameplay?.minotaurFinale : localFinale;
+  const needsFinale = isChristmas && !minotaurFinale?.revealed;
+  const [localFinaleTeamId, setLocalFinaleTeamId] = useState(null);
+  const finaleTeamId = multiplayerEnabled ? multiplayer.localTeamId : (localFinaleTeamId || gamePieces[0]?.id);
+  const handleFinaleAction = async (action) => {
+    if (multiplayerEnabled) return multiplayer.updateMinotaurFinale(action);
+    const next = updateFinale({ phase: state, teamProgress, minotaurFinale: localFinale }, action, finaleTeamId, Date.now());
+    setLocalFinale(next.minotaurFinale);
+    setTeamProgress(next.teamProgress);
+  };
+
   const handleRematch = async () => {
+    setLocalFinale(null);
     if (multiplayerEnabled) {
       multiplayer.rematch().catch((error) => console.log('Unable to start rematch', error));
       return;
@@ -1176,9 +1235,7 @@ const GameScreen = ({ navigation, route }) => {
         trueRatio: currentChallenge.trueRatio,
       });
       const resultActionId = `local:${localTurnNumber}:size-it-up`;
-      const pointsAwarded = currentChallenge.isChristmasDetourArrival
-        ? getOrdinaryChristmasPoints(plannedScenario, evaluation.passed, false)
-        : null;
+      const pointsAwarded = getOrdinaryChristmasPoints(plannedScenario, evaluation.passed, false);
       const drinkRule = evaluation.passed
         ? (currentChallenge.drinkRules?.success || 'none')
         : (currentChallenge.drinkRules?.failure || 'wholeTeam');
@@ -1449,7 +1506,7 @@ const GameScreen = ({ navigation, route }) => {
   }, [currentTeamMembers, multiplayer, multiplayerEnabled]);
 
   const handleDiceRollStart = (value) => {
-    if (routeOverview.blocksRoll) return;
+    if (routeOverview.blocksRoll || pendingButlerTask) return;
     if (state === 'waiting' && (!multiplayerEnabled || (multiplayer.canControlTurn && multiplayer.isConnected))) {
       setState('rolling');
       if (hasSyncedThrow && Number.isFinite(Number(value))) {
@@ -1777,7 +1834,10 @@ const GameScreen = ({ navigation, route }) => {
       if (challengeKey) {
         usedChallengeKeysRef.current = [...new Set([...usedChallengeKeysRef.current, challengeKey])];
       }
-      const detourChallenge = getChallengeForStop(0, [stop], challengeId);
+      const rawDetourChallenge = getChallengeForStop(0, [stop], challengeId);
+      const detourChallenge = isChristmas || isPartyEvent(plannedScenario)
+        ? withPartyRules(rawDetourChallenge)
+        : rawDetourChallenge;
       const targetRole = detourChallenge.type === COUNTRY_WORD_CHALLENGE_TYPE
         ? (detourChallenge.targeting?.role || 'describer')
         : detourChallenge.targeting?.role;
@@ -1831,7 +1891,13 @@ const GameScreen = ({ navigation, route }) => {
       setLocalRoadblock({ ...localRoadblock, status: 'detourChallenge', detourStep });
       setCurrentChallenge({
         ...detourChallenge,
-        ...(detourRound || (isChristmas ? { stage: 'playing' } : {})),
+        ...(detourRound || (isChristmas
+          ? {
+            stage: 'playing',
+            resolvedPenaltySips: getResolvedPenaltySips(detourChallenge, gameData?.difficulty),
+            drinkRules: { ...detourChallenge.drinkRules },
+          }
+          : {})),
         markerPosition: stop.position,
         isDetour: true,
       });
@@ -2157,15 +2223,6 @@ const GameScreen = ({ navigation, route }) => {
     feedback.roadblock();
   }, [feedback, roadblockEvent?.id, roadblockEvent?.status, state]);
 
-  useEffect(() => {
-    if (state !== 'done') return;
-    const victoryKey = multiplayerEnabled
-      ? (multiplayer.gameplay?.sessionId || 'multiplayer')
-      : `local:${gameData?.createdAt || 'game'}`;
-    if (feedbackEventRef.current.victory === victoryKey) return;
-    feedbackEventRef.current.victory = victoryKey;
-    feedback.victory();
-  }, [feedback, gameData?.createdAt, multiplayer.gameplay?.sessionId, multiplayerEnabled, state]);
   const movementPath = multiplayerEnabled
     ? multiplayer.gameplay?.currentAction?.movementPath
     : localMovementPath;
@@ -2275,7 +2332,11 @@ const GameScreen = ({ navigation, route }) => {
   // Real player names are never translated; only the stored stand-in for a missing performer is.
   const getPlayerName = (name) => (name === UNKNOWN_PERFORMER_NAME ? tc(name) : name);
   const getRoleLabel = (role) => (CHALLENGE_TARGET_ROLES.includes(role) ? t(`game.roles.${role}`) : role);
-  const verdict = isPartyRoom && state === 'challenge' ? getResultVerdict(currentChallenge, getLabel) : null;
+  const isQuizChallenge = currentChallenge?.type === QUIZ_CHALLENGE_TYPE;
+  const usesResultSign = isPartyRoom || isChristmas;
+  const verdict = state === 'challenge' && (usesResultSign || isQuizChallenge)
+    ? getResultVerdict(currentChallenge, getLabel)
+    : null;
   const hasVerdict = verdict !== null;
   const ownBet = multiplayer.gameplay?.bets?.[multiplayer.localTeamId];
   const hasOwnBet = ownBet?.turnNumber === turnNumber;
@@ -2287,28 +2348,75 @@ const GameScreen = ({ navigation, route }) => {
     && currentChallenge?.activityKind !== SYNCHRONIZED_SIP
     && (hasOwnBet || canBet(multiplayer.gameplay, multiplayer.localTeamId));
   // Cards that reveal an answer keep it on the table until the active team taps Show Result.
-  // Outside a party nobody has a Show Result button, so the answer makes way for the sign by itself.
   const revealsAnswer = revealsOnCard(currentChallenge);
-  const [answerShown, setAnswerShown] = useState(false);
-  useEffect(() => {
-    if (isPartyRoom || !hasVerdict || !revealsAnswer) return undefined;
-    const reveal = setTimeout(() => setAnswerShown(true), ANSWER_REVEAL_MS);
-    return () => {
-      clearTimeout(reveal);
-      setAnswerShown(false);
-    };
-  }, [hasVerdict, isPartyRoom, revealsAnswer, turnNumber]);
-  const resultSignUnlocked = isPartyRoom
+  const resultSignUnlocked = multiplayerEnabled
     ? multiplayer.gameplay?.resultSignTurn === turnNumber
-    : answerShown;
+    : localResultSignTurn === localTurnNumber;
   const showResultSign = hasVerdict && (!revealsAnswer || resultSignUnlocked);
   const betTeams = gamePieces
     .filter((piece) => multiplayer.gameplay?.bets?.[piece.id]?.turnNumber === turnNumber)
     .map((piece) => piece.label);
   const introPending = isPartyRoom && Boolean(multiplayer.gameplay) && !multiplayer.isLoading
-    && (turnNumber || 1) === 1 && !multiplayer.gameplay.introDone && state === 'waiting';
+    && (turnNumber || 1) === 1 && !multiplayer.gameplay.introDone
+    && (state === 'waiting' || state === STARTER_ROLL_PHASE);
   const waitingForHostIntro = introPending && hasTv && !isPartyTv;
   const showIntroDeck = introPending && isPartyTv;
+  const activeStarterRoll = multiplayerEnabled
+    ? multiplayer.gameplay?.starterRoll
+    : localStarterRoll;
+  const showStarterRoll = state === STARTER_ROLL_PHASE
+    && Boolean(activeStarterRoll)
+    && !introPending
+    && !waitingForHostIntro
+    && (!multiplayerEnabled || !multiplayer.isLoading);
+  const handleStarterRoll = ({ teamId } = {}) => {
+    if (multiplayerEnabled) {
+      return multiplayer.submitStarterRoll({ teamId }).catch((error) => {
+        console.log('Unable to submit starter roll', error);
+        return false;
+      });
+    }
+    const next = applyStarterRoll({
+      gameplay: {
+        phase: STARTER_ROLL_PHASE,
+        sessionId: localSessionIdRef.current,
+        starterRoll: localStarterRoll,
+      },
+      teamId,
+      value: rollRandomStarterDie(),
+      now: Date.now(),
+      localMode: true,
+    });
+    if (!next) return false;
+    setLocalStarterRoll(next.starterRoll);
+    return true;
+  };
+  const handleStarterAdvance = ({ force = false } = {}) => {
+    if (multiplayerEnabled) {
+      return multiplayer.advanceStarterRoll({ force }).catch((error) => {
+        console.log('Unable to advance starter roll', error);
+        return false;
+      });
+    }
+    const next = advanceStarterRoll({
+      gameplay: {
+        phase: STARTER_ROLL_PHASE,
+        starterRoll: localStarterRoll,
+      },
+      now: Date.now(),
+      force,
+    });
+    if (!next) return false;
+    if (next.phase === 'waiting') {
+      const winnerIndex = Math.max(gamePieces.findIndex((piece) => piece.id === next.activeTeamId), 0);
+      setActiveTeamIndex(winnerIndex);
+      setLocalStarterRoll(null);
+      setState('waiting');
+    } else {
+      setLocalStarterRoll(next.starterRoll);
+    }
+    return true;
+  };
   const [routeSlideOpen, setRouteSlideOpen] = useState(false);
   const showRouteFlight = showIntroDeck && routeSlideOpen;
   const isTurnWaiting = state === 'waiting' && !multiplayer.isLoading && !gift && !introPending;
@@ -2317,8 +2425,25 @@ const GameScreen = ({ navigation, route }) => {
     turnKey: `${multiplayer.gameplay?.sessionId}:${turnNumber}`,
   });
   const tvSignShowing = isPartyTv && turnSignShowing;
+  const allPartyPlayerCount = isPartyRoom
+    ? gamePieces.reduce((count, piece) => count + getTeamPlayers(currentTeamMembers, piece.id).length, 0)
+    : 0;
+  const giftedPlayerCount = Array.isArray(party?.gifted) ? party.gifted.length : 0;
+  const waitingForFinalGifts = isPartyRoom && (
+    Boolean(gift) || (allPartyPlayerCount > 0 && giftedPlayerCount < allPartyPlayerCount)
+  );
+  useEffect(() => {
+    if (state !== 'done' || needsFinale || waitingForFinalGifts) return;
+    const victoryKey = multiplayerEnabled
+      ? (multiplayer.gameplay?.sessionId || 'multiplayer')
+      : `local:${gameData?.createdAt || 'game'}`;
+    if (feedbackEventRef.current.victory === victoryKey) return;
+    feedbackEventRef.current.victory = victoryKey;
+    feedback.victory();
+  }, [feedback, gameData?.createdAt, multiplayer.gameplay?.sessionId, multiplayerEnabled, needsFinale, state, waitingForFinalGifts]);
   const canRoll = state === 'waiting'
     && !gift
+    && !pendingButlerTask
     && !turnSignShowing
     && !waitingForHostIntro
     && !routeOverview.blocksRoll
@@ -2385,7 +2510,7 @@ const GameScreen = ({ navigation, route }) => {
 
       <Snowfall />
       {/* The challenge card and road sign need the full screen; during a throw the menu would give away the roll. */}
-      {state !== 'challenge' && !isThrowInProgress && !tvSignShowing && !showIntroDeck ? (
+      {state !== 'challenge' && state !== STARTER_ROLL_PHASE && !isThrowInProgress && !tvSignShowing && !showIntroDeck ? (
         <GameHud
           activeTeamColor={activePiece?.color}
           activeTeamId={activePiece?.id}
@@ -2421,18 +2546,27 @@ const GameScreen = ({ navigation, route }) => {
           localPlayerId={multiplayerEnabled ? multiplayer.localPlayerId : null}
           onVerdict={handleButlerVerdict}
           passDevice={!multiplayerEnabled}
+          paused={turnSignShowing || Boolean(gift) || showIntroDeck || state === STARTER_ROLL_PHASE}
           pendingTask={pendingButlerTask}
           result={multiplayerEnabled ? multiplayer.gameplay?.butlerResult : localButlerResult}
           tasks={butlerTasks}
         />
       ) : null}
-      {state === 'done' ? (
+      {state === 'done' && needsFinale && !waitingForFinalGifts ? (
+        <MinotaurFinale hapticFeedback={localSettings.hapticFeedback} finale={minotaurFinale} pieces={gamePieces} teamId={finaleTeamId} onSelectTeam={multiplayerEnabled ? null : setLocalFinaleTeamId}
+          canPlay={!multiplayerEnabled || (multiplayer.isTeamLeader && !isPartyTv)}
+          canStart={!multiplayerEnabled || (multiplayer.isHost && !isPartyTv)}
+          getNow={multiplayerEnabled ? multiplayer.serverNow : Date.now} onAction={handleFinaleAction} />
+      ) : null}
+      {state === 'done' && !needsFinale && !waitingForFinalGifts ? (
         <PodiumSign
           canRematch={!multiplayerEnabled || multiplayer.isHost}
           gamePieces={gamePieces}
+          isTv={isPartyTv}
           onLeaveGame={isPartyTv ? undefined : handleLeaveGame}
           onRematch={isPartyTv ? undefined : handleRematch}
           rankByPoints={isChristmas}
+          teamMembers={currentTeamMembers}
           teamProgress={teamProgress}
         />
       ) : null}
@@ -2505,7 +2639,7 @@ const GameScreen = ({ navigation, route }) => {
       />
       <ChallengePopup
         // In a party the result sign stays up until the active team taps Next Turn.
-        autoAdvance={roomRules.autoAdvance && !isPartyRoom}
+        autoAdvance={roomRules.autoAdvance && !usesResultSign}
         canComplete={!multiplayerEnabled || multiplayer.canControlTurn}
         canFinalizeTimeout={!multiplayerEnabled || (
           multiplayer.isConnected && !multiplayer.isRoomExpired
@@ -2525,12 +2659,18 @@ const GameScreen = ({ navigation, route }) => {
         teamMembers={currentTeamMembers}
         teamPlayers={getTeamPlayers(currentTeamMembers, activePiece?.id)}
         visible={state === 'challenge' && !showBetPanel && !showResultSign}
-        party={isPartyRoom ? {
+        party={usesResultSign ? {
           large: Boolean(route?.params?.tv),
-          onShowResultSign: revealsAnswer ? partyActions.showResultSign : null,
-          onStartTimer: partyActions.startTimer,
-          timerStarted: multiplayer.gameplay?.cardTimer === turnNumber,
-          turnNumber,
+          onShowResultSign: revealsAnswer
+            ? (isPartyRoom ? partyActions.showResultSign : () => setLocalResultSignTurn(localTurnNumber))
+            : null,
+          onStartTimer: isPartyRoom
+            ? partyActions.startTimer
+            : () => setLocalCardTimerTurn(localTurnNumber),
+          timerStarted: isPartyRoom
+            ? multiplayer.gameplay?.cardTimer === turnNumber
+            : localCardTimerTurn === localTurnNumber,
+          turnNumber: isPartyRoom ? turnNumber : localTurnNumber,
         } : null}
         onChallengeAction={handleChallengeAction}
         onCancelAutoAdvance={handleCancelAutoAdvance}
@@ -2553,6 +2693,21 @@ const GameScreen = ({ navigation, route }) => {
           onDone={partyActions.endIntro}
           onRouteSlide={setRouteSlideOpen}
           stopCount={routeStops.length}
+        />
+      ) : null}
+      {showStarterRoll ? (
+        <StarterRollOverlay
+          gamePieces={gamePieces}
+          getNow={multiplayerEnabled ? multiplayer.serverNow : Date.now}
+          isHost={!multiplayerEnabled || multiplayer.isHost}
+          isTeamLeader={!multiplayerEnabled || multiplayer.isTeamLeader}
+          large={isPartyTv}
+          localMode={!multiplayerEnabled}
+          localTeamId={multiplayerEnabled ? multiplayer.localTeamId : null}
+          onAdvance={handleStarterAdvance}
+          onRoll={handleStarterRoll}
+          starterRoll={activeStarterRoll}
+          teamMembers={currentTeamMembers}
         />
       ) : null}
       {placementRequest && (
@@ -2586,7 +2741,9 @@ const GameScreen = ({ navigation, route }) => {
       ) : null}
       {showResultSign ? (
         <ResultSign
-          key={turnNumber}
+          key={currentChallenge.quizRoundId || (multiplayerEnabled ? turnNumber : localTurnNumber)}
+          autoAdvanceAt={!usesResultSign && roomRules.autoAdvance && !currentChallenge.autoAdvanceCancelled
+            ? currentChallenge.resultAt : undefined}
           drinks={getResultDrinks({
             bets: betResult || [], challenge: currentChallenge, difficulty: gameData?.difficulty, getLabel, teamId: activePiece?.id,
           })}
@@ -2601,7 +2758,10 @@ const GameScreen = ({ navigation, route }) => {
               : '',
             [getRoleLabel(currentChallenge.targetRole), getPlayerName(currentChallenge.selectedPlayerName)].filter(Boolean).join(' '),
           ].filter(Boolean).join(' · ')}
-          onNext={!isPartyTv && multiplayer.canControlTurn ? handleChallengeComplete : undefined}
+          getNow={multiplayerEnabled ? multiplayer.serverNow : Date.now}
+          onCancelAutoAdvance={handleCancelAutoAdvance}
+          onNext={!route?.params?.tv && (!multiplayerEnabled || multiplayer.canControlTurn)
+            ? handleChallengeComplete : undefined}
           success={verdict.success}
           vehicleImage={(gamePieces.find((piece) => piece.id === verdict.winnerTeamId) || activePiece)?.model.image}
           verdict={verdict.verdict}

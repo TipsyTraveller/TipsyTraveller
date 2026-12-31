@@ -13,7 +13,7 @@ import { PERSONAL_MATCH_QUESTIONS } from '../app/GameScreen/constants/personalMa
 import { SIZE_IT_UP_ROUNDS } from '../app/GameScreen/constants/sizeItUp.js';
 import { ROADBLOCK_CHALLENGES } from '../app/GameScreen/constants/roadblocks.js';
 import { CHRISTMAS_PRESET } from '../app/GameScreen/constants/christmasPreset.js';
-import { CHRISTMAS_CARDS } from '../app/GameScreen/constants/christmasEvent.js';
+import { CHRISTMAS_CARDS, CHRISTMAS_DETOUR_CARDS, CHRISTMAS_WORDS } from '../app/GameScreen/constants/christmasEvent.js';
 import { GIFT_TITLES } from '../app/GameScreen/party.js';
 
 afterEach(() => setLanguage(DEFAULT_LANGUAGE));
@@ -115,6 +115,7 @@ test('every English content string of the base game has a Dutch entry', () => {
     personalMatch: PERSONAL_MATCH_QUESTIONS.flatMap(({ prompt, options }) => [prompt, ...options]),
     sizeItUp: sizeItems.map(({ label }) => label),
     roadblocks: ROADBLOCK_CHALLENGES.flatMap(({ title, prompt }) => [title, prompt]),
+    detourCards: CHRISTMAS_DETOUR_CARDS.flatMap(({ title, prompt, penalty }) => [title, prompt, penalty]),
   };
   Object.entries(pools).forEach(([pool, texts]) => {
     assert.deepEqual(missingFrom(contentNl, texts), [], `Dutch entries missing for ${pool}`);
@@ -126,6 +127,7 @@ test('every Dutch content string of the party edition has an English entry', () 
   const pools = {
     preset: authored.flatMap(({ title, prompt, options = [], word }) => [title, prompt, word, ...options]),
     cards: CHRISTMAS_CARDS.flatMap(({ title, prompt }) => [title, prompt]),
+    words: CHRISTMAS_WORDS,
     gifts: GIFT_TITLES.flatMap(({ title, copy }) => [title, copy]),
   };
   Object.entries(pools).forEach(([pool, texts]) => {

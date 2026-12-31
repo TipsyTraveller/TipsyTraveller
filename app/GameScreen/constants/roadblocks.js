@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { MAP_RELIEF_DEPTH, MAP_Z, svgPoint } from './mapCoordinates';
-import { CHRISTMAS_CARDS } from './christmasEvent';
+import { CHRISTMAS_DETOUR_CARDS } from './christmasEvent';
 import { DEFAULT_COUNTRY_STOPS } from './countryStops';
 import { createDetourRouteModel, createRouteModel, getPathRevealDuration } from './route';
 import { DRIVE_SPEED_UNITS_PER_SECOND } from './movement';
@@ -309,7 +309,7 @@ export const createRoadblockEvent = ({
         id: `christmas-detour-${targetStop?.id || 'roadblock'}-${index + 1}`,
         name: `Checkpoint ${index + 1}`,
         position: { x, y },
-        challenges: [CHRISTMAS_CARDS[(index + 2) % CHRISTMAS_CARDS.length]],
+        challenges: [CHRISTMAS_DETOUR_CARDS[index % CHRISTMAS_DETOUR_CARDS.length]],
       });
     })
     : selectDetourStops({
@@ -347,19 +347,24 @@ export const createRoadblockEvent = ({
 export const createRoadblockMovementPath = ({ event, routeModel, type }) => {
   const fromStop = routeModel.countryStops[event.fromLeg];
   const targetStop = routeModel.countryStops[event.targetLeg];
+  const branchLeg = Math.max(event.fromLeg, (event.obstacleLeg || event.targetLeg) - 1);
+  const approachStops = type === 'detour' && branchLeg > event.fromLeg
+    ? routeModel.countryStops.slice(event.fromLeg + 1, branchLeg + 1).map(stripStopForGameplay)
+    : [];
   const stops = type === 'detour'
     ? [fromStop, ...(event.detourStops || []), targetStop]
     : routeModel.countryStops.slice(event.fromLeg, event.targetLeg + 1);
 
   return {
     type,
+    ...(approachStops.length ? { approachStops } : {}),
     stops: stops.map(stripStopForGameplay).map((stop, index) => ({ ...stop, order: index })),
   };
 };
 
 export const createRoadblockRouteModel = (movementPath) => (
   movementPath?.type === 'detour'
-    ? createDetourRouteModel(movementPath.stops)
+    ? createDetourRouteModel(movementPath.stops, movementPath.approachStops)
     : createRouteModel(movementPath.stops)
 );
 
@@ -379,7 +384,7 @@ export const createRoadblockDetourSegment = ({ event, routeModel, step, targetSt
   const fullMovement = createRoadblockMovementPath({ event, routeModel, type: 'detour' });
 
   if (fullMovement?.stops?.length >= 3) {
-    const fullModel = createDetourRouteModel(fullMovement.stops);
+    const fullModel = createRoadblockRouteModel(fullMovement);
     const pStart = fullModel.stopProgress[step] ?? 0;
     const pEnd = fullModel.stopProgress[targetStep] ?? 1;
     const SAMPLES = 16 * (targetStep - step);
@@ -439,7 +444,11 @@ export const getRoadblockMovementTiming = ({ movementPath, movementStartsAt, now
 };
 
 export const getDetourDirection = ({ event, routeModel }) => {
-  const fromStop = routeModel?.countryStops?.[event?.fromLeg];
+  const branchLeg = Math.max(
+    Number(event?.fromLeg) || 0,
+    (Number(event?.obstacleLeg) || Number(event?.targetLeg) || 0) - 1
+  );
+  const fromStop = routeModel?.countryStops?.[branchLeg] || routeModel?.countryStops?.[event?.fromLeg];
   const targetStop = routeModel?.countryStops?.[event?.targetLeg];
   const firstDetour = event?.detourStops?.[0];
   if (!fromStop || !targetStop || !firstDetour) return 'right';

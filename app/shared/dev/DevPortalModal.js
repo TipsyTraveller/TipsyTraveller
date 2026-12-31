@@ -491,6 +491,9 @@ export default function DevPortalModal({ visible, onClose }) {
             {/* TAB 1: SCREENS */}
             {activeTab === 'screens' && (
               <View style={styles.section}>
+                <TouchableOpacity style={[styles.actionButton, styles.primaryButton]} onPress={() => { navigate('MinotaurPreview'); onClose(); }}>
+                  <Text style={styles.actionButtonText}>🏛️ Test Minotaurusfinale</Text>
+                </TouchableOpacity>
                 <Text style={styles.sectionHeading}>Instant Board Play (No Lobby)</Text>
                 <Text style={styles.sectionDescription}>
                   Skip lobby and character selection entirely and test 3D board mechanics immediately.

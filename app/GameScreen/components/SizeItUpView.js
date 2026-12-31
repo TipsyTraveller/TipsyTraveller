@@ -18,6 +18,7 @@ import SizeItUpSilhouette, {
 const MIN_LOG_RATIO = Math.log10(SIZE_IT_UP_MIN_RATIO);
 const MAX_LOG_RATIO = Math.log10(SIZE_IT_UP_MAX_RATIO);
 const RATIO_STEP = 1.05;
+const ESTIMATE_SYNC_INTERVAL_MS = 150;
 
 const toSliderValue = (ratio) => Math.log10(clampSizeEstimate(ratio));
 const fromSliderValue = (value) => clampSizeEstimate(10 ** Number(value));
@@ -94,6 +95,7 @@ export default function SizeItUpView({
   onChallengeAction,
   remainingSeconds,
   resultBand = null,
+  showLiveEstimate = false,
 }) {
   const { t, tc } = useTranslation();
   const initialRatio = clampSizeEstimate(challenge.estimatedRatio);
@@ -101,16 +103,22 @@ export default function SizeItUpView({
   const [sliderSeed, setSliderSeed] = useState(() => toSliderValue(initialRatio));
   const [stageLayout, setStageLayout] = useState({ width: 0, height: 0 });
   const slidingRef = useRef(false);
+  const lastEstimateSyncRef = useRef(0);
   const timeoutSentRef = useRef(false);
   const hasSeenPositiveTimeRef = useRef(remainingSeconds > 0);
+  const challengeActionRef = useRef(onChallengeAction);
+  challengeActionRef.current = onChallengeAction;
   const stage = challenge.stage || 'playing';
   const result = stage === 'result';
+  const timeoutRatio = canComplete ? draftRatio : null;
 
   if (remainingSeconds > 0) {
     hasSeenPositiveTimeRef.current = true;
   }
 
   useEffect(() => {
+    slidingRef.current = false;
+    lastEstimateSyncRef.current = 0;
     timeoutSentRef.current = false;
     hasSeenPositiveTimeRef.current = remainingSeconds > 0;
     const nextRatio = clampSizeEstimate(challenge.estimatedRatio);
@@ -145,13 +153,13 @@ export default function SizeItUpView({
 
     timeoutSentRef.current = true;
     if (canComplete) {
-      onChallengeAction?.({ type: 'timeoutSizeEstimate', estimatedRatio: draftRatio });
+      challengeActionRef.current?.({ type: 'timeoutSizeEstimate', estimatedRatio: timeoutRatio });
       return undefined;
     }
     if (!canFinalizeTimeout) return undefined;
 
     const recoveryTimeout = setTimeout(() => {
-      onChallengeAction?.({ type: 'timeoutSizeEstimate' });
+      challengeActionRef.current?.({ type: 'timeoutSizeEstimate' });
     }, 1200);
     return () => clearTimeout(recoveryTimeout);
   }, [
@@ -159,14 +167,13 @@ export default function SizeItUpView({
     canFinalizeTimeout,
     challenge.durationSeconds,
     challenge.startedAt,
-    draftRatio,
     getNow,
-    onChallengeAction,
     remainingSeconds,
     stage,
+    timeoutRatio,
   ]);
 
-  if (!canComplete && !result) {
+  if (!canComplete && !result && !showLiveEstimate) {
     return (
       <View style={styles.watchingContent}>
         <Text style={[styles.title, compact && styles.titleCompact]}>{t('challenge.size.inProgressTitle')}</Text>
@@ -187,7 +194,7 @@ export default function SizeItUpView({
   const sameAxis = refDim.axis === targetDim.axis;
   const trueRatio = clampSizeEstimate(challenge.trueRatio);
   const finalRatio = clampSizeEstimate(challenge.estimatedRatio);
-  const activeRatio = result ? finalRatio : draftRatio;
+  const activeRatio = result || !canComplete ? finalRatio : draftRatio;
 
   const refAspect = getSilhouetteAspectRatio(reference.silhouette);
   const targetAspect = getSilhouetteAspectRatio(target.silhouette);
@@ -242,6 +249,17 @@ export default function SizeItUpView({
     onChallengeAction?.({ type: 'updateSizeEstimate', estimatedRatio: safeRatio });
   };
 
+  const handleSliderChange = (value) => {
+    const ratio = fromSliderValue(value);
+    const now = Date.now();
+    if (slidingRef.current && now - lastEstimateSyncRef.current >= ESTIMATE_SYNC_INTERVAL_MS) {
+      lastEstimateSyncRef.current = now;
+      persistEstimate(ratio);
+    } else {
+      setDraftRatio(ratio);
+    }
+  };
+
   const openSource = (url) => {
     if (url) Linking.openURL(url).catch(() => {});
   };
@@ -253,6 +271,7 @@ export default function SizeItUpView({
       {showBand ? (
         <ResultBand
           {...resultBand}
+          points={challenge.pointsAwarded ?? null}
           shrink={0.62}
           success={passed}
           title={passed ? t('challenge.size.sizedUp') : t('challenge.size.outOfScale')}
@@ -435,7 +454,7 @@ export default function SizeItUpView({
             </Pressable>
           </View>
         </View>
-      ) : (
+      ) : canComplete ? (
         <View style={styles.controls}>
           <Pressable
             accessibilityLabel={t('challenge.size.smallerLabel')}
@@ -460,7 +479,7 @@ export default function SizeItUpView({
               persistEstimate(fromSliderValue(value), true);
             }}
             onSlidingStart={() => { slidingRef.current = true; }}
-            onValueChange={(value) => setDraftRatio(fromSliderValue(value))}
+            onValueChange={handleSliderChange}
             step={0.005}
             style={styles.slider}
             thumbTintColor="#E8412F"
@@ -483,7 +502,7 @@ export default function SizeItUpView({
             <Text style={styles.lockButtonText}>{t('challenge.size.lockIn')}</Text>
           </Pressable>
         </View>
-      )}
+      ) : null}
       </View>
     </View>
   );

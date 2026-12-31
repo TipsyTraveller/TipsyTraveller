@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { createChristmasPlan } from '../app/GameScreen/constants/christmasPlan.js';
 import { getTeamDrinkTotal } from '../app/GameScreen/drinkLedger.js';
 import { canBet } from '../app/GameScreen/party.js';
-import { getActivityDeadline } from '../app/GameScreen/partyActivity.js';
+import { getActivityDeadline, getCharadesPoints, SIP_HOST_OVERRIDE_DELAY_MS } from '../app/GameScreen/partyActivity.js';
+import { toPlannedRoundContent } from '../app/GameScreen/plannedScenario.js';
 import { createMultiplayerHarness } from '../scripts/test-support/multiplayerHarness.mjs';
 
 const setup = (plan = createChristmasPlan()) => {
@@ -28,10 +29,10 @@ test('each team gets charades assignments, every one with a different word', () 
   assert.equal(new Set(words).size, words.length);
 });
 
-test('charades starts its timer on ready and awards the remaining seconds as points once on its own stop', async () => {
+test('charades starts its timer on ready and awards 1 point per 2 remaining seconds (max 15) once on its own stop', async () => {
   const h = setup();
   await land(h, 'united-kingdom', 'team1');
-  assert.equal(round(h).activityWord, 'sneeuwengel');
+  assert.equal(round(h).activityWord, 'sneeuwpop maken');
   assert.equal(round(h).stage, 'handoff');
   const score = progress(h, 'team1').score;
   assert.equal(await act(h, 'revealCharades', {}, 'team2'), false);
@@ -40,26 +41,26 @@ test('charades starts its timer on ready and awards the remaining seconds as poi
   assert.equal(round(h).durationSeconds, 30);
   const startedAt = round(h).startedAt;
   assert.equal(Number.isFinite(startedAt), true);
+  assert.equal(getCharadesPoints(round(h), startedAt + 500), 15);
+  assert.equal(getCharadesPoints(round(h), startedAt + 11500), 10);
   h.setTime(startedAt + 11500);
   assert.equal(await act(h, 'judgeActivity', { success: false }), false);
   assert.equal(await act(h, 'judgeActivity', { success: true }), true);
   assert.equal(await act(h, 'judgeActivity', { success: true }), false);
   assert.equal(round(h).result, 'completed');
-  assert.equal(round(h).pointsAwarded, 19);
-  assert.equal(progress(h, 'team1').score, score + 19);
+  assert.equal(round(h).pointsAwarded, 10);
+  assert.equal(progress(h, 'team1').score, score + 10);
 });
 
-test('every team that arrives in Greece plays its own final assignment, never a skipped charades card', async () => {
+test('every team arriving in Greece waits for the shared finale without an individual card', async () => {
   for (const teamId of ['team1', 'team2', 'team3']) {
     const h = setup();
     const finish = h.routeModel.finalStopIndex;
     await h.landAt(finish, teamId);
     assert.equal(progress(h, teamId).isDone, true);
-    assert.equal(h.room.gameplay.phase, 'challenge');
-    assert.equal(h.room.gameplay.challengeStop, finish);
-    assert.equal(h.room.gameplay.challengeId, h.room.eventScenario.stops.greece[teamId].challengeId);
-    assert.ok(round(h));
-    assert.notEqual(round(h).activityKind, 'charades');
+    assert.equal(h.room.gameplay.phase, 'waiting');
+    assert.equal(round(h), null);
+    assert.equal(h.room.gameplay.challengeId ?? null, null);
   }
 });
 
@@ -191,6 +192,9 @@ for (const result of ['COMPLETED', 'FAILED']) {
     plan.stops.slovenia.team1 = { title: 'Kerstkaart', prompt: 'Zing samen een kerstlied.' };
     const h = setup(plan);
     progress(h, 'team1').hiveMindPlayed = true;
+    h.room.gameplay.playedChristmasTypesByTeam = {
+      team1: ['countryWordGuess', 'geoGuessr', 'sizeItUp', 'personalMatch', 'quiz', 'charades', 'synchronizedSip'],
+    };
     await land(h, 'slovenia', 'team1');
     const before = progress(h, 'team1');
     const points = result === 'COMPLETED' ? 10 : 0;
@@ -272,10 +276,10 @@ test('each team gets Hive Mind once on its first normal challenge, never repeats
   assert.equal(progress(h2, 'team2').hiveMindPlayed, true);
   assert.equal(await h2.client('team2').completeChallenge(), true);
 
-  // Its planned Hive Mind stop (slovenia) then falls back to a normal challenge.
+  // Its planned Hive Mind stop (slovenia) also obeys the text card gate.
   await land(h2, 'slovenia', 'team2');
   assert.equal(round(h2).activityKind, undefined);
-  assert.equal(round(h2).stage, 'playing');
+  assert.notEqual(h2.room.gameplay.challengeId, 'christmas-hive-mind-fallback');
 
   // Team 3 lands on its first normal text challenge (united-kingdom) -> upgraded to Hive Mind.
   const h3 = setup();
@@ -283,17 +287,33 @@ test('each team gets Hive Mind once on its first normal challenge, never repeats
   assert.equal(round(h3).activityKind, 'hiveMind');
   assert.notEqual(round(h3).hiveCategoryPicker.teamId, 'team3');
 
-  // Team 1 already played Hive Mind -> landing on a planned Hive Mind stop (denmark) falls back to a normal challenge.
+  // An older room can have the Hive Mind flag without a type history.
   const h1 = setup();
   progress(h1, 'team1').hiveMindPlayed = true;
   await land(h1, 'denmark', 'team1');
   assert.equal(round(h1).activityKind, undefined);
-  assert.equal(round(h1).stage, 'playing');
+  assert.notEqual(h1.room.gameplay.challengeId, 'christmas-hive-mind-fallback');
 
   // Finishing without ever playing Hive Mind does NOT force Hive Mind at the finish.
   const finish = setup();
   await finish.landAt(finish.routeModel.finalStopIndex, 'team2');
   assert.notEqual(round(finish)?.activityKind, 'hiveMind');
+});
+
+test('a Christmas text card waits for all playable types in its own team plan', async () => {
+  const h = setup();
+  progress(h, 'team2').hiveMindPlayed = true;
+  const team2 = ['countryWordGuess', 'geoGuessr', 'personalMatch', 'quiz', 'charades', 'synchronizedSip'];
+  h.room.gameplay.playedChristmasTypesByTeam = { team2, team3: [...team2, 'sizeItUp', 'weatherSips'] };
+
+  await land(h, 'romania', 'team2');
+  assert.ok(round(h).sizeRoundId);
+  assert.ok(h.room.gameplay.playedChristmasTypesByTeam.team2.includes('sizeItUp'));
+  assert.equal(await h.client('team2').updateChallenge({ type: 'submitSizeEstimate', estimatedRatio: round(h).trueRatio }), true);
+  assert.equal(await h.client('team2').completeChallenge(), true);
+
+  await land(h, 'romania', 'team2');
+  assert.equal(h.room.gameplay.challengeId, 'christmas-text-romania-team2');
 });
 
 test('Tirana weather ends the round on the rounded temperature, with the sips left to the team', async () => {
@@ -313,4 +333,97 @@ test('Freezing weather rounds to a whole temperature and costs no sips', async (
   await land(h, 'albania', 'team3');
   assert.equal(await act(h, 'publishTemperature', { celsius: -0.4 }), true);
   assert.deepEqual([Object.is(round(h).celsius, 0), round(h).weatherSips], [true, 0]);
+});
+
+test('Blinde Synchroon-Slok allows host override after 20s grace for a silent jury team or unconfirmed split', async () => {
+  const h = setup();
+  await land(h, 'ireland', 'team3');
+  assert.equal(await act(h, 'startActivity'), true);
+  const deadline = getActivityDeadline(round(h));
+  h.setTime(deadline);
+  assert.equal(await act(h, 'voteSynchronizedSip', { success: true }, 'team1'), true);
+  assert.equal(await act(h, 'confirmSynchronizedSipVote', { success: true }, 'team1'), true);
+  // Before 20s grace expires, host cannot override silent team2.
+  h.setTime(deadline + SIP_HOST_OVERRIDE_DELAY_MS - 1);
+  assert.equal(await act(h, 'hostOverrideSynchronizedSip', { targetTeamId: 'team2', success: true }, 'team1'), false);
+  // Non-host (team2 or team3) can never use host override.
+  h.setTime(deadline + SIP_HOST_OVERRIDE_DELAY_MS);
+  assert.equal(await act(h, 'hostOverrideSynchronizedSip', { targetTeamId: 'team2', success: true }, 'team3'), false);
+  // Host (team1-phone) steps in for silent team2 and resolves the round.
+  const scoreBefore = progress(h, 'team3').score;
+  assert.equal(await act(h, 'hostOverrideSynchronizedSip', { targetTeamId: 'team2', success: true }, 'team1'), true);
+  assert.equal(round(h).stage, 'result');
+  assert.equal(round(h).result, 'completed');
+  assert.equal(round(h).pointsAwarded, 10);
+  assert.equal(progress(h, 'team3').score, scoreBefore + 10);
+
+  // Also test host override resolving a stuck split verdict.
+  const split = await splitJury();
+  const splitDeadline = getActivityDeadline(round(split));
+  assert.equal(await act(split, 'acceptSynchronizedSipSplit', { success: true }, 'team1'), true);
+  split.setTime(splitDeadline + SIP_HOST_OVERRIDE_DELAY_MS);
+  assert.equal(await act(split, 'hostOverrideSynchronizedSip', { targetTeamId: 'team2' }, 'team1'), true);
+  assert.equal(round(split).stage, 'result');
+  assert.equal(round(split).result, 'failed');
+  assert.equal(getTeamDrinkTotal(progress(split, 'team3').playerDrinks), 6);
+});
+
+test('Size It Up always awards 10 points on pass and 0 on fail on any Christmas stop', async () => {
+  const passGame = setup();
+  await land(passGame, 'andorra', 'team1');
+  assert.equal(round(passGame).sizeRoundId, 'cross-human-tuktuk');
+  const beforePass = progress(passGame, 'team1').score;
+  assert.equal(await passGame.client('team1').updateChallenge({
+    type: 'submitSizeEstimate',
+    estimatedRatio: round(passGame).trueRatio,
+  }), true);
+  assert.equal(round(passGame).result, 'passed');
+  assert.equal(round(passGame).pointsAwarded, 10);
+  assert.equal(progress(passGame, 'team1').score, beforePass + 10);
+
+  const failGame = setup();
+  await land(failGame, 'andorra', 'team1');
+  const beforeFail = progress(failGame, 'team1').score;
+  assert.equal(await failGame.client('team1').updateChallenge({
+    type: 'submitSizeEstimate',
+    estimatedRatio: round(failGame).trueRatio * 3,
+  }), true);
+  assert.equal(round(failGame).result, 'failed');
+  assert.equal(round(failGame).pointsAwarded, 0);
+  assert.equal(progress(failGame, 'team1').score, beforeFail);
+});
+
+test('replacesChristmasText never duplicates any planned or used word, personalMatch question, or sizeItUp pair', async () => {
+  const h = setup();
+  const stops = h.room.eventScenario.stops;
+  const planned = Object.values(stops).flatMap((row) => Object.values(row)
+    .map(({ fixedContent }) => fixedContent && toPlannedRoundContent(fixedContent)).filter(Boolean));
+  const plannedWords = new Set(planned.map((content) => content.secretWord).filter(Boolean));
+  const plannedQuestions = new Set(planned.map((content) => content.questionId).filter(Boolean));
+  const plannedSizes = new Set(planned.map((content) => content.sizeRoundId || content.sizeRound?.id).filter(Boolean));
+  assert.ok(plannedWords.size >= 14, 'expected planned words from preset');
+  assert.ok(plannedQuestions.size >= 6, 'expected planned personalMatch questions from preset');
+  assert.ok(plannedSizes.size >= 10, 'expected planned sizeItUp pairs from preset');
+
+  // Force Team 2 to hit romania text replacement while missing only countryWordGuess, personalMatch, or sizeItUp.
+  for (const missingType of ['countryWordGuess', 'personalMatch', 'sizeItUp']) {
+    const game = setup();
+    progress(game, 'team2').hiveMindPlayed = true;
+    const allOther = ['countryWordGuess', 'geoGuessr', 'sizeItUp', 'personalMatch', 'quiz', 'charades', 'synchronizedSip']
+      .filter((type) => type !== missingType);
+    game.room.gameplay.playedChristmasTypesByTeam = { team2: allOther };
+    await land(game, 'romania', 'team2');
+    const landed = round(game);
+    if (missingType === 'countryWordGuess') {
+      assert.ok(landed.secretWord);
+      assert.equal(plannedWords.has(landed.secretWord), false, `word ${landed.secretWord} collided with planned words`);
+      assert.ok(game.room.gameplay.usedCountryWords.includes(landed.secretWord));
+    } else if (missingType === 'personalMatch') {
+      assert.ok(landed.personalQuestionId);
+      assert.equal(plannedQuestions.has(landed.personalQuestionId), false, `question ${landed.personalQuestionId} collided`);
+    } else {
+      assert.ok(landed.sizeRoundId);
+      assert.equal(plannedSizes.has(landed.sizeRoundId), false, `size round ${landed.sizeRoundId} collided`);
+    }
+  }
 });

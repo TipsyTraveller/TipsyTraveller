@@ -9,7 +9,12 @@ const text = (title, prompt) => ({ title, prompt });
 const quiz = (prompt, options, correctIndex) => ({ type: QUIZ_CHALLENGE_TYPE, prompt, options, correctIndex });
 
 const activity = (kind, title, prompt, details = {}) => ({ type: PARTY_ACTIVITY_TYPE, kind, title, prompt, ...details });
-const charades = (secretWord) => activity(CHARADES, 'Beeld het woord uit', 'Beeld het geheime woord uit zonder te praten of geluid te maken. Je team heeft 30 seconden om te raden; elke overblijvende seconde levert 1 punt op.', { word: secretWord });
+const charades = (secretWord) => activity(CHARADES, 'Beeld het woord uit', 'Beeld het geheime woord uit zonder te praten of geluid te maken. Je team heeft 30 seconden om te raden; elke 2 overblijvende seconden leveren 1 punt op (max. 15).', { word: secretWord });
+const synchronizedSip = () => activity(
+  SYNCHRONIZED_SIP,
+  'Blinde Synchroon-Slok',
+  'De teamleider start de timer en geeft het startsein. Sluit je ogen, tel in stilte tot 15, neem één slok en zet je glas meteen neer. De andere teams stemmen elk ja of nee. Ze stemmen ja bij maximaal 1 seconde verschil. Twee ja-stemmen leveren 10 punten op. Anders neemt elke speler één extra slok.',
+);
 // Every team can land on Hive Mind once: stop 7 for Team 2, 9 for Team 3 and 12 for Team 1.
 const hiveMind = () => activity(HIVE_MIND, 'Hive Mind', 'De aangeduide speler van een ander team noemt een categorie, bijvoorbeeld een biersoort, kleur, Europees land of snack. Tel af van 3 en roep tegelijk elk één woord. Zeggen minstens 2 spelers hetzelfde? Dan is het gelukt! Zonder match neemt heel je team eerst 1 slok en noemt een nieuwe speler een categorie. Binnen 3 pogingen krijg je 10 punten; daarna geen punten meer, maar je gaat door tot het lukt.');
 
@@ -21,22 +26,18 @@ export const CHRISTMAS_PRESET = {
       ['Harp', 'Doedelzak', 'Viool', 'Bodhrán'],
       0,
     ),
-    sizeItUp('cross-dog-guitar'),
-    activity(
-      SYNCHRONIZED_SIP,
-      'Blinde Synchroon-Slok',
-      'De teamleider start de timer en geeft het startsein. Sluit je ogen, tel in stilte tot 15, neem één slok en zet je glas meteen neer. De andere teams stemmen elk ja of nee. Ze stemmen ja bij maximaal 1 seconde verschil. Twee ja-stemmen leveren 10 punten op. Anders neemt elke speler één extra slok.',
-    ),
+    sizeItUp('cross-backpack-turtle'),
+    synchronizedSip(),
   ],
   'united-kingdom': [
-    charades('sneeuwengel'),
+    charades('sneeuwpop maken'),
     word('dubbeldekker'),
     text('De kerstkoffer', 'Noem om de beurt een voorwerp voor een winterreis. Herhaal eerst de hele lijst in volgorde en voeg dan je voorwerp toe. Haal samen zes voorwerpen binnen 30 seconden.'),
   ],
   france: [
     word('chocolademousse'),
     personalMatch('romantic-surprise'),
-    geoGuessr('be-atomium'),
+    geoGuessr('lu-vianden-castle'),
   ],
   andorra: [
     sizeItUp('cross-human-tuktuk'),
@@ -58,14 +59,14 @@ export const CHRISTMAS_PRESET = {
     ),
   ],
   slovenia: [
-    charades('kerstboom versieren'),
+    charades('ijs van de autoruit krabben'),
     hiveMind(),
     personalMatch('harmless-secret'),
   ],
   liechtenstein: [
-    word('bergpas'),
     geoGuessr('de-neuschwanstein'),
-    sizeItUp('cross-airliner-arc'),
+    word('bergpas'),
+    sizeItUp('cross-elephant-camper'),
   ],
   luxembourg: [
     personalMatch('bad-date-escape'),
@@ -94,7 +95,7 @@ export const CHRISTMAS_PRESET = {
   norway: [
     geoGuessr('fi-helsinki-cathedral'),
     word('sneeuwkanon'),
-    sizeItUp('cross-elephant-kayak'),
+    sizeItUp('cross-atomium-whale'),
   ],
   sweden: [
     quiz(
@@ -111,7 +112,7 @@ export const CHRISTMAS_PRESET = {
     word('hondenslee'),
   ],
   estonia: [
-    sizeItUp('cross-carryon-human'),
+    sizeItUp('cross-bus-whale'),
     word('schoorsteenveger'),
     geoGuessr('cz-charles-bridge'),
   ],
@@ -136,7 +137,7 @@ export const CHRISTMAS_PRESET = {
   ],
   moldova: [
     geoGuessr('pt-pena-palace'),
-    sizeItUp('cross-turtle-carryon'),
+    sizeItUp('cross-tuktuk-elephant'),
     word('kerstpakket'),
   ],
   romania: [
@@ -154,7 +155,7 @@ export const CHRISTMAS_PRESET = {
     ),
   ],
   albania: [
-    text('Wintersportcommentator', 'Geef 20 seconden live commentaar bij een denkbeeldige slee-race. Verwerk een valse start, een inhaalactie en een fotofinish.'),
+    synchronizedSip(),
     geoGuessr('gr-santorini-oia'),
     activity(WEATHER_SIPS, 'Slokken op temperatuur', 'Verdeel de slokken over je teamgenoten op basis van de actuele temperatuur.'),
   ],

@@ -17,6 +17,8 @@ export default {
     failure: 'Failed',
     hiveMisses_one: '{count} miss, already drunk',
     hiveMisses_other: '{count} misses, already drunk',
+    syncTaken: 'In sync: 1 sip already taken',
+    syncExtra: 'Out of sync: {team} takes 1 extra sip',
     teamDrinks: '{team} drinks',
     opponentsDrink: 'other teams drink',
     duelMiss: '{distance} km off: {team} drinks',

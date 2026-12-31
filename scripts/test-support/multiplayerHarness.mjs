@@ -23,7 +23,7 @@ for (const [, name] of source.matchAll(/from\s+['"]([^'"]+)['"]/g)) {
 
 // Executes real transaction callbacks with a fake transport and explicit client renders.
 // Effects, React rendering and Firebase SDK networking are intentionally outside this harness.
-export function createMultiplayerHarness({ christmasPlan } = {}) {
+export function createMultiplayerHarness({ christmasPlan, withStarterRoll = false } = {}) {
   let clock = 1000000;
   let device = 'team1-phone';
   let stateIndex = 0;
@@ -35,7 +35,7 @@ export function createMultiplayerHarness({ christmasPlan } = {}) {
     ...(christmasPlan ? createChristmasRoomSnapshot(christmasPlan) : createBetaPreset()), nrOfPlayers: '9-12', difficulty: 'medium', duration: 'long',
     hostDeviceID: 'team1-phone', status: 'game',
   };
-  room.gameplay = createInitialGameplay(room, clock, members);
+  room.gameplay = createInitialGameplay(room, clock, members, { skipStarterRoll: !withStarterRoll });
   const routeModel = createRouteModel(room.routeStops);
   const snapshot = value => ({ exists: () => value != null, val: () => structuredClone(value) });
   const read = path => path === 'games/test/gameplay' ? room.gameplay

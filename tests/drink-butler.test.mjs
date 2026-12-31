@@ -48,6 +48,20 @@ test('only an ordinary card of a team without an open task becomes a butler card
   assert.ok(land({ party: true, challenge: { id: 'word', type: 'countryWordGuess' } }));
   assert.equal(land({ party: true }), null, 'at a party only the common minigames');
   assert.equal(land({ party: true, challenge: { id: 'quiz', type: 'quiz' } }), null);
+  assert.equal(land({
+    teamProgress: {
+      team1: { isDone: false },
+      team2: { isDone: true },
+      team3: { isDone: true },
+    },
+  }), null, 'never triggers when only one unfinished team remains');
+  assert.ok(land({
+    teamProgress: {
+      team1: { isDone: false },
+      team2: { isDone: false },
+      team3: { isDone: true },
+    },
+  }), 'allowed while at least two teams are still racing');
 });
 
 test('the verdict gives points or makes the whole team drink, and closes the task', () => {

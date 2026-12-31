@@ -165,3 +165,51 @@ export const addDrinksByRule = ({
     };
   }, teamProgress);
 };
+
+/**
+ * Ranks individual players across all teams by personal drinks (descending),
+ * assigning shared competition ranks on ties (1, 1, 3). Only players with at
+ * least one drink appear.
+ */
+export const getTopDrinkers = ({ gamePieces = [], teamMembers = {}, teamProgress = {}, limit = 3 } = {}) => {
+  const pieces = gamePieces.length
+    ? gamePieces
+    : Object.keys(teamProgress || {})
+        .filter((id) => id.startsWith('team'))
+        .sort()
+        .map((id) => ({ id, label: id, color: '#1BA39C' }));
+
+  const entries = pieces.flatMap((piece) => {
+    const progress = teamProgress?.[piece.id] || {};
+    const ledger = createPlayerDrinkLedger(
+      teamMembers,
+      piece.id,
+      progress.playerDrinks,
+      progress.drinks
+    );
+    return Object.entries(ledger)
+      .map(([playerId, entry]) => ({
+        playerId,
+        name: entry?.name || playerId,
+        drinks: toDrinkCount(entry && typeof entry === 'object' ? entry.drinks : entry),
+        teamId: piece.id,
+        teamLabel: piece.label || piece.id,
+        teamColor: piece.color || '#1BA39C',
+      }))
+      .filter((entry) => entry.drinks > 0);
+  });
+
+  entries.sort((left, right) => (
+    right.drinks - left.drinks
+    || left.name.localeCompare(right.name)
+    || left.playerId.localeCompare(right.playerId)
+  ));
+
+  const ranked = [];
+  entries.slice(0, Math.max(0, limit)).forEach((entry, index) => {
+    const previous = ranked[index - 1];
+    const rank = previous && previous.drinks === entry.drinks ? previous.rank : index + 1;
+    ranked.push({ ...entry, rank });
+  });
+  return ranked;
+};

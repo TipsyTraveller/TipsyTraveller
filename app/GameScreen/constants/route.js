@@ -74,9 +74,17 @@ const createCurveRouteModel = (countryStops, curve, stopDistances = null) => {
 };
 
 // Bounded line/bezier pieces round corners without Catmull-Rom overshoot.
-export const createDetourRouteModel = (countryStops) => {
+// Optional approachStops guide the first leg along the main route to the branch stop
+// without shifting logical stop indices (0 = fromStop, 1..N = checkpoints, N+1 = target).
+export const createDetourRouteModel = (countryStops, approachStops = []) => {
   const stops = normalizeCountryStops(countryStops);
-  const points = stops.map((stop) => new THREE.Vector3(stop.position.x, stop.position.y, -0.92));
+  const stopPoints = stops.map((stop) => new THREE.Vector3(stop.position.x, stop.position.y, -0.92));
+  const viaPoints = (Array.isArray(approachStops) ? approachStops : [])
+    .filter((stop) => Number.isFinite(Number(stop?.position?.x)) && Number.isFinite(Number(stop?.position?.y)))
+    .map((stop) => new THREE.Vector3(Number(stop.position.x), Number(stop.position.y), -0.92));
+  const points = viaPoints.length && stopPoints.length >= 2
+    ? [stopPoints[0], ...viaPoints, ...stopPoints.slice(1)]
+    : stopPoints;
   if (points.length < 3) return createRouteModel(stops);
   const tangents = points.map((point, index) => {
     if (index === 0) return points[1].clone().sub(point).normalize();
@@ -87,7 +95,7 @@ export const createDetourRouteModel = (countryStops) => {
     return blended.lengthSq() > 0.01 ? blended.normalize() : outgoing;
   });
   const curve = new THREE.CurvePath();
-  const cumulative = [0];
+  const pointCumulative = [0];
   for (let index = 0; index < points.length - 1; index += 1) {
     const start = points[index];
     const end = points[index + 1];
@@ -99,8 +107,11 @@ export const createDetourRouteModel = (countryStops) => {
       end
     );
     curve.add(segment);
-    cumulative.push(cumulative[index] + segment.getLength());
+    pointCumulative.push(pointCumulative[index] + segment.getLength());
   }
+  const cumulative = viaPoints.length
+    ? [pointCumulative[0], ...pointCumulative.slice(1 + viaPoints.length)]
+    : pointCumulative;
   return createCurveRouteModel(stops, curve, cumulative);
 };
 

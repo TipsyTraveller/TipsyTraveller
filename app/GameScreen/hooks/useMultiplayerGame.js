@@ -1,3 +1,4 @@
+import { updateFinale } from '../minotaurFinale';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AppState } from 'react-native';
@@ -63,7 +64,7 @@ import {
   shouldTriggerRoadblock,
 } from '../constants/roadblocks';
 import { getRoomRules } from '../constants/roomRules';
-import { buildChristmasRoute, CHRISTMAS_EVENT_ID } from '../constants/christmasEvent';
+import { buildChristmasRoute, CHRISTMAS_EVENT_ID, withPartyRules } from '../constants/christmasEvent';
 import { incrementTeamCareerCounter, normalizeCareerCounters } from '../careerStats';
 import { getProfile, syncCareerStats } from '../../shared/storage/userSettings';
 import { getFreshRouteSnapshotForDuration } from '../services/countryStopsService';
@@ -88,6 +89,11 @@ import {
 } from '../geoGuessrRound';
 import { getPlannedScenario, isPartyEvent } from '../plannedScenario';
 import { settlePartyBets } from '../party';
+import {
+  advanceStarterRoll as applyAdvanceStarterRoll,
+  applyStarterRoll,
+  rollRandomStarterDie,
+} from '../starterRoll';
 import { getLanguage, t } from '../../shared/i18n/core';
 
 const findLocalPlayer = (teamMembers, deviceID) => {
@@ -886,7 +892,18 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
           usedChallengeKeys: current.usedChallengeKeys,
         });
         const challengeKey = getChallengeKey(stop, challengeId);
-        const detourChallenge = getChallengeForStop(0, [stop], challengeId);
+        const rawDetourChallenge = getChallengeForStop(0, [stop], challengeId);
+        const detourChallenge = isPartyEvent(betaScenario)
+          ? withPartyRules(rawDetourChallenge)
+          : rawDetourChallenge;
+        const detourStop = isPartyEvent(betaScenario)
+          ? {
+            ...stop,
+            challenges: (stop.challenges || []).map((item) => (
+              item.id === detourChallenge.id ? detourChallenge : withPartyRules(item)
+            )),
+          }
+          : stop;
         let targetCursors = { ...(current.targetCursors || {}) };
         const targetRole = detourChallenge.type === COUNTRY_WORD_CHALLENGE_TYPE
           ? (detourChallenge.targeting?.role || 'describer')
@@ -940,10 +957,14 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
             },
           },
           challengeStop: null,
-          challengeStopData: stop,
+          challengeStopData: detourStop,
           challengeId,
           challengeRound: challengeRound || (betaScenario?.eventId === CHRISTMAS_EVENT_ID
-            ? { stage: 'playing', drinkRules: { ...detourChallenge.drinkRules } }
+            ? {
+              stage: 'playing',
+              resolvedPenaltySips: getResolvedPenaltySips(detourChallenge, gameDataRef.current?.difficulty),
+              drinkRules: { ...detourChallenge.drinkRules },
+            }
             : null),
           targetCursors,
           usedChallengeKeys: challengeKey
@@ -1084,8 +1105,9 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
     if (!enabled || !gameID || !isConnected || isRoomExpired) return false;
 
     const actionType = typeof action === 'object' && action !== null ? action.type : action;
+    const isSipHostOverride = actionType === 'hostOverrideSynchronizedSip';
     const isSipVote = actionType === 'voteSynchronizedSip' || actionType === 'confirmSynchronizedSipVote'
-      || actionType === 'acceptSynchronizedSipSplit';
+      || actionType === 'acceptSynchronizedSipSplit' || isSipHostOverride;
     const isGeoPlayerAction = actionType === 'submitPin' || actionType === 'openGeoMap';
     const isHostObserver = isHost && !identity.localTeamId;
     const isCountryWordDismissAction = actionType === 'dismissInstructions';
@@ -1100,6 +1122,8 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
 
     if (isGeoPlayerAction) {
       if (!identity.localPlayerId || !identity.localTeamId) return false;
+    } else if (isSipHostOverride) {
+      if (!isHost) return false;
     } else if (isSipVote) {
       if (!identity.isTeamLeader || !identity.localTeamId) return false;
     } else if (isAutomaticDeadlineAction) {
@@ -1133,7 +1157,7 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
         const changes = applyPartyActivityAction({
           round, action, teamId: current.activeTeamId, teamProgress: current.teamProgress,
           teamMembers: teamMembersRef.current, teamIds: getRequiredTeamIds(gameDataRef.current),
-          voterTeamId: identity.localTeamId, now: updatedAt,
+          voterTeamId: identity.localTeamId, isHost, now: updatedAt,
         });
         return changes && { ...current, ...changes, revision: (current.revision || 0) + 1, updatedAt };
       }
@@ -1337,9 +1361,7 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
           trueRatio: round.trueRatio,
         });
         const resultActionId = `${current.sessionId}:${current.turnNumber}:size-it-up`;
-        const pointsAwarded = current.currentAction?.detourSegmentType === 'destination'
-          ? getOrdinaryChristmasPoints(betaScenarioRef.current, evaluation.passed, false)
-          : null;
+        const pointsAwarded = getOrdinaryChristmasPoints(betaScenarioRef.current, evaluation.passed, false);
         const drinkRule = evaluation.passed
           ? (challenge.drinkRules?.success || 'none')
           : (challenge.drinkRules?.failure || 'wholeTeam');
@@ -1821,6 +1843,18 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
     return result.committed;
   }, [enabled, gameID, identity.localPlayerId, isConnected, isHost, isRoomExpired, now]);
 
+  const updateMinotaurFinale = useCallback(async (action) => {
+    if (!enabled || !gameID || !isConnected || isRoomExpired) return false;
+    if (['start', 'reveal'].includes(action.type) && !isHost) return false;
+    if (action.type === 'move' && !identity.isTeamLeader) return false;
+    const result = await runTransaction(ref(db, `games/${gameID}/gameplay`), (current) => {
+      const next = updateFinale(current, action, identity.localTeamId, now());
+      if (next === current) return undefined;
+      return { ...next, revision: (current.revision || 0) + 1, updatedAt: now() };
+    });
+    return result.committed;
+  }, [enabled, gameID, isConnected, isRoomExpired, isHost, identity.isTeamLeader, identity.localTeamId, now]);
+
   const runDevTurnAction = useCallback(async (turn, action) => {
     if (!canActForDevTurn(turn)) return false;
     if (gameplay.phase === 'waiting' && action.type === 'roll'
@@ -1944,7 +1978,9 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
       return {
         ...currentGame,
         routeStops: nextRouteStops,
-        gameplay: nextGameplay,
+        gameplay: currentGame.gameplay?.introDone
+          ? { ...nextGameplay, introDone: true }
+          : nextGameplay,
         status: 'game',
       };
     });
@@ -1952,10 +1988,40 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
     return result.committed;
   }, [enabled, ensureBetaScenario, gameID, gameplay?.sessionId, isConnected, isHost, isRoomExpired, now]);
 
+  const submitStarterRoll = useCallback(async ({ teamId = null, value = null } = {}) => {
+    if (!enabled || !gameID || !isConnected || isRoomExpired) return false;
+    const rolledValue = value ?? rollRandomStarterDie();
+    const rolledAt = now();
+    const result = await runTransaction(ref(db, `games/${gameID}/gameplay`), (current) => (
+      applyStarterRoll({
+        gameplay: current,
+        teamId,
+        value: rolledValue,
+        now: rolledAt,
+        teamMembers: teamMembersRef.current,
+        isHost,
+        localTeamId: identity.localTeamId,
+        isTeamLeader: identity.isTeamLeader,
+      })
+    ));
+    return result.committed;
+  }, [enabled, gameID, identity.isTeamLeader, identity.localTeamId, isConnected, isHost, isRoomExpired, now]);
+
+  const advanceStarterRoll = useCallback(async ({ force = false } = {}) => {
+    if (!enabled || !gameID || !isConnected || isRoomExpired) return false;
+    if (force && !isHost && !identity.isTeamLeader) return false;
+    const updatedAt = now();
+    const result = await runTransaction(ref(db, `games/${gameID}/gameplay`), (current) => (
+      applyAdvanceStarterRoll({ gameplay: current, now: updatedAt, force })
+    ));
+    return result.committed;
+  }, [enabled, gameID, identity.isTeamLeader, isConnected, isHost, isRoomExpired, now]);
+
   return {
     ...identity,
     activeLeader,
     adjustDrinks,
+    advanceStarterRoll,
     cancelAutoAdvance,
     canClaimHost,
     canControlTurn,
@@ -1983,8 +2049,10 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
     runDevTurnAction,
     serverNow: now,
     submitRoll,
+    submitStarterRoll,
     teamMembers: liveTeamMembers,
     transferHost,
     updateChallenge,
+    updateMinotaurFinale,
   };
 }

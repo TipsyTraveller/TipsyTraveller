@@ -76,9 +76,15 @@ export const getButlerLanding = ({
   sips = 1,
   teamId,
   teamMembers,
+  teamProgress = null,
 }) => {
   const replaceable = challenge && (party ? PARTY_REPLACEABLE_TYPES.includes(challenge.type) : !challenge.type);
   if (butlerPlayed || !replaceable || challenge.isDetour || isLastStop || butlerTasks?.[teamId]) return null;
+  if (teamProgress) {
+    const unfinishedTeams = Object.entries(teamProgress)
+      .filter(([id, progress]) => id.startsWith('team') && !progress?.isDone);
+    if (unfinishedTeams.length < 2) return null;
+  }
   if (!force && !due) return null;
   const butler = pickButler({ seed, teamId, teamMembers });
   if (!butler) return null;

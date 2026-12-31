@@ -8,7 +8,7 @@ import {
   normalizeTeamName,
 } from '../app/CharacterSelection/teamName.js';
 import {
-  buildChristmasRoute, buildChristmasScenario, isChristmasGame, withPartyRules,
+  buildChristmasRoute, buildChristmasScenario, CHRISTMAS_DETOUR_CARDS, isChristmasGame, withPartyRules,
 } from '../app/GameScreen/constants/christmasEvent.js';
 import {
   createChristmasPlan, createChristmasRoomSnapshot, getChristmasAssignmentKey, getChristmasContentOptions,
@@ -29,10 +29,15 @@ import { createRoadblockEvent, createRoadblockMovementPath, createRoadblockRoute
 import { getTeamDrinkTotal } from '../app/GameScreen/drinkLedger.js';
 import { setLanguage } from '../app/shared/i18n/core.js';
 import { resolveLandingChallenge } from '../app/GameScreen/landingChallenge.js';
-import { addDrinksByRule, getDrinkRecipientNames } from '../app/GameScreen/drinkLedger.js';
+import { addDrinksByRule, getDrinkRecipientNames, getTopDrinkers } from '../app/GameScreen/drinkLedger.js';
 import { fitText } from '../app/GameScreen/fitText.js';
 import { canBet, closeGift, getResultDrinks, getResultVerdict, placeBet, stepParty } from '../app/GameScreen/party.js';
 import { createMultiplayerHarness } from '../scripts/test-support/multiplayerHarness.mjs';
+
+const plannedTypesForTeam = (scenario, teamId) => Object.values(scenario.stops).flatMap((assignments) => {
+  const content = assignments[teamId].fixedContent;
+  return content ? [content.kind || content.type] : [];
+});
 
 const routeStops = resolveGameRouteStops({ routeStops: buildChristmasRoute() });
 const teamIds = ['team1', 'team2', 'team3'];
@@ -152,23 +157,21 @@ test('every Christmas stop after the start, the finish included, has three diffe
   assert.equal(Object.keys(snapshot.eventScenario.stops).length, stops.length - 1);
   const assignments = Object.values(plan.stops).flatMap(Object.values);
   assert.equal(assignments.length, 72);
-  // Hive Mind is planned once per team; the two Synchroon-Slok cards differ only in their wording.
   for (const teamId of teamIds) {
-    assert.equal(Object.values(plan.stops).filter((stop) => stop[teamId].kind === 'hiveMind').length, 1, teamId);
+    const teamAssignments = Object.values(plan.stops).map((stop) => stop[teamId]);
+    assert.equal(teamAssignments.filter(({ kind }) => kind === 'hiveMind').length, 1, teamId);
+    assert.equal(teamAssignments.filter(({ kind }) => kind === SYNCHRONIZED_SIP).length, 1, teamId);
   }
-  const irelandSip = plan.stops.ireland.team3;
-  const netherlandsSip = plan.stops.netherlands.team2;
-  assert.equal(irelandSip.kind, SYNCHRONIZED_SIP);
-  assert.equal(netherlandsSip.kind, SYNCHRONIZED_SIP);
-  const otherAssignments = assignments.filter((assignment) => (
-    assignment !== irelandSip && assignment !== netherlandsSip && assignment.kind !== 'hiveMind'
+  const otherAssignments = assignments.filter(({ kind }) => (
+    kind !== SYNCHRONIZED_SIP && kind !== 'hiveMind'
   ));
   const otherKeys = new Set(otherAssignments.map(getChristmasAssignmentKey));
   assert.equal(otherKeys.size, otherAssignments.length);
-  assert.ok(!otherKeys.has(getChristmasAssignmentKey(irelandSip)));
-  assert.ok(!otherKeys.has(getChristmasAssignmentKey(netherlandsSip)));
-  // One plain text card per team: a team that has not played Hive Mind yet plays it there.
-  assert.equal(assignments.filter(({ title, type }) => title && !type).length, 3);
+  assert.equal(assignments.filter(({ title, type }) => title && !type).length, 2);
+
+  const geoGuessrCounts = teamIds.map((teamId) => Object.values(snapshot.eventScenario.stops)
+    .filter((stop) => stop[teamId].fixedContent?.type === 'geoGuessr').length);
+  assert.deepEqual(geoGuessrCounts.sort((left, right) => left - right), [3, 4, 4]);
 
   const typesByTeam = Object.fromEntries(teamIds.map((teamId) => [teamId, new Set()]));
   const quizCountByTeam = Object.fromEntries(teamIds.map((teamId) => [teamId, 0]));
@@ -179,8 +182,11 @@ test('every Christmas stop after the start, the finish included, has three diffe
     assert.ok(stopAssignments.filter(({ type }) => type === 'quiz').length <= 1);
     for (const teamId of teamIds) {
       const expected = snapshot.eventScenario.stops[stop.id][teamId];
+      const playedChristmasTypesByTeam = expected.fixedContent ? {} : {
+        [teamId]: plannedTypesForTeam(snapshot.eventScenario, teamId),
+      };
       const landing = resolveLandingChallenge({
-        betaScenario: snapshot.eventScenario, actionId: 'fixed', current: { teamProgress: {} },
+        betaScenario: snapshot.eventScenario, actionId: 'fixed', current: { teamProgress: {}, playedChristmasTypesByTeam },
         difficulty: 'medium', monumentPool: [],
         players: [{ playerId: 'p1', name: 'A' }, { playerId: 'p2', name: 'B' }],
         requiredTeamIds: teamIds, routeStops: stops, startedAt: 0,
@@ -212,7 +218,9 @@ test('every Christmas stop after the start, the finish included, has three diffe
   for (const teamId of teamIds) {
     assert.equal(quizCountByTeam[teamId], 2);
     assert.ok(personalMatchCountByTeam[teamId] >= 2, teamId);
-    assert.deepEqual(typesByTeam[teamId], new Set(['geoGuessr', 'sizeItUp', 'personalMatch', 'countryWordGuess', 'text', 'quiz', 'partyActivity']));
+    const expectedTypes = new Set(['geoGuessr', 'sizeItUp', 'personalMatch', 'countryWordGuess', 'quiz', 'partyActivity']);
+    if (teamId !== 'team1') expectedTypes.add('text');
+    assert.deepEqual(typesByTeam[teamId], expectedTypes);
   }
 });
 
@@ -238,7 +246,10 @@ test('different teams can play the same Christmas minigame with fixed, different
 
   const land = (teamId, actionId) => resolveLandingChallenge({
     betaScenario: snapshot.eventScenario, actionId,
-    current: { teamProgress: { team1: { currentLeg: 1 } }, usedChallengeKeys: [`${stop.id}:${challengeId}`] },
+    current: {
+      teamProgress: { team1: { currentLeg: 1 } }, usedChallengeKeys: [`${stop.id}:${challengeId}`],
+      playedChristmasTypesByTeam: { team3: plannedTypesForTeam(snapshot.eventScenario, 'team3') },
+    },
     difficulty: 'medium', monumentPool: [],
     players: [{ playerId: 'p1', name: 'A' }, { playerId: 'p2', name: 'B' }],
     requiredTeamIds: teamIds, routeStops: stops, startedAt: 0, stopIndex: 1, teamId, fromLeg: 0,
@@ -754,4 +765,118 @@ test('the Christmas route holds no undefined value, which Firebase rejects', () 
         : []
   );
   assert.deepEqual(findUndefined(buildChristmasRoute(), 'routeStops'), []);
+});
+
+test('Blinde Synchroon-Slok ResultSign clearly states already taken on success and 1 extra sip on failure', (context) => {
+  setLanguage('nl');
+  context.after(() => setLanguage('en'));
+  const getLabel = (teamId) => `Team ${teamId.slice(-1)}`;
+  const successDrinks = getResultDrinks({
+    bets: [],
+    challenge: {
+      type: 'partyActivity',
+      activityKind: SYNCHRONIZED_SIP,
+      stage: 'result',
+      result: 'completed',
+      resolvedPenaltySips: 1,
+    },
+    difficulty: 'medium',
+    getLabel,
+    teamId: 'team1',
+  });
+  assert.equal(successDrinks.length, 1);
+  assert.equal(successDrinks[0].sips, 1);
+  assert.equal(successDrinks[0].reason, 'Synchroon: 1 slok al gedronken');
+
+  const failDrinks = getResultDrinks({
+    bets: [],
+    challenge: {
+      type: 'partyActivity',
+      activityKind: SYNCHRONIZED_SIP,
+      stage: 'result',
+      result: 'failed',
+      resolvedPenaltySips: 2,
+    },
+    difficulty: 'medium',
+    getLabel,
+    teamId: 'team1',
+  });
+  assert.equal(failDrinks.length, 1);
+  assert.equal(failDrinks[0].sips, 1);
+  assert.equal(failDrinks[0].reason, 'Niet synchroon: Team 1 neemt 1 extra slok');
+});
+
+test('Christmas detour checkpoints use drinking pool cards with whole-team failure penalties and safe Belarus approach', async () => {
+  assert.equal(CHRISTMAS_DETOUR_CARDS.length, 4);
+  CHRISTMAS_DETOUR_CARDS.forEach((card) => {
+    assert.equal(card.drinkRules.failure, 'wholeTeam');
+  });
+
+  // Failing a detour checkpoint charges every player on the team, not just one player.
+  const h = setupChristmasRoadblock(4);
+  assert.equal(await h.client().submitRoll(1), true);
+  assert.equal(await h.client().resolveRoadblock('detour'), true);
+  h.room.gameplay.activeTeamId = 'team1';
+  assert.equal(await h.client().submitRoll(1), true);
+  const action = h.room.gameplay.currentAction;
+  h.setTime(action.movementEndsAt + 1000);
+  assert.equal(await h.client().completeMovement(action.id), true);
+  assert.equal(h.room.gameplay.challengeRound.drinkRules.failure, 'wholeTeam');
+  const beforeDrinks = getTeamDrinkTotal(h.room.gameplay.teamProgress.team1.playerDrinks);
+  assert.equal(await h.client().updateChallenge('FAILED'), true);
+  const afterDrinks = getTeamDrinkTotal(h.room.gameplay.teamProgress.team1.playerDrinks);
+  // Medium difficulty (2x) * 1 base sip * 3 players = 6 sips across the whole team.
+  assert.equal(afterDrinks - beforeDrinks, 6);
+
+  // Triggering the Christmas roadblock from Belarus (leg 18) routes via Ukraine (leg 19) before branching east.
+  const routeModel = createRouteModel(routeStops);
+  const belarusLeg = routeStops.findIndex(({ id }) => id === 'belarus');
+  const ukraineLeg = routeStops.findIndex(({ id }) => id === 'ukraine');
+  const belarusEvent = createRoadblockEvent({
+    action: { id: 'belarus-roll', teamId: 'team1', fromLeg: belarusLeg, targetLeg: moldovaLeg },
+    routeModel, christmas: true, turnNumber: 12, lead: 2,
+  });
+  const movement = createRoadblockMovementPath({ event: belarusEvent, routeModel, type: 'detour' });
+  assert.equal(movement.approachStops.length, 1);
+  assert.equal(movement.approachStops[0].id, 'ukraine');
+  const model = createRoadblockRouteModel(movement);
+  assert.equal(model.finalStopIndex, belarusEvent.detourStops.length + 1);
+  assert.equal(model.countryStops[0].id, 'belarus');
+  assert.equal(model.countryStops[model.finalStopIndex].id, 'moldova');
+  // Verify the detour curve passes right by Ukraine before turning east around the barrier.
+  const ukrainePos = routeModel.countryStops[ukraineLeg].position;
+  let minDistToUkraine = Number.POSITIVE_INFINITY;
+  for (let i = 0; i <= 100; i += 1) {
+    const pt = model.curve.getPointAt((model.stopProgress[1] * i) / 100);
+    minDistToUkraine = Math.min(minDistToUkraine, Math.hypot(pt.x - ukrainePos.x, pt.y - ukrainePos.y));
+  }
+  assert.ok(minDistToUkraine < 0.05, `expected Belarus detour to route via Ukraine, minDist=${minDistToUkraine}`);
+});
+
+test('getTopDrinkers ranks individual drinkers across teams and assigns shared ranks on ties', () => {
+  const pieces = [
+    { id: 'team1', label: 'Rood', color: '#E8412F' },
+    { id: 'team2', label: 'Blauw', color: '#2F80ED' },
+  ];
+  const roster = {
+    team1: { p1: { name: 'Anna' }, p2: { name: 'Bram' } },
+    team2: { p3: { name: 'Cas' }, p4: { name: 'Daan' } },
+  };
+  const zeroProgress = {
+    team1: { playerDrinks: { p1: { name: 'Anna', drinks: 0 }, p2: { name: 'Bram', drinks: 0 } } },
+    team2: { playerDrinks: { p3: { name: 'Cas', drinks: 0 }, p4: { name: 'Daan', drinks: 0 } } },
+  };
+  assert.deepEqual(getTopDrinkers({ gamePieces: pieces, teamMembers: roster, teamProgress: zeroProgress }), []);
+
+  const progressWithTies = {
+    team1: { playerDrinks: { p1: { name: 'Anna', drinks: 8 }, p2: { name: 'Bram', drinks: 5 } } },
+    team2: { playerDrinks: { p3: { name: 'Cas', drinks: 8 }, p4: { name: 'Daan', drinks: 2 } } },
+  };
+  const ranked = getTopDrinkers({ gamePieces: pieces, teamMembers: roster, teamProgress: progressWithTies });
+  assert.equal(ranked.length, 3);
+  assert.deepEqual(ranked.map(({ name, drinks, rank }) => ({ name, drinks, rank })), [
+    { name: 'Anna', drinks: 8, rank: 1 },
+    { name: 'Cas', drinks: 8, rank: 1 },
+    { name: 'Bram', drinks: 5, rank: 3 },
+  ]);
 });

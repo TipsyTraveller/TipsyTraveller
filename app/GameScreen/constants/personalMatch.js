@@ -80,11 +80,16 @@ export const selectPersonalMatchQuestion = ({
   difficulty = 'easy',
   seed = '',
   usedQuestionIds = [],
+  reservedQuestionIds = [],
 }) => {
   const eligible = getEligiblePersonalMatchQuestions(difficulty);
   const used = new Set(Array.isArray(usedQuestionIds) ? usedQuestionIds : []);
+  const reserved = new Set(Array.isArray(reservedQuestionIds) ? reservedQuestionIds : []);
+  const availableUnreserved = eligible.filter((question) => !used.has(question.id) && !reserved.has(question.id));
   const available = eligible.filter((question) => !used.has(question.id));
-  const candidates = available.length ? available : eligible;
+  const candidates = availableUnreserved.length
+    ? availableUnreserved
+    : (available.length ? available : eligible);
   if (!candidates.length) return null;
 
   const question = candidates[hashSeed(`${seed}:personal-match-question`) % candidates.length];

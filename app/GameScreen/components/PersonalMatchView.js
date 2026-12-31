@@ -117,6 +117,18 @@ const PersonalMatchView = ({
       ? tc(options[Number(challenge.teamGuessIndex)])
       : null;
     const amount = t('challenge.units.sips', { count: penaltySips });
+    const drinkRule = matched
+      ? (challenge.drinkRules?.success || 'target')
+      : (challenge.drinkRules?.failure || 'teamExceptTarget');
+    const drinkCopy = drinkRule === 'target'
+      ? t('challenge.drink.target', { name: challenge.selectedPlayerName || t('challenge.match.theRespondentCap'), amount })
+      : drinkRule === 'teamExceptTarget'
+        ? t('challenge.drink.teamExceptTarget', { name: challenge.selectedPlayerName || t('challenge.match.theRespondent'), amount })
+        : drinkRule === 'wholeTeam'
+          ? t('challenge.drink.wholeTeam', { amount })
+          : drinkRule === 'opponents'
+            ? t('challenge.drink.opponents', { amount })
+            : t('challenge.drink.none');
     return (
       <View style={styles.centered}>
         <Text style={styles.eyebrow}>{matched ? t('challenge.match.perfectMatch') : t('challenge.match.notAMatch')}</Text>
@@ -130,9 +142,7 @@ const PersonalMatchView = ({
           <Text style={styles.revealGuess}>{guess || t('challenge.match.timeRanOutCaps')}</Text>
         </View>
         <Text style={[styles.resultCopy, compact && styles.copyCompact]}>
-          {matched
-            ? t('challenge.drink.target', { name: challenge.selectedPlayerName || t('challenge.match.theRespondentCap'), amount })
-            : t('challenge.drink.teamExceptTarget', { name: challenge.selectedPlayerName || t('challenge.match.theRespondent'), amount })}
+          {drinkCopy}
         </Text>
       </View>
     );

@@ -44,7 +44,7 @@ import {
   PERSONAL_MATCH_CHALLENGE_TYPE,
   SIZE_IT_UP_CHALLENGE_TYPE,
 } from '../constants/challenges';
-import { AUTO_ADVANCE_COUNTDOWN_SECONDS } from '../constants/roomRules';
+import useAutoAdvance from '../hooks/useAutoAdvance';
 import SantaHat from '../../shared/christmas/SantaHat';
 import CardTimer from './CardTimer';
 import SnowCap from '../../shared/christmas/SnowCap';
@@ -232,13 +232,9 @@ const ChallengePopup = ({
   const [geoClock, setGeoClock] = useState(getNow);
   const [explanationSeconds, setExplanationSeconds] = useState(COUNTRY_WORD_EXPLANATION_SECONDS);
   const [dismissingExplanation, setDismissingExplanation] = useState(false);
-  const [autoAdvanceSeconds, setAutoAdvanceSeconds] = useState(null);
   const timeoutReportedRef = useRef(false);
-  const autoAdvanceSentRef = useRef(false);
   const challengeActionRef = useRef(onChallengeAction);
   challengeActionRef.current = onChallengeAction;
-  const onCompleteRef = useRef(onComplete);
-  onCompleteRef.current = onComplete;
   // Keyed on content, not object identity, so a parent re-render cannot restart the card animations.
   const challengeKey = challenge
     ? `${challenge.betaSourceStopId || ''}:${challenge.stopIndex}:${challenge.title}:${challenge.monumentId || challenge.sizeRoundId || challenge.personalQuestionId || ''}`
@@ -325,13 +321,15 @@ const ChallengePopup = ({
   const photoDeadline = hasPersonalGeoTimer ? getGeoPhotoDeadline(challenge) : 0;
   const pinDeadline = geoPlayer ? getGeoPlayerPinDeadline(challenge, geoPlayer) : 0;
   const geoDeadline = hasPersonalGeoTimer ? getGeoRoundDeadline(challenge) : 0;
+  const isTvGeoSpectator = hasPersonalGeoTimer && isHostDisplay && !geoPlayer;
   let challengeStage = sharedStage;
   if (hasPersonalGeoTimer) {
-    if (!geoPlayer || geoPlayer.guess || geoClock >= pinDeadline) challengeStage = 'waiting';
+    if (isTvGeoSpectator) challengeStage = 'photo';
+    else if (!geoPlayer || geoPlayer.guess || geoClock >= pinDeadline) challengeStage = 'waiting';
     else if (geoPlayer.pinStartedAt || geoClock >= photoDeadline) challengeStage = 'pinning';
   }
   const geoRemainingSeconds = Math.max(0, Math.ceil(
-    ((challengeStage === 'photo' ? photoDeadline : pinDeadline) - geoClock) / 1000
+    ((isTvGeoSpectator ? geoDeadline : (challengeStage === 'photo' ? photoDeadline : pinDeadline)) - geoClock) / 1000
   ));
 
   useEffect(() => {
@@ -339,11 +337,12 @@ const ChallengePopup = ({
     let pending = false;
     const update = () => {
       const now = getNow();
-      const deadline = pinDeadline && !geoPinStartedAt && now < photoDeadline
-        ? photoDeadline : pinDeadline;
+      const deadline = isTvGeoSpectator
+        ? geoDeadline
+        : (pinDeadline && !geoPinStartedAt && now < photoDeadline ? photoDeadline : pinDeadline);
       const secondsLeft = (time) => Math.max(0, Math.ceil((deadline - time) / 1000));
       setGeoClock((previous) => {
-        if (previous < photoDeadline && now >= photoDeadline) return now;
+        if (!isTvGeoSpectator && previous < photoDeadline && now >= photoDeadline) return now;
         return secondsLeft(previous) === secondsLeft(now) ? previous : now;
       });
       if (now >= geoDeadline && canFinalizeTimeout && !pending) {
@@ -357,7 +356,7 @@ const ChallengePopup = ({
     return () => clearInterval(interval);
   }, [
     canFinalizeTimeout, geoDeadline, geoPinStartedAt, geoRoundId, getNow,
-    hasPersonalGeoTimer, photoDeadline, pinDeadline, visible,
+    hasPersonalGeoTimer, isTvGeoSpectator, photoDeadline, pinDeadline, visible,
   ]);
 
   useEffect(() => {
@@ -501,52 +500,14 @@ const ChallengePopup = ({
     visible,
   ]);
 
-  useEffect(() => {
-    const resultAt = Number(challenge?.resultAt) || 0;
-    const isTypedResult = (
-      isCountryWordChallenge || isGeoGuessrChallenge || isSizeItUpChallenge || isPersonalMatchChallenge || isQuizChallenge || isPartyActivity
-    )
-      && challengeStage === 'result';
-    const shouldCountDown = visible
-      && autoAdvance
-      && canComplete
-      && isTypedResult
-      && resultAt > 0
-      && !challenge?.autoAdvanceCancelled;
-
-    autoAdvanceSentRef.current = false;
-    if (!shouldCountDown) {
-      setAutoAdvanceSeconds(null);
-      return undefined;
-    }
-
-    const update = () => {
-      const elapsedSeconds = Math.max(0, getNow() - resultAt) / 1000;
-      const remaining = Math.max(0, Math.ceil(AUTO_ADVANCE_COUNTDOWN_SECONDS - elapsedSeconds));
-      setAutoAdvanceSeconds(remaining);
-      if (remaining === 0 && !autoAdvanceSentRef.current) {
-        autoAdvanceSentRef.current = true;
-        onCompleteRef.current?.();
-      }
-    };
-    update();
-    const interval = setInterval(update, 200);
-    return () => clearInterval(interval);
-  }, [
-    autoAdvance,
-    canComplete,
-    challenge?.autoAdvanceCancelled,
-    challenge?.resultAt,
-    challengeStage,
+  const countsDownToNextTurn = visible && autoAdvance && canComplete
+    && challengeStage === 'result' && !challenge?.autoAdvanceCancelled
+    && (isCountryWordChallenge || isGeoGuessrChallenge || isSizeItUpChallenge || isPersonalMatchChallenge || isPartyActivity);
+  const autoAdvanceSeconds = useAutoAdvance({
+    resultAt: countsDownToNextTurn ? Number(challenge?.resultAt) : undefined,
     getNow,
-    isCountryWordChallenge,
-    isGeoGuessrChallenge,
-    isPersonalMatchChallenge,
-    isQuizChallenge,
-    isPartyActivity,
-    isSizeItUpChallenge,
-    visible,
-  ]);
+    onComplete,
+  });
 
   const activeWordPerformer = canComplete && !isHostDisplay;
   const canDismissExplanation = activeWordPerformer || (isHostDisplay && isHost);
@@ -744,7 +705,7 @@ const ChallengePopup = ({
   };
   // In a party this card shows the answer first; Show Result then brings up the sign with the Next Turn button.
   const waitsForSign = Boolean(party) && challengeStage === 'result'
-    && Boolean((isGeoGuessrChallenge && challenge.guesses) || (isSizeItUpChallenge && challenge.result) || (isQuizChallenge && challenge.result));
+    && Boolean((isGeoGuessrChallenge && challenge.guesses) || (isSizeItUpChallenge && challenge.result));
   const canFinishChallenge = canComplete
     && ((!challenge.stage && !isCountryWordChallenge && !isGeoGuessrChallenge && !isSizeItUpChallenge && !isPersonalMatchChallenge && !isQuizChallenge && !isPartyActivity)
       || challengeStage === 'result');
@@ -883,20 +844,6 @@ const ChallengePopup = ({
         drinkers: misses > 0 ? getDrinkers('wholeTeam') : [],
         sips: misses,
       };
-    } else if (isQuizChallenge) {
-      const success = challenge.result === 'completed';
-      const answer = challenge.quizOptions?.[challenge.quizCorrectIndex];
-      const drinkTeam = gamePieces.find((piece) => piece.id === challenge.quizDrinkTeamId);
-      result = {
-        success,
-        title: success ? t('challenge.quiz.correct') : t('challenge.quiz.wrong'),
-        detail: answer ? t('challenge.quiz.answer', { answer: tc(answer) }) : null,
-        points: success ? Number(challenge.pointsAwarded) || 0 : 0,
-        // In a party the sips follow on the result sign.
-        drinkers: party ? null : challenge.quizDrinkTeamId ? [drinkTeam?.label || challenge.quizDrinkTeamId] : [],
-        scorer: teamLabel,
-        sips: challenge.resolvedPenaltySips,
-      };
     } else if (isPersonalMatchChallenge) {
       const success = challenge.result === 'matched';
       const options = Array.isArray(challenge.personalQuestionOptions) ? challenge.personalQuestionOptions : [];
@@ -909,7 +856,9 @@ const ChallengePopup = ({
           ? t('challenge.match.answerDetail', { answer })
           : t('challenge.match.answerGuessDetail', { answer, guess: guess || t('challenge.match.timeRanOut') }),
         points: points(success),
-        drinkers: getDrinkers(success ? 'target' : 'teamExceptTarget'),
+        drinkers: getDrinkers(success
+          ? (challenge.drinkRules?.success || 'target')
+          : (challenge.drinkRules?.failure || 'teamExceptTarget')),
       };
     } else {
       const success = challenge.result === 'completed';
@@ -1229,7 +1178,7 @@ const ChallengePopup = ({
               {isResultCard ? null : (
                 <View style={styles.bodyHeader}>
                   {tight ? null : <Text style={styles.missionCode}>{missionCode}</Text>}
-                  {resolvedPenaltySips > 0 ? (
+                  {!isQuizChallenge && resolvedPenaltySips > 0 ? (
                     <View style={styles.penaltySummaryChip}>
                       <Text style={styles.penaltySummaryText}>
                         {t('challenge.card.penalty', { count: resolvedPenaltySips })}
@@ -1251,6 +1200,7 @@ const ChallengePopup = ({
                   challenge={challenge}
                   compact={compact}
                   gamePieces={gamePieces}
+                  isSpectatorDisplay={isTvGeoSpectator}
                   isTeamLeader={isTeamLeader}
                   localTeamId={localTeamId}
                   multiplayerEnabled={multiplayerEnabled}
@@ -1266,13 +1216,14 @@ const ChallengePopup = ({
                 <SizeItUpView
                   hidesDrinks={waitsForSign}
                   resultBand={resultBand}
-                  canComplete={canComplete}
+                  canComplete={canComplete && !isHostDisplay}
                   canFinalizeTimeout={canFinalizeTimeout}
                   challenge={challenge}
                   compact={compact}
                   getNow={getNow}
                   onChallengeAction={onChallengeAction}
                   remainingSeconds={remainingSeconds}
+                  showLiveEstimate={isHostDisplay}
                 />
               ) : isPersonalMatchChallenge ? (
                 <PersonalMatchView
@@ -1289,7 +1240,8 @@ const ChallengePopup = ({
                   gamePieces={gamePieces} hidden={Boolean(party?.large)} onChallengeAction={onChallengeAction} teamLabel={teamLabel} />
               ) : isPartyActivity ? (
                 <PartyActivityView key={challenge.activityRoundId} activeTeamId={activeTeamId} challenge={challenge}
-                  canComplete={canComplete} canVote={isTeamLeader && canFinalizeTimeout} ready={ready}
+                  canComplete={canComplete} canVote={isTeamLeader && canFinalizeTimeout} getNow={getNow}
+                  isHost={isHost} ready={ready}
                   compact={compact} gamePieces={gamePieces} isHostScreen={isHostDisplay}
                   localTeamId={localTeamId} missionCode={missionCode} multiplayerEnabled={multiplayerEnabled}
                   onAction={onChallengeAction} remainingSeconds={remainingSeconds}

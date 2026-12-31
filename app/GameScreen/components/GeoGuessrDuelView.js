@@ -490,6 +490,7 @@ export default function GeoGuessrDuelView({
   challenge,
   compact = false,
   gamePieces = [],
+  isSpectatorDisplay = false,
   isTeamLeader = true,
   localTeamId = 'team1',
   multiplayerEnabled = false,
@@ -682,11 +683,37 @@ export default function GeoGuessrDuelView({
 
         <View style={styles.footerRow}>
           <Text style={styles.footerInstruction}>
-            {personalTimer
-              ? t('challenge.geo.openWhenReady')
-              : t('challenge.geo.memorize', { seconds: remainingSeconds })}
+            {isSpectatorDisplay
+              ? t('challenge.geo.tvSpectatorWatching')
+              : personalTimer
+                ? t('challenge.geo.openWhenReady')
+                : t('challenge.geo.memorize', { seconds: remainingSeconds })}
           </Text>
-          {personalTimer || canComplete ? (
+          {isSpectatorDisplay ? (
+            <View style={styles.statusChipRow}>
+              {requiredTeamIds.map((teamId) => {
+                const locked = Boolean(guesses[teamId])
+                  || Object.values(challenge?.geoPlayers || {}).some((entry) => entry?.teamId === teamId && entry?.guess);
+                const piece = teamById[teamId];
+                return (
+                  <View
+                    key={`tv-geo-${teamId}`}
+                    style={[
+                      styles.statusChip,
+                      {
+                        borderColor: piece?.color || TEAM_COLORS[teamId] || '#111111',
+                        backgroundColor: locked ? (piece?.color || TEAM_COLORS[teamId] || '#1BA39C') : '#FFF1CD',
+                      },
+                    ]}
+                  >
+                    <Text style={[styles.statusChipText, locked && styles.statusChipTextLocked]}>
+                      {`${piece?.label || teamId} ${locked ? '✓' : '…'}`}
+                    </Text>
+                  </View>
+                );
+              })}
+            </View>
+          ) : (personalTimer || canComplete) ? (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t('challenge.geo.openMapLabel')}

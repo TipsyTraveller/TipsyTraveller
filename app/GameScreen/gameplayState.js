@@ -10,6 +10,8 @@ import { DRIVE_SPEED_UNITS_PER_SECOND } from './constants/movement';
 import { getPathRevealDuration } from './constants/route';
 import { getDiceTimingMultiplier } from './constants/roomRules';
 import { createSessionCareerCounters } from './careerStats';
+import { isChristmasGame } from './constants/christmasEvent';
+import { createStarterRoll, STARTER_ROLL_PHASE } from './starterRoll';
 
 export const GAMEPLAY_SCHEMA_VERSION = 12;
 export const POINTS_PER_STOP = 10;
@@ -52,15 +54,23 @@ export const createActionId = (deviceID = 'device') => (
   `${deviceID}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
 );
 
-export const createInitialGameplay = (gameData, now = Date.now(), teamMembers = {}) => {
+export const createInitialGameplay = (
+  gameData,
+  now = Date.now(),
+  teamMembers = {},
+  { skipStarterRoll = false } = {}
+) => {
   const gamePieces = getGamePiecesForGame(gameData);
+  const teamIds = gamePieces.map((piece) => piece.id);
+  const useStarterRoll = !skipStarterRoll && isChristmasGame(gameData) && teamIds.length >= 2;
 
   return {
     schemaVersion: GAMEPLAY_SCHEMA_VERSION,
     sessionId: createSessionId(),
     revision: 0,
-    phase: 'waiting',
+    phase: useStarterRoll ? STARTER_ROLL_PHASE : 'waiting',
     activeTeamId: gamePieces[0]?.id || 'team1',
+    ...(useStarterRoll ? { starterRoll: createStarterRoll({ teamIds, now }) } : {}),
     turnNumber: 1,
     teamProgress: createInitialTeamProgress(gamePieces, teamMembers),
     careerCounters: createSessionCareerCounters(teamMembers),
@@ -74,6 +84,7 @@ export const createInitialGameplay = (gameData, now = Date.now(), teamMembers = 
     usedMonumentIds: [],
     usedSizeRoundIds: [],
     usedPersonalQuestionIds: [],
+    usedCountryWords: [],
     usedChallengeKeys: [],
     targetCursors: {},
     updatedAt: now,

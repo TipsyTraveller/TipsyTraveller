@@ -206,7 +206,7 @@ export default function Lobby({ navigation, route }) {
   };
 
   const handleBack = () => {
-    if (gameData?.betaScenario) {
+    if (gameData?.betaScenario || gameData?.eventScenario) {
       navigation.navigate('Home');
       return;
     }

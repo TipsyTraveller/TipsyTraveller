@@ -30,6 +30,15 @@ import { DRINK_BUTLER_CHALLENGE, DRINK_BUTLER_ID, getButlerLanding, isMidGameSto
 import { createQuizRound } from './quizRound';
 import { isPartyEvent, toPlannedRoundContent } from './plannedScenario';
 
+const CHRISTMAS_MINIGAME_TYPES = new Set([
+  COUNTRY_WORD_CHALLENGE_TYPE, GEO_GUESSR_CHALLENGE_TYPE,
+  PERSONAL_MATCH_CHALLENGE_TYPE, SIZE_IT_UP_CHALLENGE_TYPE,
+]);
+
+const canPlayChristmasType = (type, playerCount) => (
+  playerCount >= 2 || (type !== COUNTRY_WORD_CHALLENGE_TYPE && type !== PERSONAL_MATCH_CHALLENGE_TYPE)
+);
+
 /**
  * Pure challenge selection for a team that lands on a stop. It is the authoritative
  * multiplayer transition body: it receives the current gameplay record and returns the
@@ -120,7 +129,27 @@ export const resolveLandingChallenge = ({
       };
     }
   }
-  const butler = required || isRoadsideDuel ? null : getButlerLanding({
+  const playedChristmasTypes = new Set(current.playedChristmasTypesByTeam?.[teamId] || []);
+  if (current.teamProgress?.[teamId]?.hiveMindPlayed) playedChristmasTypes.add(HIVE_MIND);
+  const missingChristmasTypes = christmasPlan && !challenge.type
+    ? new Set(Object.values(betaScenario.stops).map((assignments) => {
+        const content = assignments?.[teamId]?.fixedContent;
+        return content?.kind || content?.type;
+      }).filter((type) => type && canPlayChristmasType(type, players.length) && !playedChristmasTypes.has(type)))
+    : new Set();
+  const replacesChristmasText = missingChristmasTypes.size > 0;
+  if (replacesChristmasText) {
+    const minigames = stop.challenges.filter(({ type }) => (
+      CHRISTMAS_MINIGAME_TYPES.has(type) && canPlayChristmasType(type, players.length)
+    ));
+    const missingMinigames = minigames.filter(({ type }) => missingChristmasTypes.has(type));
+    challengeId = getChallengeIdForStop({
+      ...stop, challenges: missingMinigames.length ? missingMinigames : minigames,
+    }, actionId, { teamPlayerCount: Math.max(players.length, 1) });
+    plannedContent = null;
+    challenge = { ...getChallengeForStop(0, [stop], challengeId), stopIndex };
+  }
+  const butler = required || isRoadsideDuel || replacesChristmasText ? null : getButlerLanding({
     due: isPartyEvent(betaScenario) ? isPartyButlerTurn(current) : isMidGameStop(stopIndex, routeStops.length),
     party: isPartyEvent(betaScenario),
     butlerPlayed: current.butlerPlayed,
@@ -132,6 +161,7 @@ export const resolveLandingChallenge = ({
     sips: resolvePenaltySips(DRINK_BUTLER_CHALLENGE.penaltySips, difficulty),
     teamId,
     teamMembers,
+    teamProgress: current.teamProgress,
   });
   if (butler) {
     return {
@@ -145,6 +175,7 @@ export const resolveLandingChallenge = ({
         usedMonumentIds: Array.isArray(current.usedMonumentIds) ? current.usedMonumentIds : [],
         usedSizeRoundIds: Array.isArray(current.usedSizeRoundIds) ? current.usedSizeRoundIds : [],
         usedPersonalQuestionIds: Array.isArray(current.usedPersonalQuestionIds) ? current.usedPersonalQuestionIds : [],
+        usedCountryWords: Array.isArray(current.usedCountryWords) ? current.usedCountryWords : [],
         usedChallengeKeys: current.usedChallengeKeys || [],
         targetCursors: { ...(current.targetCursors || {}) },
         butlerTasks: { ...(current.butlerTasks || {}), [teamId]: butler.task },
@@ -157,6 +188,11 @@ export const resolveLandingChallenge = ({
   let usedSizeRoundIds = Array.isArray(current.usedSizeRoundIds) ? current.usedSizeRoundIds : [];
   let usedPersonalQuestionIds = Array.isArray(current.usedPersonalQuestionIds)
     ? current.usedPersonalQuestionIds
+    : [];
+  let usedCountryWords = Array.isArray(current.usedCountryWords) ? current.usedCountryWords : [];
+  const plannedScenarioContents = replacesChristmasText && betaScenario?.stops
+    ? Object.values(betaScenario.stops).flatMap((assignments) => Object.values(assignments || {})
+        .map(({ fixedContent }) => fixedContent && toPlannedRoundContent(fixedContent)).filter(Boolean))
     : [];
   const challengeKey = getChallengeKey(required?.stop || stop, challengeId);
   const usedChallengeKeys = challengeKey
@@ -194,7 +230,9 @@ export const resolveLandingChallenge = ({
       difficulty,
       timerPace,
       plannedContent,
-      reservedMonumentIds: landingPlan.reservedMonumentIds,
+      reservedMonumentIds: replacesChristmasText
+        ? plannedScenarioContents.map((content) => content?.monument?.id).filter(Boolean)
+        : landingPlan.reservedMonumentIds,
     });
     if (geoData) {
       challengeRound = geoData.round;
@@ -208,6 +246,9 @@ export const resolveLandingChallenge = ({
       startedAt,
       timerPace,
       usedRoundIds: usedSizeRoundIds,
+      reservedRoundIds: replacesChristmasText
+        ? plannedScenarioContents.map((content) => content?.sizeRoundId || content?.sizeRound?.id).filter(Boolean)
+        : [],
       plannedContent,
     });
     if (sizeData) {
@@ -233,6 +274,9 @@ export const resolveLandingChallenge = ({
       selectedPlayer: selection?.selectedPlayer || null,
       timerPace,
       usedQuestionIds: usedPersonalQuestionIds,
+      reservedQuestionIds: replacesChristmasText
+        ? plannedScenarioContents.map((content) => content?.questionId).filter(Boolean)
+        : [],
       plannedContent,
       shuffleGuessOptions: betaScenario?.eventId === CHRISTMAS_EVENT_ID,
     });
@@ -255,6 +299,12 @@ export const resolveLandingChallenge = ({
           sessionId: current.sessionId,
         })
       : null;
+    const excludedWords = [
+      ...usedCountryWords,
+      ...(replacesChristmasText
+        ? plannedScenarioContents.map((content) => content?.secretWord).filter(Boolean)
+        : []),
+    ];
     challengeRound = getCountryWordRound(
       challenge,
       players,
@@ -263,10 +313,17 @@ export const resolveLandingChallenge = ({
       timerPace,
       selection?.targetCursor ?? 0,
       plannedContent,
-      selection?.selectedPlayer || null
+      selection?.selectedPlayer || null,
+      excludedWords
     );
-    if (challengeRound && selection) targetCursors = selection.nextTargetCursors;
-    else if (!challengeRound && christmasPlan) challengeRound = { stage: 'result', resolvedPenaltySips: 0 };
+    if (challengeRound) {
+      if (challengeRound.secretWord) {
+        usedCountryWords = [...new Set([...usedCountryWords, challengeRound.secretWord])];
+      }
+      if (selection) targetCursors = selection.nextTargetCursors;
+    } else if (christmasPlan) {
+      challengeRound = { stage: 'result', resolvedPenaltySips: 0 };
+    }
   } else if (challenge.targeting?.role) {
     const selection = selectTeamTargetPlayer({
       players,
@@ -285,6 +342,9 @@ export const resolveLandingChallenge = ({
     if (challengeRound && selection) targetCursors = selection.nextTargetCursors;
   }
 
+  const playedType = christmasPlan && challengeRound && challengeRound.stage !== 'result'
+    ? challengeRound.activityKind || challenge.type
+    : null;
   return {
     challenge,
     challengeId,
@@ -295,8 +355,12 @@ export const resolveLandingChallenge = ({
       usedMonumentIds,
       usedSizeRoundIds,
       usedPersonalQuestionIds,
+      usedCountryWords,
       usedChallengeKeys,
       targetCursors,
+      ...(playedType ? { playedChristmasTypesByTeam: {
+        ...current.playedChristmasTypesByTeam, [teamId]: [...new Set([...playedChristmasTypes, playedType])],
+      } } : {}),
       ...(required ? { playedBetaStopIdsByTeam: {
         ...(current.playedBetaStopIdsByTeam || {}), [teamId]: [...playedStopIds, required.stop.id],
       } } : {}),

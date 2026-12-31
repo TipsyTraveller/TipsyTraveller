@@ -551,7 +551,8 @@ export const getCountryWordRound = (
   timerPace = 'relaxed',
   targetCursor = 0,
   plannedContent = null,
-  selectedPlayerOverride = null
+  selectedPlayerOverride = null,
+  excludedWords = []
 ) => {
   if (challenge?.type !== COUNTRY_WORD_CHALLENGE_TYPE || players.length < 2) return null;
   const plannedWord = typeof plannedContent?.secretWord === 'string'
@@ -559,13 +560,16 @@ export const getCountryWordRound = (
     : '';
   const words = Array.isArray(challenge.words) ? challenge.words.filter(Boolean) : [];
   if (!plannedWord && !words.length) return null;
+  const excluded = new Set(Array.isArray(excludedWords) ? excludedWords.filter(Boolean) : []);
+  const availableWords = words.filter((word) => !excluded.has(word));
+  const wordPool = availableWords.length ? availableWords : words;
 
   const { cursor, selectedPlayer } = resolveSelectedPlayer(players, targetCursor, selectedPlayerOverride);
   return {
     stage: 'intro',
     selectedPlayerId: selectedPlayer.playerId,
     selectedPlayerName: selectedPlayer.name,
-    secretWord: plannedWord || words[hashSeed(`${seed}:word`) % words.length],
+    secretWord: plannedWord || wordPool[hashSeed(`${seed}:word`) % wordPool.length],
     startedAt: null,
     guessStartedAt: null,
     result: null,
@@ -607,6 +611,7 @@ export const getPersonalMatchRound = ({
   targetCursor = 0,
   timerPace = 'relaxed',
   usedQuestionIds = [],
+  reservedQuestionIds = [],
   plannedContent = null,
   shuffleGuessOptions = false,
   selectedPlayer: selectedPlayerOverride = null,
@@ -619,7 +624,7 @@ export const getPersonalMatchRound = ({
         question: plannedQuestion,
         nextUsedQuestionIds: [...new Set([...(usedQuestionIds || []), plannedQuestion.id])],
       }
-    : selectPersonalMatchQuestion({ difficulty, seed, usedQuestionIds });
+    : selectPersonalMatchQuestion({ difficulty, seed, usedQuestionIds, reservedQuestionIds });
   if (!selection) return null;
 
   const { cursor, selectedPlayer } = resolveSelectedPlayer(players, targetCursor, selectedPlayerOverride);
@@ -744,6 +749,7 @@ export const getSizeItUpRound = ({
   startedAt = Date.now(),
   timerPace = 'relaxed',
   usedRoundIds = [],
+  reservedRoundIds = [],
   plannedContent = null,
 }) => {
   if (challenge?.type !== SIZE_IT_UP_CHALLENGE_TYPE) return null;
@@ -754,7 +760,7 @@ export const getSizeItUpRound = ({
         round: plannedRound,
         nextUsedRoundIds: [...new Set([...(usedRoundIds || []), plannedRound.id])],
       }
-    : selectSizeItUpRound({ seed, usedRoundIds });
+    : selectSizeItUpRound({ seed, usedRoundIds, reservedRoundIds });
   const trueRatio = Number(round.target.metres) / Number(round.reference.metres);
   return {
     nextUsedRoundIds,

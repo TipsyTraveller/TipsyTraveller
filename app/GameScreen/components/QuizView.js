@@ -11,7 +11,7 @@ const LETTERS = ['A', 'B', 'C', 'D'];
 export default function QuizView({ challenge, canComplete, gamePieces, hidden = false, onChallengeAction, teamLabel }) {
   const { t, tc } = useTranslation();
   const [pending, setPending] = useState(false);
-  const { quizRoundId, quizOptions = [], stage, quizCorrectIndex, resolvedPenaltySips } = challenge;
+  const { quizRoundId, quizOptions = [], stage, quizCorrectIndex } = challenge;
   const assigning = stage === 'assigning';
   const labelFor = (id) => gamePieces.find((piece) => piece.id === id)?.label || id;
 
@@ -41,7 +41,7 @@ export default function QuizView({ challenge, canComplete, gamePieces, hidden = 
           <Text style={styles.copy}>{t('challenge.quiz.answer', { answer: tc(quizOptions[quizCorrectIndex]) })}</Text>
           <Text style={[styles.question, styles.choose]}>
             {canComplete
-              ? t('challenge.quiz.chooseDrinker', { count: resolvedPenaltySips })
+              ? t('challenge.quiz.chooseDrinker')
               : t('challenge.quiz.teamChooses', { team: teamLabel })}
           </Text>
           {canComplete ? (

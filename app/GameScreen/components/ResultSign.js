@@ -5,6 +5,7 @@ import Svg, { G, Path } from 'react-native-svg';
 import SantaHat from '../../shared/christmas/SantaHat';
 import { useTranslation } from '../../shared/i18n/useTranslation';
 import { fitText, LINE_HEIGHT } from '../fitText';
+import useAutoAdvance from '../hooks/useAutoAdvance';
 import RoadScene, { Lamp } from './RoadScene';
 
 const ARROW_WIDTH = 540;
@@ -87,12 +88,15 @@ const Arrow = ({ drink, pointsRight, size }) => {
  * End of a challenge: the verdict on a road sign, with one arrow per penalty or bet.
  * The device that controls the turn passes `onNext` and gets the Next Turn button.
  */
-export default function ResultSign({ detail, drinks, eyebrow, onNext, success, vehicleImage, verdict }) {
+export default function ResultSign({
+  autoAdvanceAt, detail, drinks, eyebrow, getNow, onCancelAutoAdvance, onNext, success, vehicleImage, verdict,
+}) {
   const insets = useSafeAreaInsets();
   const { t } = useTranslation();
   // One clock in milliseconds; every movement below reads its own part of it.
   const clock = useRef(new Animated.Value(0)).current;
   const arrowCount = Math.max(3, drinks.length);
+  const autoAdvanceSeconds = useAutoAdvance({ resultAt: autoAdvanceAt, getNow, onComplete: onNext });
 
   useEffect(() => {
     const end = FIRST_ARROW + ARROW_DELAY * arrowCount;
@@ -111,7 +115,10 @@ export default function ResultSign({ detail, drinks, eyebrow, onNext, success, v
 
   return (
     <>
-    <RoadScene vehicleImage={vehicleImage}>
+    <RoadScene
+      vehicleImage={vehicleImage}
+      vehicleStyle={{ transform: [{ translateX: during([0, 1040, 1320], [-1100, 14, 0], EASE_OUT) }] }}
+    >
       <Animated.View
         style={[styles.sign, { transform: [{ translateY: during([0, 560, 800, 1040], [-700, 0, -24, 0], EASE_IN) }] }]}
       >
@@ -147,15 +154,27 @@ export default function ResultSign({ detail, drinks, eyebrow, onNext, success, v
       })}
     </RoadScene>
     {onNext ? (
-      <Pressable
-        accessibilityRole="button"
-        onPress={onNext}
-        style={({ pressed }) => [
-          styles.next, { right: insets.right + 20, bottom: insets.bottom + 16 }, pressed && styles.nextPressed,
-        ]}
-      >
-        <Text allowFontScaling={false} style={styles.nextText}>{t('hud.result.nextTurn')}</Text>
-      </Pressable>
+      <View style={[styles.actions, { right: insets.right + 20, bottom: insets.bottom + 16 }]}>
+        {autoAdvanceSeconds !== null ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('challenge.card.cancelAutoAdvanceLabel')}
+            onPress={onCancelAutoAdvance}
+            style={({ pressed }) => [styles.cancel, pressed && styles.nextPressed]}
+          >
+            <Text allowFontScaling={false} style={styles.cancelText}>
+              {t('challenge.card.nextTurnIn', { seconds: autoAdvanceSeconds })} · {t('challenge.card.cancel')}
+            </Text>
+          </Pressable>
+        ) : null}
+        <Pressable
+          accessibilityRole="button"
+          onPress={onNext}
+          style={({ pressed }) => [styles.next, pressed && styles.nextPressed]}
+        >
+          <Text allowFontScaling={false} style={styles.nextText}>{t('hud.result.nextTurn')}</Text>
+        </Pressable>
+      </View>
     ) : null}
     </>
   );
@@ -179,7 +198,10 @@ const styles = StyleSheet.create({
   reason: { fontFamily: 'dogicapixel', color: '#2C3E50' },
   pints: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   // Above the road scene, which ignores touches.
-  next: { position: 'absolute', zIndex: 860, elevation: 86, paddingVertical: 14, paddingHorizontal: 22, backgroundColor: '#1BA39C', borderColor: '#111111', borderWidth: 3, borderBottomWidth: 7, borderRadius: 12 },
+  actions: { position: 'absolute', zIndex: 860, elevation: 86, alignItems: 'flex-end', gap: 6 },
+  cancel: { padding: 10, backgroundColor: '#FFF1CD', borderColor: '#111111', borderWidth: 3, borderBottomWidth: 7, borderRadius: 12 },
+  cancelText: { fontFamily: 'dogicapixelbold', fontSize: 10, color: '#111111' },
+  next: { paddingVertical: 14, paddingHorizontal: 22, backgroundColor: '#1BA39C', borderColor: '#111111', borderWidth: 3, borderBottomWidth: 7, borderRadius: 12 },
   nextPressed: { borderBottomWidth: 3, transform: [{ translateY: 3 }] },
   nextText: { fontFamily: 'dogicapixelbold', fontSize: 14, color: '#FFFFFF' },
 });

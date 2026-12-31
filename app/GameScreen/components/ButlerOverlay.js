@@ -3,8 +3,8 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from '../../shared/i18n/useTranslation';
 
-// The question waits for the turn sign; the host may answer once the butler stays silent.
-const QUESTION_DELAY_MS = 2200;
+// The question waits briefly once turn banners/gifts finish; the host may answer once the butler stays silent.
+const QUESTION_DELAY_MS = 900;
 const HOST_WAIT_MS = 20000;
 const RESULT_MS = 5000;
 
@@ -21,6 +21,7 @@ export default function ButlerOverlay({
   localPlayerId = null,
   onVerdict,
   passDevice = false,
+  paused = false,
   pendingTask = null,
   result = null,
   tasks = null,
@@ -40,14 +41,14 @@ export default function ButlerOverlay({
     setHostMayJudge(false);
     setAnswered(false);
     answeredRef.current = false;
-    if (!pendingKey) return undefined;
+    if (!pendingKey || paused) return undefined;
     const show = setTimeout(() => setAsking(true), QUESTION_DELAY_MS);
     const host = setTimeout(() => setHostMayJudge(true), QUESTION_DELAY_MS + HOST_WAIT_MS);
     return () => {
       clearTimeout(show);
       clearTimeout(host);
     };
-  }, [pendingKey]);
+  }, [paused, pendingKey]);
 
   // A verdict that was already there when the screen opened is old news.
   const resultRef = useRef(result);
@@ -82,7 +83,13 @@ export default function ButlerOverlay({
   return (
     <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
       {chips.length ? (
-        <View pointerEvents="none" style={[styles.chips, { left: insets.left + 12, bottom: insets.bottom + 12 }]}>
+        <View
+          pointerEvents="none"
+          style={[
+            styles.chips,
+            { left: insets.left + 12, bottom: insets.bottom + (large ? 96 : 12) },
+          ]}
+        >
           {chips.map(([teamId, task]) => (
             <View key={teamId} style={styles.chip}>
               <Text style={[styles.chipText, large && styles.chipTextLarge]}>
@@ -161,7 +168,7 @@ const INK = '#111111';
 const NAVY = '#2C3E50';
 
 const styles = StyleSheet.create({
-  chips: { position: 'absolute', zIndex: 300, gap: 6, alignItems: 'flex-start' },
+  chips: { position: 'absolute', zIndex: 810, gap: 6, alignItems: 'flex-start' },
   chip: {
     backgroundColor: '#FFF1CD',
     borderColor: INK,

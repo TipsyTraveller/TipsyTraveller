@@ -3,7 +3,7 @@ import { svgPoint } from './mapCoordinates';
 
 export const CHRISTMAS_EVENT_ID = 'christmas';
 
-const CHRISTMAS_WORDS = [
+export const CHRISTMAS_WORDS = [
   'dubbeldekker',
   'chocolademousse',
   'sneeuwketting',
@@ -21,11 +21,21 @@ const CHRISTMAS_WORDS = [
   'vuurwerkverbod',
   'kerstpakket',
   'nieuwjaarsduik',
+  'oliebol',
+  'gourmetstel',
+  'schaatsbaan',
+  'rendier',
+  'kerststal',
+  'warme chocomelk',
+  'ijspegel',
+  'sterretjes',
+  'skilift',
+  'winterjas',
 ];
 
 export const withChristmasWordPool = (challenge) => (
   challenge.type === 'countryWordGuess'
-    ? { ...challenge, words: CHRISTMAS_WORDS, wordListVersion: 5 }
+    ? { ...challenge, words: CHRISTMAS_WORDS, wordListVersion: 6 }
     : challenge
 );
 
@@ -87,6 +97,31 @@ export const CHRISTMAS_CARDS = [
   card('word', 'Kerstwoord', '{targetPlayerName} beschrijft een kerstwoord zonder het te zeggen. Het team raadt binnen 30 seconden.', 'verteller'),
   card('list', 'Onder de boom', '{targetPlayerName} noemt binnen 20 seconden vijf dingen die onder of in een kerstboom horen.', 'speler'),
   card('toast', 'Oudjaarstoost', '{targetPlayerName} geeft een toost op het voorbije jaar waarin elk team voorkomt.', 'spreker'),
+];
+
+const detourCardFromPool = (countryId, challengeId, overrides = {}) => {
+  const stop = DEFAULT_COUNTRY_STOPS.find((candidate) => candidate.id === countryId);
+  const source = stop?.challenges?.find((candidate) => candidate.id === challengeId);
+  return {
+    ...(source || {}),
+    id: `christmas-detour-${challengeId}`,
+    penalty: 'If the team cannot do it, apply the sip penalty or choose water.',
+    penaltySips: 1,
+    minPlayers: 1,
+    drinkRules: { success: 'none', failure: 'wholeTeam' },
+    ...overrides,
+  };
+};
+
+// Drinking and bar-themed cards from the European pool for the Ukraine -> Moldova detour checkpoints.
+export const CHRISTMAS_DETOUR_CARDS = [
+  detourCardFromPool('netherlands', 'canal-balance', { durationSeconds: 15 }),
+  detourCardFromPool('france', 'cafe-charades', {
+    durationSeconds: 20,
+    targeting: { role: 'performer', selection: 'rotate' },
+  }),
+  detourCardFromPool('belgium', 'trappist-toast', { durationSeconds: 20 }),
+  detourCardFromPool('malta', 'harbour-master', { durationSeconds: 30 }),
 ];
 
 // A guessed word is for the other teams, a missed one for the whole team. At the party sips are

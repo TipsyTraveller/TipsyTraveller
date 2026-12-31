@@ -10,7 +10,14 @@ import {
   WEATHER_SIPS,
 } from '../constants/partyActivities';
 import { fitText, LINE_HEIGHT } from '../fitText';
-import { getHiveCategoryPicker, getSipJuryTeamIds, hasConfirmedSipSplit, UNKNOWN_PERFORMER_NAME } from '../partyActivity';
+import {
+  getActivityDeadline,
+  getHiveCategoryPicker,
+  getSipJuryTeamIds,
+  hasConfirmedSipSplit,
+  SIP_HOST_OVERRIDE_DELAY_MS,
+  UNKNOWN_PERFORMER_NAME,
+} from '../partyActivity';
 import { getCurrentTemperature } from '../services/weather';
 import { useTranslation } from '../../shared/i18n/useTranslation';
 
@@ -169,7 +176,7 @@ function CharadesActivity({ canAct, canComplete, challenge, compact, isHostScree
             </Text>
             <View style={styles.charadesPointsChip}>
               <Text style={styles.charadesPointsChipText}>
-                {t('challenge.party.ptsChip', { count: remainingSeconds })}
+                {t('challenge.party.ptsChip', { count: Math.ceil(remainingSeconds / 2) })}
               </Text>
             </View>
           </View>
@@ -289,7 +296,7 @@ function CharadesActivity({ canAct, canComplete, challenge, compact, isHostScree
         </Text>
         <View style={styles.charadesPointsChip}>
           <Text style={styles.charadesPointsChipText}>
-            {t('challenge.party.ptsChip', { count: remainingSeconds })}
+            {t('challenge.party.ptsChip', { count: Math.ceil(remainingSeconds / 2) })}
           </Text>
         </View>
       </View>
@@ -528,12 +535,13 @@ function HiveMindActivity({
 }
 
 function SynchronizedSipActivity({
-  activeTeamId, canAct, canComplete, canVote, challenge, compact, gamePieces, isHostScreen,
-  localTeamId, multiplayerEnabled, remainingSeconds, send,
+  activeTeamId, canAct, canComplete, canVote, challenge, compact, gamePieces, getNow = Date.now,
+  isHost = false, isHostScreen, localTeamId, multiplayerEnabled, remainingSeconds, send,
 }) {
   const { t, tc } = useTranslation();
   const [pending, setPending] = useState(false);
   const [actionFailed, setActionFailed] = useState(false);
+  const [hostCanOverride, setHostCanOverride] = useState(false);
   const { stage, sipVotes = {}, sipConfirmedVotes = {} } = challenge;
   const duration = Number(challenge.durationSeconds) || PARTY_ACTIVITIES[SYNCHRONIZED_SIP].durationSeconds;
   const points = challenge.activitySuccessPoints || CHRISTMAS_CHALLENGE_POINTS;
@@ -559,6 +567,26 @@ function SynchronizedSipActivity({
   const acceptedSplit = challenge.sipSplitAccepted?.[voterTeamId] === true;
   const canConfirmDecision = juryIsSplit ? !acceptedSplit : hasVoted(voterTeamId) && !ownVoteConfirmed;
   const confirmedCount = juryTeamIds.filter((teamId) => sipConfirmedVotes[teamId]).length;
+
+  useEffect(() => {
+    setHostCanOverride(false);
+    if (!judging || !isHost || !multiplayerEnabled) return undefined;
+    const deadline = getActivityDeadline(challenge);
+    if (!Number.isFinite(deadline)) return undefined;
+    const remaining = (deadline + SIP_HOST_OVERRIDE_DELAY_MS) - getNow();
+    if (remaining <= 0) {
+      setHostCanOverride(true);
+      return undefined;
+    }
+    const timer = setTimeout(() => setHostCanOverride(true), remaining + 80);
+    return () => clearTimeout(timer);
+  }, [challenge.durationSeconds, challenge.startedAt, getNow, isHost, judging, multiplayerEnabled]);
+
+  const missingHostOverrideTeams = hostCanOverride
+    ? juryTeamIds.filter((teamId) => (
+      teamId !== localTeamId && (juryIsSplit ? !challenge.sipSplitAccepted?.[teamId] : !sipConfirmedVotes[teamId])
+    ))
+    : [];
 
   const submit = async (action) => {
     if (pending) return;
@@ -687,6 +715,46 @@ function SynchronizedSipActivity({
           {t('challenge.party.sipConfirmedCount', { confirmed: confirmedCount, total: juryTeamIds.length })}
         </Text>
       ) : null}
+      {missingHostOverrideTeams.length > 0 && !isHostScreen ? (
+        <View style={styles.sipHostOverrideBox}>
+          {missingHostOverrideTeams.map((targetTeamId) => (
+            <View key={`override-${targetTeamId}`} style={styles.sipHostOverrideRow}>
+              <Text style={styles.sipHostOverrideLabel}>
+                {t('challenge.party.sipHostOverride', { team: getTeamLabel(targetTeamId) })}
+              </Text>
+              {juryIsSplit ? (
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={pending}
+                  onPress={() => submit({ type: 'hostOverrideSynchronizedSip', targetTeamId })}
+                  style={[styles.sipHostOverrideBtn, styles.hiveSuccessButton, pending && styles.disabled]}
+                >
+                  <Text style={styles.hiveButtonDarkText}>{t('challenge.party.sipRecordSplit')}</Text>
+                </Pressable>
+              ) : (
+                <View style={styles.sipHostOverrideButtons}>
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={pending}
+                    onPress={() => submit({ type: 'hostOverrideSynchronizedSip', targetTeamId, success: false })}
+                    style={[styles.sipHostOverrideBtn, styles.hiveFailButton, pending && styles.disabled]}
+                  >
+                    <Text style={styles.hiveButtonLightText}>{t('challenge.party.no')}</Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={pending}
+                    onPress={() => submit({ type: 'hostOverrideSynchronizedSip', targetTeamId, success: true })}
+                    style={[styles.sipHostOverrideBtn, styles.hiveSuccessButton, pending && styles.disabled]}
+                  >
+                    <Text style={styles.hiveButtonDarkText}>{t('challenge.party.yes')}</Text>
+                  </Pressable>
+                </View>
+              )}
+            </View>
+          ))}
+        </View>
+      ) : null}
       {actionFailed && (
         <Text accessibilityLiveRegion="polite" style={styles.charadesEyebrow}>{t('challenge.party.saveFailed')}</Text>
       )}
@@ -699,6 +767,8 @@ export default function PartyActivityView({
   challenge,
   canComplete,
   canVote,
+  getNow = Date.now,
+  isHost = false,
   ready = true,
   compact = false,
   gamePieces = [],
@@ -746,6 +816,8 @@ export default function PartyActivityView({
         challenge={challenge}
         compact={compact}
         gamePieces={gamePieces}
+        getNow={getNow}
+        isHost={isHost}
         isHostScreen={isHostScreen}
         localTeamId={localTeamId}
         multiplayerEnabled={multiplayerEnabled}
@@ -1291,4 +1363,23 @@ const styles = StyleSheet.create({
   tagText: { color: '#FFFFFF', fontFamily: 'dogicapixelbold', fontSize: 11 },
   noteText: { flex: 1, color: INK, fontFamily: 'dogicapixel', fontSize: 12, lineHeight: 19 },
   failure: { flexBasis: '100%' },
+  sipHostOverrideBox: {
+    alignSelf: 'stretch',
+    gap: 6,
+    padding: 8,
+    backgroundColor: '#FAF3E0',
+    borderColor: INK,
+    borderWidth: 2,
+    borderRadius: 8,
+  },
+  sipHostOverrideRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  sipHostOverrideLabel: { flex: 1, fontFamily: 'dogicapixelbold', fontSize: 9, color: NAVY },
+  sipHostOverrideButtons: { flexDirection: 'row', gap: 6 },
+  sipHostOverrideBtn: {
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: INK,
+  },
 });

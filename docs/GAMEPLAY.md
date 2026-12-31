@@ -38,7 +38,7 @@ rooms snapshot the fixed challenge and round content for each team at each
 playable stop. A team plays its own assignment when it lands. Stops passed
 during a roll are skipped as usual, charades included: the plan holds one
 Christmas charades challenge per team, and a team that passes that country
-does not play it at the finish, where it gets its Greece assignment instead.
+does not play it at the finish. Greece opens the shared Minotaur finale after all teams arrive.
 The bundled catalogue provides at least
 six valid route variants for every duration, and route generation avoids the five
 most recently selected variants for that duration while alternatives remain.
@@ -49,18 +49,26 @@ most recently selected variants for that duration while alternatives remain.
 - Finishing bonuses are 30, 15, and 5 for first, second, and third.
 - Challenge points are added separately. Guess the Country Word, Match Your
   Teammate and Quiz award 10 for success. In Christmas rooms, ordinary country
-  cards and Blinde Synchroon-Slok award 10 for success, Hive Mind awards 10 when
-  matched within 3 attempts (0 afterwards), while charades converts the remaining
-  seconds on the 30-second timer into points.
-  GeoGuessr awards 15 to the winning team. Size It Up awards 10 for success when
-  played at the end of the Christmas detour.
-- Christmas standings use total points, with finish order breaking ties once teams
-  have finished. The finish bonus is included in the total.
-- Rolls never overshoot the finish. Landing at the finish marks the team done without
-  opening an ordinary challenge. A Christmas room is the exception: the plan also
-  holds an assignment per team for Greece, so every arriving team plays one last
-  challenge before the turn moves on. Rooms created before that plan had a Greece
-  row finish without one.
+  cards, Size It Up, and Blinde Synchroon-Slok award 10 for success, Hive Mind
+  awards 10 when matched within 3 attempts (0 afterwards), while charades awards
+  1 point per 2 remaining seconds on the 30-second timer (`Math.ceil(remaining / 2)`,
+  max 15). GeoGuessr awards 15 to the winning team.
+- Christmas games open with a Monopoly-style `starterRoll` phase (1–6 die per team,
+  re-rolling ties among the highest rollers) to randomly pick the starting team.
+  Christmas standings use total points, with finish order breaking ties once teams
+  have finished. The finish bonus is included in the total. After final gifts and
+  the Minotaur finale complete, `PodiumSign` displays both the Team Podium (with
+  arrival positions) and an individual Top Drinkers podium.
+- Rolls never overshoot the finish. Landing in Greece marks the team done and
+  skips its former individual finish assignment. In Christmas rooms, after every
+  team finishes, the host opens the shared Minotaur finale. A three-second countdown
+  precedes an eight-second route preview and thirty seconds of simultaneous play.
+  Team leaders choose adjacent cells. Mistakes return to the current checkpoint.
+  Three ordered symbols award five points each; escaping awards another five.
+  The first two mistakes each add one sip to a team member's personal ledger,
+  rotating through members. Each team's total penalty is capped at two sips.
+  After all teams finish or time expires, the host reveals the podium.
+  Local shared-device play uses team selectors within the same timer.
 - Multiple teams may share a stop. Passing a parked vehicle triggers a visual
   kickflip without changing state; landing on or passing a team guarantees a
   GeoGuessr Roadside Duel in regular rooms. Christmas uses each team's fixed landing card.
@@ -71,6 +79,7 @@ most recently selected variants for that duration while alternatives remain.
 
 | Phase | Meaning | Allowed player action |
 |---|---|---|
+| `starterRoll` | Christmas opening 1–6 die roll (ties re-roll) | Contender leaders roll 1–6 (host override after 15s) |
 | `waiting` | Active team may roll | Active leader rolls |
 | `rolling` | Physical die result animation | No additional roll |
 | `roadblock` | Leader chooses hard challenge or detour | Active leader chooses |
@@ -126,12 +135,13 @@ the same team has a three-turn cooldown.
 
 Christmas allows one barrier per game, between Ukraine and Moldova, before any
 team finishes. The team can complete the roadblock challenge or take a detour
-that rejoins in Moldova. The detour has one to four checkpoints depending on the
-gap to the closest unfinished opponent. A team that lands on a checkpoint plays
-its challenge and records the result before passing the turn. Checkpoint
+that rejoins in Moldova (approaching via Ukraine when triggered from an earlier
+stop). The detour has one to four checkpoints depending on the gap to the closest
+unfinished opponent, using drinking/bar cards from the European pool with
+whole-team failure penalties and `ResultSign`. A team that lands on a checkpoint
+plays its challenge and records the result before passing the turn. Checkpoint
 challenges award zero points regardless of the result. In Moldova, the team
-plays its regular landing challenge and can earn points. A successful Size It Up
-round there after a detour earns 10 points.
+plays its regular landing challenge and can earn points.
 
 In regular rooms the synchronized `roadblock` event stores one hard challenge and a
 validated two-country detour outside the room itinerary. Ordered candidate pairs must progress

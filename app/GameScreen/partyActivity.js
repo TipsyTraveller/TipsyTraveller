@@ -17,10 +17,8 @@ export const getOrdinaryChristmasPoints = (scenario, succeeded, isDetour) => (
     : null
 );
 
-/** In a Christmas room a team that arrives at the finish still plays the assignment planned there. */
-export const hasFinishAssignment = (scenario, finishStop, teamId) => (
-  scenario?.eventId === CHRISTMAS_EVENT_ID && Boolean(scenario.stops?.[finishStop?.id]?.[teamId])
-);
+/** Greece now opens the shared finale after every team arrives. */
+export const hasFinishAssignment = () => false;
 
 export const hasPartyActivityLanding = (scenario, routeStops, targetLeg, teamId, progress) => {
   const fixedContent = scenario?.stops?.[routeStops[targetLeg]?.id]?.[teamId]?.fixedContent;
@@ -89,6 +87,8 @@ export const getWeatherSipCount = (celsius) => Math.max(0, Math.round(celsius));
 
 export const getActivityDeadline = (round) => round.startedAt + round.durationSeconds * 1000;
 
+export const SIP_HOST_OVERRIDE_DELAY_MS = 20000;
+
 export const getCharadesRemainingSeconds = (round, now) => {
   const duration = Number(round?.durationSeconds) || 0;
   const deadline = getActivityDeadline(round);
@@ -96,9 +96,13 @@ export const getCharadesRemainingSeconds = (round, now) => {
   return Math.min(duration, Math.max(0, Math.ceil((deadline - now) / 1000)));
 };
 
+export const getCharadesPoints = (round, now) => Math.ceil(getCharadesRemainingSeconds(round, now) / 2);
+
 export const isValidTemperature = (celsius) => Number.isFinite(celsius) && celsius >= -100 && celsius <= 70;
 
-export const applyPartyActivityAction = ({ round, action, teamId, teamProgress, teamMembers, teamIds, voterTeamId, now }) => {
+export const applyPartyActivityAction = ({
+  round, action, teamId, teamProgress, teamMembers, teamIds, voterTeamId, isHost = false, now,
+}) => {
   const progress = teamProgress?.[teamId];
   if (!progress || action?.roundId !== round.activityRoundId || round.stage === 'result') return undefined;
   const { activityKind: kind, stage } = round;
@@ -129,37 +133,63 @@ export const applyPartyActivityAction = ({ round, action, teamId, teamProgress, 
       return { teamProgress, challengeRound: { ...round, stage: 'playing', startedAt: now } };
     }
     const deadline = getActivityDeadline(round);
-    const confirming = action.type === 'confirmSynchronizedSipVote';
-    const acceptingSplit = action.type === 'acceptSynchronizedSipSplit';
-    if (stage !== 'playing' || (!confirming && !acceptingSplit && action.type !== 'voteSynchronizedSip')
-      || typeof action.success !== 'boolean' || !Number.isFinite(deadline) || now < deadline) return undefined;
     const juryTeamIds = getSipJuryTeamIds(round, teamIds, teamId);
-    if (voterTeamId === teamId || !juryTeamIds.includes(voterTeamId)) return undefined;
-
-    const currentVote = round.sipVotes?.[voterTeamId];
-    if (acceptingSplit) {
-      if (currentVote !== action.success || !hasConfirmedSipSplit(round, juryTeamIds)
-        || round.sipSplitAccepted?.[voterTeamId]) return undefined;
-      const sipSplitAccepted = { ...round.sipSplitAccepted, [voterTeamId]: true };
-      nextRound = { ...round, sipSplitAccepted };
-      if (juryTeamIds.some((id) => !sipSplitAccepted[id])) {
-        return { teamProgress, challengeRound: nextRound };
+    if (action.type === 'hostOverrideSynchronizedSip') {
+      if (stage !== 'playing' || !isHost || !Number.isFinite(deadline)
+        || now < deadline + SIP_HOST_OVERRIDE_DELAY_MS) return undefined;
+      const targetTeamId = action.targetTeamId;
+      if (!targetTeamId || targetTeamId === teamId || !juryTeamIds.includes(targetTeamId)) return undefined;
+      if (hasConfirmedSipSplit(round, juryTeamIds)) {
+        if (round.sipSplitAccepted?.[targetTeamId]) return undefined;
+        const sipSplitAccepted = { ...round.sipSplitAccepted, [targetTeamId]: true };
+        nextRound = { ...round, sipJuryTeamIds: juryTeamIds, sipSplitAccepted };
+        if (juryTeamIds.some((id) => !sipSplitAccepted[id])) {
+          return { teamProgress, challengeRound: nextRound };
+        }
+        completed = false;
+      } else {
+        if (typeof action.success !== 'boolean' || round.sipConfirmedVotes?.[targetTeamId] === true) return undefined;
+        const sipVotes = { ...round.sipVotes, [targetTeamId]: action.success };
+        const sipConfirmedVotes = { ...round.sipConfirmedVotes, [targetTeamId]: true };
+        nextRound = { ...round, sipJuryTeamIds: juryTeamIds, sipVotes, sipConfirmedVotes, sipSplitAccepted: null };
+        if (juryTeamIds.some((id) => !sipConfirmedVotes[id]) || hasConfirmedSipSplit(nextRound, juryTeamIds)) {
+          return { teamProgress, challengeRound: nextRound };
+        }
+        completed = juryTeamIds.every((id) => sipVotes[id] === true);
       }
-      completed = false;
+      sips = completed ? 1 : 2;
     } else {
-      const confirmed = round.sipConfirmedVotes?.[voterTeamId] === true;
-      if (confirming ? (currentVote !== action.success || confirmed) : currentVote === action.success) {
-        return undefined;
+      const confirming = action.type === 'confirmSynchronizedSipVote';
+      const acceptingSplit = action.type === 'acceptSynchronizedSipSplit';
+      if (stage !== 'playing' || (!confirming && !acceptingSplit && action.type !== 'voteSynchronizedSip')
+        || typeof action.success !== 'boolean' || !Number.isFinite(deadline) || now < deadline) return undefined;
+      if (voterTeamId === teamId || !juryTeamIds.includes(voterTeamId)) return undefined;
+
+      const currentVote = round.sipVotes?.[voterTeamId];
+      if (acceptingSplit) {
+        if (currentVote !== action.success || !hasConfirmedSipSplit(round, juryTeamIds)
+          || round.sipSplitAccepted?.[voterTeamId]) return undefined;
+        const sipSplitAccepted = { ...round.sipSplitAccepted, [voterTeamId]: true };
+        nextRound = { ...round, sipSplitAccepted };
+        if (juryTeamIds.some((id) => !sipSplitAccepted[id])) {
+          return { teamProgress, challengeRound: nextRound };
+        }
+        completed = false;
+      } else {
+        const confirmed = round.sipConfirmedVotes?.[voterTeamId] === true;
+        if (confirming ? (currentVote !== action.success || confirmed) : currentVote === action.success) {
+          return undefined;
+        }
+        const sipVotes = confirming ? round.sipVotes : { ...round.sipVotes, [voterTeamId]: action.success };
+        const sipConfirmedVotes = { ...round.sipConfirmedVotes, [voterTeamId]: confirming };
+        nextRound = { ...round, sipJuryTeamIds: juryTeamIds, sipVotes, sipConfirmedVotes, sipSplitAccepted: null };
+        if (juryTeamIds.some((id) => !sipConfirmedVotes[id]) || hasConfirmedSipSplit(nextRound, juryTeamIds)) {
+          return { teamProgress, challengeRound: nextRound };
+        }
+        completed = juryTeamIds.every((id) => sipVotes[id] === true);
       }
-      const sipVotes = confirming ? round.sipVotes : { ...round.sipVotes, [voterTeamId]: action.success };
-      const sipConfirmedVotes = { ...round.sipConfirmedVotes, [voterTeamId]: confirming };
-      nextRound = { ...round, sipJuryTeamIds: juryTeamIds, sipVotes, sipConfirmedVotes, sipSplitAccepted: null };
-      if (juryTeamIds.some((id) => !sipConfirmedVotes[id]) || hasConfirmedSipSplit(nextRound, juryTeamIds)) {
-        return { teamProgress, challengeRound: nextRound };
-      }
-      completed = juryTeamIds.every((id) => sipVotes[id] === true);
+      sips = completed ? 1 : 2;
     }
-    sips = completed ? 1 : 2;
   } else if (kind === HIVE_MIND) {
     const misses = round.hiveMisses || 0;
     if (action.misses !== misses) return undefined;
@@ -205,7 +235,7 @@ export const applyPartyActivityAction = ({ round, action, teamId, teamProgress, 
   const pointsAwarded = !scores || !completed
     ? 0
     : kind === CHARADES
-      ? getCharadesRemainingSeconds(round, now)
+      ? getCharadesPoints(round, now)
       : (round.activitySuccessPoints || CHRISTMAS_CHALLENGE_POINTS);
   const resultActionId = `${round.activityRoundId}:result`;
   return {

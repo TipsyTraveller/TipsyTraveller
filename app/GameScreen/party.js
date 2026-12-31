@@ -118,9 +118,9 @@ const isFinishedDuel = (challenge) => Boolean(
   challenge?.type === GEO_GUESSR_CHALLENGE_TYPE && challenge.stage === 'result' && challenge.guesses
 );
 
-/** The card first shows the map, the scale drawing or the quiz score, then the sign follows. */
+/** The card first shows the map or the scale drawing, then the sign follows. */
 export const revealsOnCard = (challenge) => (
-  [GEO_GUESSR_CHALLENGE_TYPE, QUIZ_CHALLENGE_TYPE, SIZE_IT_UP_CHALLENGE_TYPE].includes(challenge?.type)
+  [GEO_GUESSR_CHALLENGE_TYPE, SIZE_IT_UP_CHALLENGE_TYPE].includes(challenge?.type)
 );
 
 const getAnswer = (challenge) => {
@@ -161,6 +161,13 @@ export const getResultVerdict = (challenge, getLabel) => {
   }
   const success = getChallengeOutcome(challenge);
   if (success === null) return null;
+  if (challenge.type === QUIZ_CHALLENGE_TYPE) {
+    return {
+      success,
+      verdict: t(success ? 'challenge.quiz.correct' : 'challenge.quiz.wrong'),
+      detail: getAnswer(challenge) || null,
+    };
+  }
   if (challenge.activityKind === WEATHER_SIPS) {
     return {
       success,
@@ -188,9 +195,16 @@ export const getResultDrinks = ({ bets = [], challenge, difficulty, getLabel, te
   const outcome = getChallengeOutcome(challenge) ? 'success' : 'failure';
   const rule = challenge.type === PARTY_ACTIVITY_TYPE ? 'wholeTeam' : challenge.drinkRules?.[outcome] || DEFAULT_DRINK_RULES[challenge.type]?.[outcome] || 'none';
   const isHiveMind = challenge.activityKind === HIVE_MIND;
-  const sips = isHiveMind ? (challenge.hiveMisses || 0) : getResolvedPenaltySips(challenge, difficulty);
-  const drinker = challenge.type === QUIZ_CHALLENGE_TYPE
-    ? challenge.quizDrinkTeamId && describeTeam(challenge.quizDrinkTeamId)
+  const isSynchronizedSip = challenge.activityKind === SYNCHRONIZED_SIP;
+  const sips = isHiveMind
+    ? (challenge.hiveMisses || 0)
+    : isSynchronizedSip
+      ? 1
+      : getResolvedPenaltySips(challenge, difficulty);
+  const isQuiz = challenge.type === QUIZ_CHALLENGE_TYPE;
+  const penaltyTeamId = isQuiz ? challenge.quizDrinkTeamId : teamId;
+  const drinker = isQuiz
+    ? penaltyTeamId && describeTeam(penaltyTeamId)
     : {
       // Party sips are never for one player, so every rule about teammates names the team.
       target: describeTeam(teamId),
@@ -198,13 +212,17 @@ export const getResultDrinks = ({ bets = [], challenge, difficulty, getLabel, te
       wholeTeam: describeTeam(teamId),
       opponents: t('party.drinks.opponentsDrink'),
     }[rule];
-  // Hive Mind sips are taken at every miss, so its line only counts them.
+  // Hive Mind sips are taken at every miss; Synchroon-Slok's first sip was already taken during the round.
   const reason = isHiveMind
     ? t('party.drinks.hiveMisses', { count: sips })
-    : t('party.drinks.reason', { event: t(outcome === 'success' ? 'party.drinks.success' : 'party.drinks.failure'), drinker });
+    : isSynchronizedSip
+      ? (outcome === 'success'
+        ? t('party.drinks.syncTaken')
+        : t('party.drinks.syncExtra', { team: getLabel(teamId) }))
+      : t('party.drinks.reason', { event: t(outcome === 'success' ? 'party.drinks.success' : 'party.drinks.failure'), drinker });
 
   return [
-    ...(drinker && sips > 0 ? [{ key: 'penalty', teamId, name: getLabel(teamId), sips, reason }] : []),
+    ...(drinker && sips > 0 ? [{ key: 'penalty', teamId: penaltyTeamId, name: getLabel(penaltyTeamId), sips, reason }] : []),
     ...(challenge.weatherSips > 0 ? [{
       key: 'weather', teamId, name: getLabel(teamId), sips: challenge.weatherSips,
       reason: t('party.drinks.weatherShare', { celsius: challenge.celsius }),
@@ -246,7 +264,7 @@ const openGift = (gameplay, teamMembers, party) => {
 
 /** One host step: settle bets, or close a round with a gift. Returns undefined when idle. */
 export const stepParty = (gameplay, teamMembers) => {
-  if (!gameplay?.teamProgress) return undefined;
+  if (!gameplay?.teamProgress || gameplay.phase === 'starterRoll') return undefined;
   const party = gameplay.party || initialParty(gameplay);
   const next = (changes) => ({ ...gameplay, ...changes, revision: (gameplay.revision || 0) + 1 });
 

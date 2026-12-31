@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createChristmasPlan, validateChristmasPlan } from '../app/GameScreen/constants/christmasPlan.js';
 import { getTeamDrinkTotal } from '../app/GameScreen/drinkLedger.js';
-import { canBet, getResultDrinks } from '../app/GameScreen/party.js';
+import { canBet, getResultDrinks, getResultVerdict, placeBet, revealsOnCard } from '../app/GameScreen/party.js';
 import { setLanguage } from '../app/shared/i18n/core.js';
 import { createMultiplayerHarness } from '../scripts/test-support/multiplayerHarness.mjs';
 
@@ -47,11 +47,14 @@ for (const isCorrect of [true, false]) {
     assert.equal(await act({ ...answer, answerIndex: 4 }), false);
     assert.equal(await act({ ...answer, roundId: 'stale-round' }), false);
     assert.equal(await act(assignTo('team2')), false);
+    h.room.gameplay = placeBet(h.room.gameplay, { teamId: 'team2', success: isCorrect, sips: 1 });
+    h.room.gameplay = placeBet(h.room.gameplay, { teamId: 'team3', success: !isCorrect, sips: 2 });
     assert.equal(await act(answer), true);
     assert.equal(await act(answer), false);
 
     if (isCorrect) {
       assert.equal(h.room.gameplay.challengeRound.stage, 'assigning');
+      assert.equal(getResultVerdict(h.room.gameplay.challengeRound, (id) => id), null);
       assert.equal(canBet(h.room.gameplay, 'team2'), false);
       assert.deepEqual(h.room.gameplay.teamProgress, before);
       assert.equal(await h.client().completeChallenge(), false);
@@ -66,13 +69,23 @@ for (const isCorrect of [true, false]) {
     assert.equal(result.quizDrinkTeamId, recipient);
     assert.equal(h.room.gameplay.teamProgress.team1.score, before.team1.score + (isCorrect ? 10 : 0));
     for (const [teamId, progress] of Object.entries(h.room.gameplay.teamProgress)) {
-      const expected = teamId === recipient ? 9 : 0;
+      const betSips = { team1: 1, team2: 0, team3: 2 };
+      const expected = ((teamId === recipient ? 3 : 0) + betSips[teamId]) * 3;
       assert.equal(getTeamDrinkTotal(progress.playerDrinks) - getTeamDrinkTotal(before[teamId].playerDrinks), expected);
     }
-    assert.match(
-      getResultDrinks({ challenge: result, getLabel: (id) => id, teamId: 'team1' })[0].reason,
-      isCorrect ? /^Gelukt: team2 drinkt$/ : /^Mislukt: team1 drinkt$/
-    );
+    const getLabel = (id) => id;
+    assert.equal(revealsOnCard(result), false);
+    assert.deepEqual(getResultVerdict(result, getLabel), {
+      success: isCorrect, verdict: isCorrect ? 'JUIST!' : 'FOUT!', detail: 'Antwoord: Vier',
+    });
+    const drinks = getResultDrinks({
+      bets: h.room.gameplay.party.betResult.bets, challenge: result, getLabel, teamId: 'team1',
+    });
+    assert.deepEqual(drinks, [
+      { key: 'penalty', teamId: recipient, name: recipient, sips: 3, reason: `${isCorrect ? 'Gelukt' : 'Mislukt'}: ${recipient} drinkt` },
+      { key: 'team2', teamId: 'team2', name: 'team2', sips: 1, reason: 'Gokte juist: team1 drinkt' },
+      { key: 'team3', teamId: 'team3', name: 'team3', sips: 2, reason: 'Gokte fout: team3 drinkt' },
+    ]);
     assert.equal(await act(assignTo('team3')), false);
     assert.equal(await act(answer), false);
     assert.equal(await h.client().completeChallenge(), true);

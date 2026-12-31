@@ -103,10 +103,11 @@ live/device checks remain separate from the local transaction harness.
    the result waits for the remaining players, uses the closest pin per team,
    and awards points once. Check tap, drag, pinch, and zoom buttons on a phone.
 5. During Size It Up, confirm only the active leader can adjust or lock the estimate,
-   other devices show the in-progress state, and every client converges on the same
-   pair, estimate, result, and drinks. Disconnect the leader before expiry and verify
-   another connected client finalizes the last synchronized estimate after the
-   recovery grace period.
+   the host shows both silhouettes and the estimate while the leader drags the
+   slider, and the actual target measurement first appears in the reveal. Verify
+   every client converges on the same result and drinks. Disconnect the leader
+   before expiry and verify another connected client finalizes the last
+   synchronized estimate after the recovery grace period.
 6. Exercise both roadblock choices, reconnect during the choice and between detour
    turns, and verify turn ownership, intermediate challenges, per-team detour
    progress, and final canonical progress on both clients.
@@ -138,7 +139,10 @@ after changing the local plan and verify that it still uses the original assignm
 Assign a quiz and test both outcomes. A wrong answer adds 3 sips to each active
 teammate and zero quiz points. A correct answer prompts the active leader to
 choose a different team, then adds 10 points and 3 sips to each recipient.
-Check the phone and TV results and verify that repeating a submission has no effect.
+On the phone and TV, check that the quiz goes straight to the animated road sign
+after a wrong answer or after choosing a recipient. Check that the arrows show
+the recipient and sip count, plus the bets placed. Verify that repeating a
+submission has no effect.
 For Blinde Synchroon-Slok, start the 15-second clock from the active phone and
 check that the TV displays the round without controls. After the countdown, vote
 from each opposing leader phone and watch both votes appear on the active phone.
@@ -187,3 +191,12 @@ landscape layout, and camera motion.
 Prioritize pure tests for team count, initial progress, next unfinished team, roll
 clamping, capacity/balancing, challenge lookup, model fallback, and route-distance
 monotonicity; then cover navigation and Firebase adapters.
+
+## Minotaur finale
+
+Run `node --no-warnings --import ./scripts/test-support/register.mjs --test tests/minotaur-finale.test.mjs tests/party-activities.test.mjs tests/christmas-event.test.mjs`.
+On two independent clients, arrive in Greece, verify individual cards are skipped,
+start as host, compare countdowns, reconnect during play, make wrong turns and
+finish one team early. Let the other time out. Verify points and at most two total
+personal sips per team, host podium reveal, and a fresh finale after rematch.
+Check the board on portrait and landscape phones and the spectator TV.

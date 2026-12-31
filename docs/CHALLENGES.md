@@ -36,8 +36,9 @@ paused to reduce mobile contention.
 - `drinkButler.js` holds the rules; `landingChallenge.js` applies them at a landing.
 - The first ordinary text card (no `type`) that a team lands on from the halfway
   stop of the route on becomes the Drink Butler card.
-  Typed challenges, detours, Roadside Duels, required beta landings and the last stop
-  never do. The card comes up once per game (`butlerPlayed`). The replaced card is not marked as used.
+  Typed challenges, detours, Roadside Duels, required beta landings, the last stop,
+  and landings with fewer than two unfinished teams never do. The card comes up once
+  per game (`butlerPlayed`). The replaced card is not marked as used.
 - A party route has no ordinary text cards. There each game draws a turn from 4 to 21
   out of its `sessionId` (`isPartyButlerTurn`). From that turn on, the first team that
   lands on Guess the Country Word, Match Your Teammate or Size It Up gets the Drink
@@ -51,7 +52,8 @@ paused to reduce mobile contention.
 - Yes awards `BUTLER_POINTS` (the Christmas challenge points at a Christmas party).
   No makes the whole watching team drink the card penalty. `butlerResult` holds the
   last verdict for the banner.
-- `ButlerOverlay.js` shows the reminder chip, the question and the banner.
+- `ButlerOverlay.js` shows the reminder chip, the question (paused until TurnSign
+  and active gifts finish), and the banner.
 
 ## Guess the Country Word
 
@@ -97,6 +99,8 @@ Stages:
 
 1. `photo` (18 seconds): teams inspect the real photo, clue, and attribution. A failed
    download is shown as unavailable; never substitute an illustration as the clue.
+   In party rooms, a spectator TV keeps displaying the photo, clue, credit, and live
+   team lock indicators without map-open controls until the reveal.
 2. `pinning` (20 seconds at normal pace): each multiplayer participant can open
    the Europe map during the photo stage and gets the full pin window from that
    moment. The map opens automatically at the photo deadline for anyone still
@@ -126,12 +130,15 @@ and landmarks. Previously used comparisons are excluded until the pool is exhaus
 Each silhouette shows a dimension bracket (`↕ HEIGHT` or `↔ LENGTH`) indicating the
 measured axis. The reference is shown at its known measurement while the target
 begins at 1× scale with a live measurement and multiplier readout. The active leader
-has 30 seconds to resize the target from 0.1× to 5× and lock the estimate. Time
+has 30 seconds to resize the target from 0.1× to 5× and lock the estimate. During
+the round the host display shows both silhouettes at the current estimate. The
+target's actual measurement is displayed in the reveal. Time
 expiry submits the latest synchronized estimate. The reveal compares the guessed and
 real scales side by side and reports the guessed measurement, true measurement, and
 percentage error. An estimate with absolute error at or below 15% passes. A failure
 assigns the difficulty-scaled one-sip base penalty to every active-team player;
-success assigns no drinks and the challenge never awards points.
+success assigns no drinks, awarding 10 points in Christmas rooms and zero points
+in regular rooms.
 
 `challengeRound` snapshots the selected pair, true ratio, latest estimate, threshold,
 timer, resolved penalty, and result. The active leader may update or submit the
@@ -177,16 +184,19 @@ The room snapshots the question and choices. The synchronized round moves from
 `answering` to `result` on a wrong answer or through `assigning` on a correct
 answer. A single result transaction applies score and drink changes. Party bets
 close once the leader answers and settle when the result is committed.
+The quiz card closes as soon as the result is committed. The animated road sign
+shows the correct answer and the arrows show who drinks, how many sips, and the
+settled bets.
 
 ## Christmas party activities
 
 The active leader hands the phone to the named performer for charades. Once the
 performer taps ready, the secret word appears on that phone and a synchronized
 30-second countdown begins on the phone and TV. Tapping "Woord geraden" before
-the timer expires converts the remaining seconds into points. When the timer
-runs out, the round fails automatically and awards zero. A team that passes the
-scheduled stop does not play its charades card: nothing is carried over to the
-finish.
+the timer expires awards 1 point per 2 remaining seconds (`Math.ceil(remaining / 2)`,
+max 15). When the timer runs out, the round fails automatically and awards zero.
+A team that passes the scheduled stop does not play its charades card: nothing is
+carried over to the finish.
 
 For Blinde Synchroon-Slok the active leader starts a shared 15-second countdown.
 The TV displays the countdown while the active team counts silently with eyes
@@ -196,10 +206,12 @@ last glass touching down. The active team sees each vote and any changes. The
 jury can discuss and change its votes while the outcome is open. Changing a vote
 clears its confirmation and any agreement to accept a split. The round resolves
 when both leaders confirm matching votes or both explicitly accept the split
-verdict. Two confirmed yes votes award 10 points. An accepted split or two no
-votes award zero points and add one extra sip per active player, on top of the sip
-taken during the round. The host screen is a read-only display. This round uses jury
-votes in place of party bets.
+verdict. If a jury team stays silent for 20 seconds after the countdown, the host
+may step in for that team (`hostOverrideSynchronizedSip`). Two confirmed yes votes
+award 10 points (`ResultSign` notes the 1 sip was already taken). An accepted split
+or two no votes award zero points and add one extra sip per active player, on top
+of the sip taken during the round (`ResultSign` shows the 1 extra sip). The host
+screen is a read-only display. This round uses jury votes in place of party bets.
 
 Hive Mind names a player from another team on the phone and TV to supply a
 category while the active team tries to say a matching word (at least two
@@ -211,7 +223,13 @@ awards 10 points (`completed`); taking more than 3 attempts awards zero points
 plays Hive Mind once—on its planned Hive Mind stop or by upgrading an earlier
 ordinary text challenge—and is never forced to play it at the finish if it
 never landed on one. A planned Hive Mind stop that comes after the upgrade
-becomes an ordinary card.
+uses the same fallback as an ordinary text card.
+
+A planned Christmas text card is shown only after the active team has received
+each other playable type in its own plan. After the Hive Mind check, an early
+text card becomes a minigame, preferably one the team has yet to receive, while
+excluding planned and already-used words, Personal Match questions, Size It Up
+pairs, and GeoGuessr monuments.
 
 Slokken op temperatuur loads the current temperature for the planned city from
 Open-Meteo, rounds it to a whole degree, and freezes it for the round. The

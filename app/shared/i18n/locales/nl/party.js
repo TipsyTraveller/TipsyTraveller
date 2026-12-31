@@ -17,6 +17,8 @@ export default {
     failure: 'Mislukt',
     hiveMisses_one: '{count} misser, al gedronken',
     hiveMisses_other: '{count} missers, al gedronken',
+    syncTaken: 'Synchroon: 1 slok al gedronken',
+    syncExtra: 'Niet synchroon: {team} neemt 1 extra slok',
     teamDrinks: '{team} drinkt',
     opponentsDrink: 'andere teams drinken',
     duelMiss: '{distance} km ernaast: {team} drinkt',
