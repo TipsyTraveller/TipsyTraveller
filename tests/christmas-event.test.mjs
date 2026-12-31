@@ -613,13 +613,29 @@ test('the result sign covers every kind of challenge, with its answer', (context
   );
 
   const duel = {
-    type: 'geoGuessr', stage: 'result', winnerTeamIds: ['team2'], monumentName: 'Atomium', monumentCity: 'Brussel', resolvedPenaltySips: 2,
+    type: 'geoGuessr', stage: 'result', winnerTeamIds: ['team2'], monumentName: 'Atomium', monumentCity: 'Brussel', resolvedPenaltySips: 5,
     guesses: { team1: { distanceKm: 900 }, team2: { distanceKm: 40 }, team3: { distanceKm: 120 } },
   };
   assert.deepEqual(verdict(duel), [true, 'Team 2 wint!', 'Atomium, Brussel']);
   assert.deepEqual(getResultDrinks({ challenge: duel, getLabel, teamId: 'team1' }).map(({ name, reason, sips }) => [name, reason, sips]), [
-    ['Team 1', '900 km ernaast: Team 1 drinkt', 2], ['Team 3', '120 km ernaast: Team 3 drinkt', 2],
+    ['Team 1', '900 km ernaast: Team 1 drinkt', 4], ['Team 3', '120 km ernaast: Team 3 drinkt', 2],
   ]);
+  assert.deepEqual(
+    getResultDrinks({
+      challenge: { ...duel, guesses: { team1: { distanceKm: 1000 }, team2: { distanceKm: 40 }, team3: { distanceKm: 200 } } },
+      getLabel,
+      teamId: 'team1',
+    }).map(({ name, sips }) => [name, sips]),
+    [['Team 1', 5], ['Team 3', 3]]
+  );
+  assert.deepEqual(
+    getResultDrinks({
+      challenge: { ...duel, guesses: { team1: { distanceKm: 60 }, team2: { distanceKm: 40 } } },
+      getLabel,
+      teamId: 'team1',
+    }).map(({ name, sips }) => [name, sips]),
+    [['Team 1', 1]]
+  );
 });
 
 test('party sips are for whole teams and a guessed team match costs nothing', () => {

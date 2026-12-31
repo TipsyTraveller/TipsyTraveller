@@ -10,6 +10,7 @@ import { EUROPE_MAP_OVERVIEW_PATH_DATA } from '../constants/europeMapOverviewPat
 import {
   boardToSvgCoords,
   GEO_GUESSR_IMAGE_HEADERS,
+  getGeoGuessrTeamPenaltySips,
   normalizeMonumentImageUrl,
   normalizedMapToBoard,
 } from '../constants/monumentPool';
@@ -490,12 +491,12 @@ export default function GeoGuessrDuelView({
   challenge,
   compact = false,
   gamePieces = [],
+  hidesDrinks = false,
   isSpectatorDisplay = false,
   isTeamLeader = true,
   localTeamId = 'team1',
   multiplayerEnabled = false,
   onChallengeAction,
-  penaltySips = 0,
   personalTimer = false,
   personalPinLocked = false,
   personalSpectator = false,
@@ -854,13 +855,18 @@ export default function GeoGuessrDuelView({
   // stage === 'result'
   const winnerIds = Array.isArray(challenge?.winnerTeamIds) ? challenge.winnerTeamIds : [];
   const rankedTeams = requiredTeamIds
-    .map((teamId) => ({
-      teamId,
-      label: teamById[teamId]?.label || teamId.toUpperCase(),
-      color: teamById[teamId]?.color || TEAM_COLORS[teamId] || '#1BA39C',
-      distanceKm: guesses?.[teamId]?.distanceKm ?? 9999,
-      isWinner: winnerIds.includes(teamId),
-    }))
+    .map((teamId) => {
+      const guess = guesses?.[teamId];
+      const isWinner = winnerIds.includes(teamId);
+      return {
+        teamId,
+        label: teamById[teamId]?.label || teamId.toUpperCase(),
+        color: teamById[teamId]?.color || TEAM_COLORS[teamId] || '#1BA39C',
+        distanceKm: guess?.distanceKm ?? 9999,
+        isWinner,
+        penaltySips: getGeoGuessrTeamPenaltySips({ guess, isWinner }),
+      };
+    })
     .sort((a, b) => a.distanceKm - b.distanceKm);
 
   const winnerNames = rankedTeams
@@ -939,7 +945,10 @@ export default function GeoGuessrDuelView({
               <Text numberOfLines={1} style={styles.rankSubText}>
                 {entry.isWinner
                   ? t('challenge.geo.distanceWinner', { distance: entry.distanceKm })
-                  : [t('challenge.geo.distance', { distance: entry.distanceKm }), penaltySips > 0 && t('challenge.geo.takeSips', { count: penaltySips })].filter(Boolean).join(' · ')}
+                  : [
+                    t('challenge.geo.distance', { distance: entry.distanceKm }),
+                    !hidesDrinks && entry.penaltySips > 0 && t('challenge.geo.takeSips', { count: entry.penaltySips }),
+                  ].filter(Boolean).join(' · ')}
               </Text>
             </View>
           </View>

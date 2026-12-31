@@ -4,6 +4,13 @@ import { createMultiplayerHarness } from '../scripts/test-support/multiplayerHar
 import { canBet } from '../app/GameScreen/party.js';
 import { createChristmasPlan } from '../app/GameScreen/constants/christmasPlan.js';
 import {
+  calculateBoardDistanceKm,
+  evaluateGeoGuessrGuesses,
+  GEO_GUESSR_MAX_PENALTY_SIPS,
+  getGeoGuessrPenaltySips,
+  getGeoGuessrTeamPenaltySips,
+} from '../app/GameScreen/constants/monumentPool.js';
+import {
   computeGeoResultMapView,
   getBestGeoTeamGuesses,
   getGeoMapViewportSize,
@@ -92,11 +99,17 @@ test('multiplayer transactions let teammates play independently and award the re
   assert.equal(await h.client('team2').updateChallenge(expire), false);
   assert.equal(await h.client('team1').completeChallenge(), false);
 
-  const farPin = { ...submit, position: { x: round.targetPosition.x + 1, y: round.targetPosition.y } };
+  const closePos = { x: round.targetPosition.x + 0.15, y: round.targetPosition.y };
+  const veryFarPos = {
+    x: round.targetPosition.x > 0 ? -8 : 8,
+    y: round.targetPosition.y > 0 ? -5 : 5,
+  };
+  const closePin = { ...submit, position: closePos };
+  const veryFarPin = { ...submit, position: veryFarPos };
   const photoDeadline = round.photoStartedAt + round.photoDurationSeconds * 1000;
   h.setTime(photoDeadline);
-  assert.equal(await h.client('team2').updateChallenge(farPin), true);
-  assert.equal(await h.client('team3').updateChallenge(farPin), true);
+  assert.equal(await h.client('team2').updateChallenge(closePin), true);
+  assert.equal(await h.client('team3').updateChallenge(veryFarPin), true);
   assert.equal(h.room.gameplay.challengeRound.stage, 'photo');
 
   const leaderDeadline = leadersStart + round.pinDurationSeconds * 1000;
@@ -109,12 +122,71 @@ test('multiplayer transactions let teammates play independently and award the re
   assert.equal(resolved.challengeRound.stage, 'result');
   assert.deepEqual(resolved.challengeRound.winnerTeamIds, ['team1']);
   assert.equal(resolved.teamProgress.team1.challengePoints, 15);
+  assert.equal(resolved.challengeRound.guesses.team1.penaltySips, 0);
+  assert.equal(resolved.challengeRound.guesses.team2.penaltySips, 1);
+  assert.equal(resolved.challengeRound.guesses.team3.penaltySips, GEO_GUESSR_MAX_PENALTY_SIPS);
+  assert.ok(resolved.challengeRound.guesses.team2.distanceKm < 100);
+  assert.ok(resolved.challengeRound.guesses.team3.distanceKm >= 1000);
+  const expectedByTeam = { team1: 0, team2: 1, team3: 5 };
   for (const [teamId, progress] of Object.entries(resolved.teamProgress)) {
-    const expectedSips = teamId === 'team1' ? 0 : round.resolvedPenaltySips;
-    for (const player of Object.values(progress.playerDrinks)) assert.equal(player.drinks, expectedSips);
+    for (const player of Object.values(progress.playerDrinks)) {
+      assert.equal(player.drinks, expectedByTeam[teamId]);
+    }
   }
   assert.equal(await teammate().updateChallenge(expire), false);
   assert.deepEqual(h.room.gameplay, resolved);
+});
+
+test('GeoGuessr losing penalty scales from 1 to 5 sips by distance in km', () => {
+  const cases = [
+    [5, 1],
+    [99, 1],
+    [100, 2],
+    [199, 2],
+    [200, 3],
+    [499, 3],
+    [500, 4],
+    [999, 4],
+    [1000, 5],
+    [4200, 5],
+    [NaN, 5],
+  ];
+  for (const [distanceKm, expectedSips] of cases) {
+    assert.equal(getGeoGuessrPenaltySips(distanceKm), expectedSips, `distance=${distanceKm} km`);
+  }
+
+  assert.equal(getGeoGuessrTeamPenaltySips({ guess: { distanceKm: 2500 }, isWinner: true }), 0);
+  assert.equal(getGeoGuessrTeamPenaltySips({ guess: { distanceKm: 2500, penaltySips: 2 }, isWinner: false }), 2);
+  assert.equal(getGeoGuessrTeamPenaltySips({ guess: { distanceKm: 90 }, isWinner: false }), 1);
+
+  const target = { x: 0, y: 0 };
+  const close = { x: 0.15, y: 0 };
+  const far = { x: 8, y: 5 };
+  assert.ok(calculateBoardDistanceKm(close, target) < 100);
+  assert.ok(calculateBoardDistanceKm(far, target) >= 1000);
+
+  const evaluated = evaluateGeoGuessrGuesses({
+    guesses: { team1: target, team2: close, team3: far },
+    requiredTeamIds: ['team1', 'team2', 'team3'],
+    targetPosition: target,
+    autoFillMissing: false,
+  });
+  assert.deepEqual(evaluated.winnerTeamIds, ['team1']);
+  assert.equal(evaluated.guesses.team1.penaltySips, 0);
+  assert.equal(evaluated.guesses.team2.penaltySips, 1);
+  assert.equal(evaluated.guesses.team3.penaltySips, 5);
+
+  // Tied winners both pay 0 sips while a third team pays by distance.
+  const tied = evaluateGeoGuessrGuesses({
+    guesses: { team1: target, team2: target, team3: far },
+    requiredTeamIds: ['team1', 'team2', 'team3'],
+    targetPosition: target,
+    autoFillMissing: false,
+  });
+  assert.deepEqual(tied.winnerTeamIds, ['team1', 'team2']);
+  assert.equal(tied.guesses.team1.penaltySips, 0);
+  assert.equal(tied.guesses.team2.penaltySips, 0);
+  assert.equal(tied.guesses.team3.penaltySips, 5);
 });
 
 const assertAllPointsVisible = (points, view, layoutWidth, layoutHeight, minEdgeFraction = 0.05) => {

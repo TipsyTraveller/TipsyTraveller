@@ -167,12 +167,16 @@ ledger. Turn completion also settles a result saved by an older client if needed
 
 Blinde Synchroon-Slok snapshots eligible opposing team IDs in `sipJuryTeamIds`
 and stores each team’s current vote and confirmation in `sipVotes` and
-`sipConfirmedVotes`. The transaction derives the voter from the submitting team
-leader and enforces the shared countdown deadline. Changing a vote clears that
-team’s confirmation and any split acceptances. The transaction commits the score
-and drinks after matching confirmed votes or after both jurors accept the split
-in `sipSplitAccepted`. After a 20-second grace period past the countdown deadline,
-the host may submit `hostOverrideSynchronizedSip` for an unconfirmed jury team.
+`sipConfirmedVotes`. Opposing team leaders may place party bets while the round
+is in `stage: 'ready'`; starting the 15-second countdown (`startActivity`) closes
+betting immediately and switches opposing devices to the countdown and jury vote.
+The transaction derives the voter from the submitting team leader and enforces
+the shared countdown deadline. Changing a vote clears that team’s confirmation
+and any split acceptances. The transaction commits the score, round drinks, and
+settled party bets after matching confirmed votes or after both jurors accept the
+split in `sipSplitAccepted`. After a 20-second grace period past the countdown
+deadline, the host may submit `hostOverrideSynchronizedSip` for an unconfirmed
+jury team.
 
 Roster entries may include a badge and a persistent local `profileId`. The latter is
 used only to associate that device's saved profile with career statistics; names are

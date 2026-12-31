@@ -244,9 +244,14 @@ import {
   DEFAULT_MONUMENT_POOL,
   GEO_GUESSR_CHALLENGE_ID,
   GEO_GUESSR_CHALLENGE_TYPE,
+  GEO_GUESSR_MAX_PENALTY_SIPS,
+  GEO_GUESSR_MIN_PENALTY_SIPS,
+  GEO_GUESSR_PENALTY_THRESHOLDS_KM,
   GEO_GUESSR_PHOTO_SECONDS,
   GEO_GUESSR_PIN_SECONDS,
   GEO_GUESSR_SUCCESS_POINTS,
+  getGeoGuessrPenaltySips,
+  getGeoGuessrTeamPenaltySips,
   selectMonumentFromPool,
 } from './monumentPool.js';
 import { getTeamPlayers } from '../drinkLedger';
@@ -279,9 +284,14 @@ import {
 export {
   GEO_GUESSR_CHALLENGE_ID,
   GEO_GUESSR_CHALLENGE_TYPE,
+  GEO_GUESSR_MAX_PENALTY_SIPS,
+  GEO_GUESSR_MIN_PENALTY_SIPS,
+  GEO_GUESSR_PENALTY_THRESHOLDS_KM,
   GEO_GUESSR_PHOTO_SECONDS,
   GEO_GUESSR_PIN_SECONDS,
   GEO_GUESSR_SUCCESS_POINTS,
+  getGeoGuessrPenaltySips,
+  getGeoGuessrTeamPenaltySips,
   SIZE_IT_UP_ACCURACY_THRESHOLD_PERCENT,
   SIZE_IT_UP_CHALLENGE_ID,
   SIZE_IT_UP_CHALLENGE_TYPE,
@@ -729,7 +739,7 @@ export const getGeoGuessrRound = ({
       winnerTeamIds: [],
       bestDistanceKm: null,
       pointsAwarded: 0,
-      resolvedPenaltySips: resolvePenaltySips(challenge.penaltySips, difficulty),
+      resolvedPenaltySips: GEO_GUESSR_MAX_PENALTY_SIPS,
     },
   };
 };

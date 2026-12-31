@@ -10,10 +10,12 @@ import {
   WEATHER_SIPS,
 } from '../constants/partyActivities';
 import { fitText, LINE_HEIGHT } from '../fitText';
+import { getTeamPlayers } from '../drinkLedger';
 import {
   getActivityDeadline,
   getHiveCategoryPicker,
   getSipJuryTeamIds,
+  getSipSyncTarget,
   hasConfirmedSipSplit,
   SIP_HOST_OVERRIDE_DELAY_MS,
   UNKNOWN_PERFORMER_NAME,
@@ -535,8 +537,9 @@ function HiveMindActivity({
 }
 
 function SynchronizedSipActivity({
-  activeTeamId, canAct, canComplete, canVote, challenge, compact, gamePieces, getNow = Date.now,
-  isHost = false, isHostScreen, localTeamId, multiplayerEnabled, remainingSeconds, send,
+  activeTeamId, betCount = null, canAct, canComplete, canVote, challenge, compact, gamePieces,
+  getNow = Date.now, isHost = false, isHostScreen, localTeamId, multiplayerEnabled, remainingSeconds,
+  send, teamMembers,
 }) {
   const { t, tc } = useTranslation();
   const [pending, setPending] = useState(false);
@@ -545,6 +548,10 @@ function SynchronizedSipActivity({
   const { stage, sipVotes = {}, sipConfirmedVotes = {} } = challenge;
   const duration = Number(challenge.durationSeconds) || PARTY_ACTIVITIES[SYNCHRONIZED_SIP].durationSeconds;
   const points = challenge.activitySuccessPoints || CHRISTMAS_CHALLENGE_POINTS;
+  const syncTarget = getSipSyncTarget(getTeamPlayers(teamMembers, activeTeamId).length);
+  const targetSummary = syncTarget.required < syncTarget.total
+    ? t('challenge.party.sipTargetPartial', syncTarget)
+    : t('challenge.party.sipTargetAll', syncTarget);
   const waitingToStart = stage === 'ready';
   const judging = stage === 'playing' && remainingSeconds === 0;
   const isPlayingTeam = !isHostScreen && localTeamId === activeTeamId;
@@ -607,11 +614,13 @@ function SynchronizedSipActivity({
       ? t('challenge.party.sipSplitJury')
       : t('challenge.party.sipSplitWatch');
   } else if (judging) {
-    instruction = t('challenge.party.sipJudgeQuestion');
+    instruction = syncTarget.required < syncTarget.total
+      ? t('challenge.party.sipJudgeQuestion', syncTarget)
+      : t('challenge.party.sipJudgeQuestionAll', syncTarget);
   } else {
     instruction = isPlayingTeam
       ? t('challenge.party.sipPlaying', { seconds: duration })
-      : t('challenge.party.sipWatching');
+      : t('challenge.party.sipWatching', { target: targetSummary });
   }
 
   return (
@@ -634,10 +643,22 @@ function SynchronizedSipActivity({
         <Text style={[styles.sipInstructions, compact && styles.sipInstructionsCompact]}>{instruction}</Text>
         {waitingToStart && (
           <Text style={[styles.sipRules, compact && styles.sipInstructionsCompact]}>
-            {t('challenge.party.sipRules', { points })}
+            {t('challenge.party.sipRules', { points, target: targetSummary })}
           </Text>
         )}
       </View>
+      {waitingToStart && betCount !== null && juryTeamIds.length > 0 && (
+        <View accessibilityLiveRegion="polite" style={styles.hiveChipRow}>
+          <View style={[styles.hiveChip, betCount >= juryTeamIds.length ? styles.hiveChipGold : styles.hiveChipNavy]}>
+            <Text style={betCount >= juryTeamIds.length ? styles.hiveChipDarkText : styles.hiveChipLightText}>
+              {t(betCount >= juryTeamIds.length ? 'challenge.party.sipBetsReady' : 'challenge.party.sipBetsOpen', {
+                count: betCount,
+                total: juryTeamIds.length,
+              })}
+            </Text>
+          </View>
+        </View>
+      )}
       {showVotes && (
         <View accessibilityLiveRegion="polite" style={styles.hiveChipRow}>
           {juryTeamIds.map((teamId) => (
@@ -654,9 +675,9 @@ function SynchronizedSipActivity({
           accessibilityRole="button"
           disabled={!canAct || pending}
           onPress={() => submit({ type: 'startActivity' })}
-          style={[styles.hiveFullButton, (!canAct || pending) && styles.disabled]}
+          style={[styles.hiveFullButton, compact && styles.hiveButtonCompact, (!canAct || pending) && styles.disabled]}
         >
-          <Text style={styles.hiveButtonDarkText}>{t('challenge.party.startSeconds', { seconds: duration })}</Text>
+          <Text style={[styles.hiveButtonDarkText, compact && styles.hiveButtonTextCompact]}>{t('challenge.party.startSeconds', { seconds: duration })}</Text>
         </Pressable>
       )}
       {canSubmitVote ? (
@@ -668,18 +689,18 @@ function SynchronizedSipActivity({
               accessibilityState={{ selected: ownVote === false }}
               disabled={pending || ownVote === false}
               onPress={() => submit({ type: 'voteSynchronizedSip', success: false, voterTeamId })}
-              style={[styles.hiveActionButton, styles.hiveFailButton, pending && styles.disabled]}
+              style={[styles.hiveActionButton, compact && styles.hiveButtonCompact, styles.hiveFailButton, pending && styles.disabled]}
             >
-              <Text style={styles.hiveButtonLightText}>{t('challenge.party.sipVoteNo')}</Text>
+              <Text style={[styles.hiveButtonLightText, compact && styles.hiveButtonTextCompact]}>{t('challenge.party.sipVoteNo')}</Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"
               accessibilityState={{ selected: ownVote === true }}
               disabled={pending || ownVote === true}
               onPress={() => submit({ type: 'voteSynchronizedSip', success: true, voterTeamId })}
-              style={[styles.hiveActionButton, styles.hiveSuccessButton, pending && styles.disabled]}
+              style={[styles.hiveActionButton, compact && styles.hiveButtonCompact, styles.hiveSuccessButton, pending && styles.disabled]}
             >
-              <Text style={styles.hiveButtonDarkText}>{t('challenge.party.sipVoteYes')}</Text>
+              <Text style={[styles.hiveButtonDarkText, compact && styles.hiveButtonTextCompact]}>{t('challenge.party.sipVoteYes')}</Text>
             </Pressable>
           </View>
           <View style={styles.sipConfirmation}>
@@ -701,9 +722,9 @@ function SynchronizedSipActivity({
                   success: ownVote,
                   voterTeamId,
                 })}
-                style={[styles.hiveFullButton, pending && styles.disabled]}
+                style={[styles.hiveFullButton, compact && styles.hiveButtonCompact, pending && styles.disabled]}
               >
-                <Text style={styles.hiveButtonDarkText}>
+                <Text style={[styles.hiveButtonDarkText, compact && styles.hiveButtonTextCompact]}>
                   {juryIsSplit ? t('challenge.party.sipRecordSplit') : t('challenge.party.sipConfirm')}
                 </Text>
               </Pressable>
@@ -764,6 +785,7 @@ function SynchronizedSipActivity({
 
 export default function PartyActivityView({
   activeTeamId,
+  betCount = null,
   challenge,
   canComplete,
   canVote,
@@ -810,6 +832,7 @@ export default function PartyActivityView({
     return (
       <SynchronizedSipActivity
         activeTeamId={activeTeamId}
+        betCount={betCount}
         canAct={canAct}
         canComplete={canComplete}
         canVote={canVote && ready}
@@ -823,6 +846,7 @@ export default function PartyActivityView({
         multiplayerEnabled={multiplayerEnabled}
         remainingSeconds={remainingSeconds}
         send={send}
+        teamMembers={teamMembers}
       />
     );
   }

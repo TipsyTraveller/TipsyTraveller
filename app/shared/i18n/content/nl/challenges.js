@@ -22,6 +22,7 @@ export default {
   'GeoGuessr Place Duel': 'GeoGuessr-plaatsduel',
   'Study a mystery European place—from a landscape or street scene to a famous landmark—then every team drops a pin on the map. Closest pin wins 15 points!': 'Bestudeer een mysterieuze Europese plek, van een landschap of straatbeeld tot een beroemd monument. Daarna prikt elk team een pin op de kaart. Wie het dichtst prikt, wint 15 punten!',
   'Closest team earns +15 points. Every other team takes 2 sips!': 'Het team dat het dichtst zit, krijgt +15 punten. Alle andere teams nemen 2 slokken!',
+  'Closest team earns +15 points. Other teams take 1-5 sips based on distance!': 'Het team dat het dichtst zit, krijgt +15 punten. Andere teams nemen 1-5 slokken op basis van afstand!',
   'Size It Up': 'Op ware grootte',
   'Resize the mystery silhouette until it matches its real-world scale beside the reference.': 'Vergroot of verklein het mysterieuze silhouet tot het naast de referentie op ware grootte staat.',
   'Get within 15%. Otherwise every teammate takes the sip penalty.': 'Blijf binnen 15%. Anders krijgt elke teamgenoot de slokstraf.',

@@ -54,6 +54,7 @@ import {
   calculateBoardDistanceKm,
   evaluateGeoGuessrGuesses,
   generateFallbackPin,
+  getGeoGuessrTeamPenaltySips,
 } from '../constants/monumentPool';
 import { getCachedMonumentPool } from '../services/countryStopsService';
 import {
@@ -1282,6 +1283,11 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
         });
         requiredTeamIds.forEach((teamId) => {
           if (!evaluation.winnerTeamIds.includes(teamId)) {
+            const penaltySips = getGeoGuessrTeamPenaltySips({
+              guess: evaluation.guesses?.[teamId],
+              isWinner: false,
+            });
+            if (penaltySips <= 0) return;
             const prev = nextTeamProgress[teamId] || {};
             const playerDrinks = createPlayerDrinkLedger(
               teamMembersRef.current,
@@ -1291,10 +1297,7 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
             );
             nextTeamProgress[teamId] = {
               ...prev,
-              playerDrinks: addDrinksToTeam(playerDrinks, getResolvedPenaltySips(
-                round.resolvedPenaltySips === undefined ? challenge : round,
-                gameDataRef.current?.difficulty
-              )),
+              playerDrinks: addDrinksToTeam(playerDrinks, penaltySips),
             };
             delete nextTeamProgress[teamId].drinks;
           }
@@ -1847,10 +1850,11 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
     if (!enabled || !gameID || !isConnected || isRoomExpired) return false;
     if (['start', 'reveal'].includes(action.type) && !isHost) return false;
     if (action.type === 'move' && !identity.isTeamLeader) return false;
+    const timestamp = now();
     const result = await runTransaction(ref(db, `games/${gameID}/gameplay`), (current) => {
-      const next = updateFinale(current, action, identity.localTeamId, now(), teamMembersRef.current);
+      const next = updateFinale(current, action, identity.localTeamId, timestamp, teamMembersRef.current);
       if (next === current) return undefined;
-      return { ...next, revision: (current.revision || 0) + 1, updatedAt: now() };
+      return { ...next, revision: (current.revision || 0) + 1, updatedAt: timestamp };
     });
     return result.committed;
   }, [enabled, gameID, isConnected, isRoomExpired, isHost, identity.isTeamLeader, identity.localTeamId, now]);

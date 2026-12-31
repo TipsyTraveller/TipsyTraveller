@@ -17,17 +17,20 @@ import * as Haptics from 'expo-haptics';
 import {
   FINALE_DURATION_MS,
   FINALE_PREVIEW_MS,
-  MAZE_ROUTE,
-  MAZE_SYMBOLS,
   finaleComplete,
+  getCheckpointStep,
+  getMaze,
+  mazeCellDistance,
   mazeConnected,
 } from '../minotaurFinale';
+import { TOURING_CREAM, TOURING_GOLD, TOURING_NAVY, TOURING_TEAL } from '../constants/touringPalette';
 import { useTranslation } from '../../shared/i18n/useTranslation';
 import MinotaurEscapeScene from './MinotaurEscapeScene';
 
 const ROAR = require('../../../assets/audio/finale/minotaur.wav');
 const SYMBOL_KEYS = ['hud.finale.symbols.owl', 'hud.finale.symbols.bolt', 'hud.finale.symbols.amphora'];
-const SYMBOL_CELLS = [11, 8, 22];
+// Strict radius-1 Manhattan torchlight: only current tile and immediate neighbors are lit.
+const TORCH_RADIUS = 1;
 
 const safely = (operation) => {
   try {
@@ -45,10 +48,17 @@ export default function MinotaurFinale({
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
-  const innerWidth = Math.max(280, width - insets.left - insets.right - 20);
-  const innerHeight = Math.max(260, height - insets.top - insets.bottom - 20);
-  const compactLandscape = width > height && height < 520;
-  const wide = innerWidth >= 680 && (width > height || innerWidth >= 820);
+  const padX = Math.max(8, insets.left, insets.right);
+  const padTop = Math.max(6, insets.top + 4);
+  const padBottom = Math.max(6, insets.bottom + 4);
+  const innerWidth = Math.max(280, width - padX * 2);
+  const innerHeight = Math.max(260, height - padTop - padBottom);
+  // Every landscape phone (including notched 667x375 / 800x360) uses the side-by-side 2-column layout.
+  const isLandscape = width > height && innerWidth >= 460;
+  const compactLandscape = isLandscape && height < 520;
+  const wide = isLandscape || innerWidth >= 760;
+  const narrowLeft = compactLandscape && innerWidth < 640;
+  const isPortraitPhone = !wide && width < 560;
 
   const [now, setNow] = useState(getNow);
   const [busy, setBusy] = useState(false);
@@ -56,11 +66,13 @@ export default function MinotaurFinale({
   const [soundEnabled, setSoundEnabled] = useState(false);
   const [animationFinished, setAnimationFinished] = useState(false);
   const [wrongCell, setWrongCell] = useState(null);
+  const [pushbackNotice, setPushbackNotice] = useState(false);
 
   const pending = useRef(false);
   const scroll = useRef(null);
   const expiryAttempt = useRef(0);
   const wrongCellTimer = useRef(null);
+  const pushbackTimer = useRef(null);
   const latestAction = useRef(onAction);
   latestAction.current = onAction;
   const player = useAudioPlayer(ROAR);
@@ -70,6 +82,12 @@ export default function MinotaurFinale({
   const soundPhase = useRef('');
   const previousTeam = useRef(teamId);
 
+  const maze = getMaze(finale?.mazeIndex);
+  const gridDim = maze.size;
+  const totalCells = gridDim * gridDim;
+  const exitCell = maze.route[maze.route.length - 1];
+  const totalSteps = maze.route.length - 1;
+
   const elapsed = finale ? now - finale.startsAt : -1;
   const complete = finaleComplete(finale);
   const preview = elapsed >= 0 && elapsed < FINALE_PREVIEW_MS && !complete;
@@ -77,27 +95,36 @@ export default function MinotaurFinale({
   const team = finale?.teams?.[teamId];
   const isSpectator = !team;
   const piece = pieces.find((item) => item.id === teamId);
-  const position = isSpectator ? MAZE_ROUTE[0] : MAZE_ROUTE[team?.step || 0];
-  const escaped = Boolean(team && team.step === MAZE_ROUTE.length - 1);
+  const position = isSpectator ? maze.route[0] : maze.route[team?.step || 0];
+  const checkpointStep = team
+    ? Math.max(Number(team.checkpoint) || 0, getCheckpointStep(maze, team.step || 0))
+    : 0;
+  const checkpointSymbol = checkpointStep > 0 ? maze.symbols[maze.route[checkpointStep]] : null;
+  const escaped = Boolean(team && team.step === totalSteps);
   const showEscape = complete || escaped;
   const escapedPieces = complete
-    ? pieces.filter((item) => finale.teams[item.id]?.step === MAZE_ROUTE.length - 1)
+    ? pieces.filter((item) => finale.teams[item.id]?.step === totalSteps)
     : pieces.filter((item) => item.id === teamId && escaped);
   const escapeKey = escapedPieces.map((item) => item.id).join('-');
   const hasStarted = Boolean(finale);
   const seconds = Math.max(0, Math.ceil((FINALE_DURATION_MS - elapsed) / 1000));
   const countdownSeconds = Math.max(1, Math.ceil(-elapsed / 1000));
   const previewSeconds = Math.max(1, Math.ceil((FINALE_PREVIEW_MS - elapsed) / 1000));
+  const isUrgent = playing && seconds <= 10;
   const showMaze = hasStarted && !complete && !escaped && (
     (!isSpectator && !team.finished) || preview || playing
   );
 
-  const mazeSize = compactLandscape
-    ? Math.max(180, Math.min(innerHeight - 104, Math.floor(innerWidth * 0.44), 310))
+  // Integer cell size guarantees a crisp 7x7 grid with zero sub-pixel row wrapping on iOS/Android/Web.
+  const rawMazeBudget = compactLandscape
+    ? Math.min(innerHeight - 54, Math.floor(innerWidth * 0.52), 336)
     : wide
-      ? Math.max(220, Math.min(innerHeight - 230, 360))
-      : Math.max(220, Math.min(innerWidth - 52, innerHeight - 340, 350));
-  const cellFontSize = Math.max(17, Math.min(26, Math.round(mazeSize / 13)));
+      ? Math.min(innerHeight - 134, Math.floor(innerWidth * 0.48), 420)
+      : Math.min(innerWidth - 34, innerHeight - (testControls ? 295 : 225), 364);
+  const cellSize = Math.max(28, Math.floor(Math.max(196, rawMazeBudget) / gridDim));
+  const mazePixels = cellSize * gridDim;
+  const cellFontSize = Math.max(13, Math.min(22, Math.round(cellSize * 0.54)));
+  const wallThickness = cellSize >= 44 ? 2.5 : 2;
 
   useEffect(() => {
     const timer = setInterval(() => setNow(getNow()), 100);
@@ -110,6 +137,7 @@ export default function MinotaurFinale({
     lastMistakes.current = finale?.teams?.[teamId]?.mistakes || 0;
     setError('');
     setWrongCell(null);
+    setPushbackNotice(false);
   }, [finale?.startsAt]);
 
   useEffect(() => {
@@ -118,6 +146,7 @@ export default function MinotaurFinale({
 
   useEffect(() => () => {
     if (wrongCellTimer.current) clearTimeout(wrongCellTimer.current);
+    if (pushbackTimer.current) clearTimeout(pushbackTimer.current);
   }, []);
 
   const roar = useCallback(({ force = false, minInterval = 3800 } = {}) => {
@@ -187,13 +216,17 @@ export default function MinotaurFinale({
       previousTeam.current = teamId;
       lastMistakes.current = team?.mistakes || 0;
       setWrongCell(null);
+      setPushbackNotice(false);
       return;
     }
     if ((team?.mistakes || 0) > lastMistakes.current) {
       roar({ minInterval: 900 });
       if (hapticFeedback) safely(() => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning));
+      setPushbackNotice(true);
+      if (pushbackTimer.current) clearTimeout(pushbackTimer.current);
+      pushbackTimer.current = setTimeout(() => setPushbackNotice(false), 1800);
       const animation = Animated.sequence(
-        [8, -8, 5, -5, 0].map((value) => Animated.timing(shake, {
+        [7, -7, 4, -4, 0].map((value) => Animated.timing(shake, {
           toValue: value,
           duration: 55,
           easing: Easing.linear,
@@ -207,10 +240,10 @@ export default function MinotaurFinale({
 
   useEffect(() => { setAnimationFinished(false); }, [showEscape, escapeKey]);
 
-  // Safety fallback so "Reveal podium" can never stay locked if the escape animation is interrupted.
+  // Safety fallback so "To the podium" can never stay locked if the escape animation is interrupted.
   useEffect(() => {
     if (!complete || animationFinished) return undefined;
-    const fallback = setTimeout(() => setAnimationFinished(true), 4200);
+    const fallback = setTimeout(() => setAnimationFinished(true), 4000);
     return () => clearTimeout(fallback);
   }, [complete, animationFinished, escapeKey]);
 
@@ -220,7 +253,7 @@ export default function MinotaurFinale({
 
   const handleCellPress = (cell) => {
     if (!team) return;
-    if (cell !== MAZE_ROUTE[team.step + 1]) {
+    if (cell !== maze.route[team.step + 1]) {
       setWrongCell(cell);
       if (wrongCellTimer.current) clearTimeout(wrongCellTimer.current);
       wrongCellTimer.current = setTimeout(() => setWrongCell(null), 450);
@@ -246,43 +279,126 @@ export default function MinotaurFinale({
             : t('hud.finale.phase.playing');
 
   const timerDisplay = preview
-    ? String(previewSeconds)
+    ? `${previewSeconds}s`
     : elapsed < 0
-      ? String(countdownSeconds)
-      : String(seconds).padStart(2, '0');
+      ? `${countdownSeconds}s`
+      : `${String(seconds).padStart(2, '0')}s`;
+
+  const accentColor = isUrgent ? '#B94444' : showEscape ? TOURING_TEAL : TOURING_NAVY;
+  const splitMazeWide = wide && showMaze;
+  const hideTopbarInCompactMaze = compactLandscape && splitMazeWide;
+
+  // Keep sound toggle on the left side of the header so top-right DevPortalButton never covers it.
+  const headerRow = (
+    <View style={[styles.headerRow, compactLandscape && styles.headerRowCompact]}>
+      <View style={styles.headerBadges}>
+        <View style={styles.kickerPill}>
+          <Text allowFontScaling={false} style={styles.kickerText}>{t('hud.finale.location')}</Text>
+        </View>
+        {hasStarted ? (
+          <View style={styles.mazeNamePill}>
+            <Text allowFontScaling={false} style={styles.mazeNameText}>
+              {t('hud.finale.mazeTag', { name: maze.name.toUpperCase() })}
+            </Text>
+          </View>
+        ) : null}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={soundEnabled ? t('hud.finale.soundOnA11y') : t('hud.finale.soundOffA11y')}
+          onPress={() => {
+            if (!soundEnabled) roar({ force: true, minInterval: 0 });
+            setSoundEnabled((value) => !value);
+          }}
+          style={({ pressed }) => [
+            styles.soundButton,
+            compactLandscape && styles.soundButtonCompact,
+            pressed && styles.buttonPressed,
+          ]}
+        >
+          <Text allowFontScaling={false} style={styles.soundText}>
+            {soundEnabled ? t('hud.finale.soundOn') : t('hud.finale.soundOff')}
+          </Text>
+        </Pressable>
+      </View>
+    </View>
+  );
 
   const timerBlock = hasStarted && !complete && !escaped ? (
-    <View style={[styles.timerRow, compactLandscape && styles.timerRowCompact]}>
+    <View style={[
+      styles.timerCard,
+      preview && styles.timerCardPreview,
+      isUrgent && styles.timerCardUrgent,
+      compactLandscape && styles.timerCardCompact,
+    ]}>
       <View style={styles.timerCopy}>
-        <Text style={styles.teamName} numberOfLines={1}>
-          {piece?.label || piece?.name || t('hud.finale.allTeams')}
+        <Text allowFontScaling={false} style={styles.timerTeam} numberOfLines={1}>
+          {(piece?.label || piece?.name || t('hud.finale.allTeams')).toUpperCase()}
         </Text>
-        <Text style={styles.timerLabel} numberOfLines={1}>
+        <Text allowFontScaling={false} style={styles.timerLabel} numberOfLines={1}>
           {preview ? t('hud.finale.timerPreview') : elapsed < 0 ? t('hud.finale.timerReady') : t('hud.finale.timerPlay')}
         </Text>
       </View>
-      <Text style={[styles.timer, compactLandscape && styles.timerCompact, playing && seconds <= 10 && styles.danger]}>
-        {timerDisplay}
-        <Text style={styles.timerUnit}> s</Text>
-      </Text>
+      <View style={[styles.timerPill, preview && styles.timerPillPreview, isUrgent && styles.timerPillUrgent]}>
+        <Text allowFontScaling={false} style={[styles.timerValue, compactLandscape && styles.timerValueCompact]}>
+          {timerDisplay}
+        </Text>
+      </View>
     </View>
   ) : null;
 
   const symbolsBlock = team && !team.finished ? (
     <View style={styles.symbols}>
-      {SYMBOL_CELLS.map((cell, index) => {
-        const collected = MAZE_ROUTE.indexOf(cell) <= team.step;
+      {maze.symbolCells.map((cell, index) => {
+        const collected = maze.route.indexOf(cell) <= checkpointStep;
         return (
           <View
             key={cell}
             style={[
               styles.symbolBadge,
               compactLandscape && styles.symbolBadgeCompact,
-              collected && styles.collected,
+              collected && styles.symbolCollected,
             ]}
           >
-            <Text style={[styles.badgeText, compactLandscape && styles.badgeTextCompact]} numberOfLines={1}>
-              {`${MAZE_SYMBOLS[cell]} ${t(SYMBOL_KEYS[index])}${collected ? ' ✓' : ''}`}
+            <Text allowFontScaling={false} style={[styles.symbolBadgeText, collected && styles.symbolBadgeTextCollected]} numberOfLines={1}>
+              {narrowLeft
+                ? `${maze.symbols[cell]}${collected ? ' ✓' : ''}`
+                : `${maze.symbols[cell]} ${t(SYMBOL_KEYS[index]).toUpperCase()}${collected ? ' ✓' : ''}`}
+            </Text>
+          </View>
+        );
+      })}
+    </View>
+  ) : null;
+
+  const checkpointBanner = team && !team.finished && playing ? (
+    <View style={[styles.statusStrip, pushbackNotice && styles.statusStripDanger]}>
+      <Text allowFontScaling={false} style={[styles.statusStripText, pushbackNotice && styles.statusStripTextDanger]} numberOfLines={1}>
+        {pushbackNotice
+          ? (checkpointSymbol
+            ? `🐂 ${t('hud.finale.pushedBackSymbol', { symbol: checkpointSymbol, sips: Math.min(2, team.mistakes) })}`
+            : `🐂 ${t('hud.finale.pushedBackStart', { sips: Math.min(2, team.mistakes) })}`)
+          : (checkpointSymbol
+            ? t('hud.finale.checkpointReached', { symbol: checkpointSymbol, sips: Math.min(2, team.mistakes) })
+            : t('hud.finale.checkpointStart', { sips: Math.min(2, team.mistakes) }))}
+      </Text>
+    </View>
+  ) : null;
+
+  // On portrait phones during active play, use a single sleek horizontal strip so the maze never scrolls.
+  const compactTeamStrip = hasStarted && isPortraitPhone && showMaze ? (
+    <View style={styles.miniStrip}>
+      {pieces.map((item) => {
+        const result = finale.teams[item.id];
+        const bestStep = Math.max(result?.step || 0, Number(result?.checkpoint) || 0);
+        const found = maze.symbolCells.filter((cell) => maze.route.indexOf(cell) <= bestStep).length;
+        return (
+          <View key={item.id} style={styles.miniChip}>
+            <View style={[styles.miniDot, { backgroundColor: item.color || TOURING_TEAL }]} />
+            <Text allowFontScaling={false} style={styles.miniLabel} numberOfLines={1}>
+              {String(item.label || item.name || item.id).slice(0, 6).toUpperCase()}
+            </Text>
+            <Text allowFontScaling={false} style={styles.miniScore}>
+              {result?.finished ? `+${result.points}` : `${found}/3`}
             </Text>
           </View>
         );
@@ -291,54 +407,81 @@ export default function MinotaurFinale({
   ) : null;
 
   const resultsBlock = hasStarted ? (
-    <View style={styles.results}>
-      {pieces.map((item) => {
-        const result = finale.teams[item.id];
-        const found = SYMBOL_CELLS.filter((cell) => MAZE_ROUTE.indexOf(cell) <= (result?.step || 0)).length;
-        const statusBase = result?.finished
-          ? (result.step === MAZE_ROUTE.length - 1 ? t('hud.finale.statusEscaped') : t('hud.finale.statusExpired'))
-          : t('hud.finale.statusProgress', { found });
-        const recipients = result?.finished && result.sips > 0 && result.sipRecipients?.length
-          ? ` · 🍺 ${result.sipRecipients.join(', ')}`
-          : '';
-        return (
-          <View key={item.id} style={[styles.resultRow, compactLandscape && styles.resultRowCompact]}>
-            <View style={[styles.teamDot, { backgroundColor: item.color || '#eac47b' }]} />
-            <View style={styles.resultName}>
-              <Text style={styles.teamName} numberOfLines={1}>{item.label || item.name || item.id}</Text>
-              <Text style={styles.resultStatus} numberOfLines={1}>{`${statusBase}${recipients}`}</Text>
+    compactTeamStrip || (
+      <View style={[styles.resultsCard, compactLandscape && styles.resultsCardCompact]}>
+        {pieces.map((item, idx) => {
+          const result = finale.teams[item.id];
+          const bestStep = Math.max(result?.step || 0, Number(result?.checkpoint) || 0);
+          const found = maze.symbolCells.filter((cell) => maze.route.indexOf(cell) <= bestStep).length;
+          const statusBase = result?.finished
+            ? (result.step === totalSteps ? t('hud.finale.statusEscaped') : t('hud.finale.statusExpired'))
+            : t('hud.finale.statusProgress', { found, step: result?.step || 0, total: totalSteps });
+          const recipients = result?.finished && result.sips > 0 && result.sipRecipients?.length
+            ? ` · 🍺 ${result.sipRecipients.join(', ')}`
+            : '';
+          return (
+            <View
+              key={item.id}
+              style={[
+                styles.resultRow,
+                compactLandscape && styles.resultRowCompact,
+                idx === pieces.length - 1 && styles.resultRowLast,
+              ]}
+            >
+              <View style={[styles.teamDot, { backgroundColor: item.color || TOURING_TEAL }]} />
+              <View style={styles.resultName}>
+                <Text allowFontScaling={false} style={styles.teamName} numberOfLines={1}>
+                  {String(item.label || item.name || item.id).toUpperCase()}
+                </Text>
+                <Text allowFontScaling={false} style={styles.resultStatus} numberOfLines={1}>
+                  {`${statusBase}${recipients}`}
+                </Text>
+              </View>
+              <View style={styles.resultScoreCol}>
+                <Text allowFontScaling={false} style={[styles.points, compactLandscape && styles.pointsCompact]}>
+                  {result?.finished ? `+${result.points}` : `${found * 5}`}
+                </Text>
+                <Text allowFontScaling={false} style={styles.sips}>
+                  {result?.finished ? t('hud.finale.sips', { count: result.sips }) : t('hud.finale.pointsUnit')}
+                </Text>
+              </View>
             </View>
-            <Text style={[styles.points, compactLandscape && styles.pointsCompact]}>
-              {result?.finished ? `+${result.points}` : `${found * 5}`}
+          );
+        })}
+      </View>
+    )
+  ) : null;
+
+  const teamSelectorBlock = hasStarted && onSelectTeam ? (
+    <View style={styles.teamSelector}>
+      {pieces.map((item) => {
+        const selected = item.id === teamId;
+        return (
+          <Pressable
+            key={item.id}
+            accessibilityRole="button"
+            onPress={() => onSelectTeam(item.id)}
+            style={({ pressed }) => [
+              styles.teamTab,
+              compactLandscape && styles.teamTabCompact,
+              selected && styles.teamTabActive,
+              pressed && styles.buttonPressed,
+            ]}
+          >
+            <View style={[styles.teamTabDot, { backgroundColor: item.color || TOURING_TEAL }]} />
+            <Text allowFontScaling={false} style={[styles.teamTabText, selected && styles.teamTabTextActive]}>
+              {String(item.label || item.name || item.id).toUpperCase()}
             </Text>
-            <Text style={styles.sips}>
-              {result?.finished ? t('hud.finale.sips', { count: result.sips }) : t('hud.finale.pointsUnit')}
-            </Text>
-          </View>
+          </Pressable>
         );
       })}
     </View>
   ) : null;
 
-  const teamSelectorBlock = hasStarted && onSelectTeam ? (
-    <View style={styles.teamSelector}>
-      {pieces.map((item) => (
-        <Pressable
-          key={item.id}
-          accessibilityRole="button"
-          onPress={() => onSelectTeam(item.id)}
-          style={[styles.teamTab, compactLandscape && styles.teamTabCompact, item.id === teamId && styles.teamTabActive]}
-        >
-          <Text style={styles.badgeText}>{item.label || item.name || item.id}</Text>
-        </Pressable>
-      ))}
-    </View>
-  ) : null;
-
   const mazeHint = isSpectator
     ? (preview ? t('hud.finale.hintTvPreview') : t('hud.finale.hintTvPlay'))
-    : team?.mistakes
-      ? t('hud.finale.hintDanger', { sips: Math.min(2, team.mistakes) })
+    : pushbackNotice
+      ? t('hud.finale.hintDanger', { sips: Math.min(2, team?.mistakes || 0) })
       : preview
         ? t('hud.finale.hintPreview')
         : canPlay
@@ -347,22 +490,76 @@ export default function MinotaurFinale({
 
   const mazeBlock = showMaze ? (
     <View style={styles.mazeWrap}>
-      <Animated.View style={[styles.mazeFrame, compactLandscape && styles.mazeFrameCompact, { transform: [{ translateX: shake }] }]}>
-        <View style={[styles.maze, { width: mazeSize, height: mazeSize }]}>
-          {Array.from({ length: 25 }, (_, cell) => {
-            const neighbors = [cell - 5, cell + 1, cell + 5, cell - 1];
-            const routeIndex = MAZE_ROUTE.indexOf(cell);
+      <Animated.View
+        style={[
+          styles.mazeFrame,
+          compactLandscape && styles.mazeFrameCompact,
+          { transform: [{ translateX: shake }] },
+        ]}
+      >
+        <View style={[styles.maze, { width: mazePixels, height: mazePixels }]}>
+          {Array.from({ length: totalCells }, (_, cell) => {
+            const row = Math.floor(cell / gridDim);
+            const col = cell % gridDim;
+            const topNeighbor = row > 0 ? cell - gridDim : -1;
+            const rightNeighbor = col < gridDim - 1 ? cell + 1 : -1;
+            const bottomNeighbor = row < gridDim - 1 ? cell + gridDim : -1;
+            const leftNeighbor = col > 0 ? cell - 1 : -1;
+
+            const routeIndex = maze.route.indexOf(cell);
             const lit = preview && routeIndex >= 0;
             const visited = !isSpectator && !preview && routeIndex >= 0 && routeIndex < (team?.step || 0);
             const isCurrent = !isSpectator && cell === position;
-            const isStartMarker = isSpectator && cell === MAZE_ROUTE[0];
-            const available = !isSpectator && canPlay && playing && !busy && mazeConnected(position, cell);
-            const symbolIdx = SYMBOL_CELLS.indexOf(cell);
+            const isStartMarker = isSpectator && cell === maze.route[0];
+            const isExit = cell === exitCell;
+            const available = !isSpectator && canPlay && playing && !busy && mazeConnected(position, cell, maze);
+
+            const symbol = maze.symbols[cell];
+            const isUnlockedCheckpoint = Boolean(symbol) && !isSpectator && routeIndex >= 0 && routeIndex <= checkpointStep;
+            const symbolVisible = Boolean(symbol) && (preview || isUnlockedCheckpoint || isCurrent);
+
+            // True radius-1 torchlight during play: only current tile, adjacent neighbors, and walked trail show walls.
+            const dist = isSpectator ? 99 : mazeCellDistance(position, cell, gridDim);
+            const inTorch = !isSpectator && (dist <= TORCH_RADIUS || visited || isCurrent);
+            const inFog = playing && !inTorch;
+
+            const showWalls = preview || !playing || inTorch;
+            const wallColor = preview
+              ? '#D9CEB4'
+              : inTorch
+                ? '#C9B996'
+                : 'rgba(250, 243, 224, 0.06)';
+
+            const borderTopWidth = showWalls
+              ? (mazeConnected(cell, topNeighbor, maze) ? 0 : wallThickness)
+              : (row === 0 ? wallThickness : 0.5);
+            const borderRightWidth = showWalls
+              ? (mazeConnected(cell, rightNeighbor, maze) ? 0 : wallThickness)
+              : (col === gridDim - 1 ? wallThickness : 0.5);
+            const borderBottomWidth = showWalls
+              ? (mazeConnected(cell, bottomNeighbor, maze) ? 0 : wallThickness)
+              : (row === gridDim - 1 ? wallThickness : 0.5);
+            const borderLeftWidth = showWalls
+              ? (mazeConnected(cell, leftNeighbor, maze) ? 0 : wallThickness)
+              : (col === 0 ? wallThickness : 0.5);
+
+            const symbolIdx = maze.symbolCells.indexOf(cell);
             const labelParts = [
               t('hud.finale.cellA11y', { number: cell + 1 }),
-              symbolIdx >= 0 ? t(SYMBOL_KEYS[symbolIdx]) : null,
-              cell === 24 ? t('hud.finale.cellExitA11y') : null,
+              symbolVisible && symbolIdx >= 0 ? t(SYMBOL_KEYS[symbolIdx]) : null,
+              isExit ? t('hud.finale.cellExitA11y') : null,
             ].filter(Boolean);
+
+            const cellGlyph = isCurrent || isStartMarker
+              ? '🔥'
+              : symbolVisible
+                ? symbol
+                : isExit
+                  ? '🏁'
+                  : lit
+                    ? '•'
+                    : '';
+
             return (
               <Pressable
                 key={cell}
@@ -374,37 +571,57 @@ export default function MinotaurFinale({
                 style={({ pressed }) => [
                   styles.cell,
                   {
-                    borderTopWidth: mazeConnected(cell, neighbors[0]) ? 0 : 3,
-                    borderRightWidth: mazeConnected(cell, neighbors[1]) ? 0 : 3,
-                    borderBottomWidth: mazeConnected(cell, neighbors[2]) ? 0 : 3,
-                    borderLeftWidth: mazeConnected(cell, neighbors[3]) ? 0 : 3,
+                    width: cellSize,
+                    height: cellSize,
+                    borderColor: wallColor,
+                    borderTopWidth,
+                    borderRightWidth,
+                    borderBottomWidth,
+                    borderLeftWidth,
                   },
-                  visited && styles.visited,
-                  lit && styles.lit,
-                  isCurrent && styles.current,
-                  wrongCell === cell && styles.wrongCell,
-                  pressed && available && styles.pressed,
+                  inFog && styles.cellFog,
+                  !inFog && !lit && !visited && !isCurrent && styles.cellLitStone,
+                  available && !visited && styles.cellReachable,
+                  visited && styles.cellVisited,
+                  isUnlockedCheckpoint && !preview && !isCurrent && styles.cellCheckpoint,
+                  lit && styles.cellGolden,
+                  isCurrent && styles.cellCurrent,
+                  wrongCell === cell && styles.cellWrong,
+                  pressed && available && styles.cellPressed,
                 ]}
               >
-                <Text style={[styles.symbol, { fontSize: cellFontSize }]}>
-                  {isCurrent || isStartMarker ? '🔥' : MAZE_SYMBOLS[cell] || (cell === 24 ? '↗' : lit ? '•' : '')}
+                <Text
+                  allowFontScaling={false}
+                  style={[
+                    styles.cellGlyph,
+                    { fontSize: cellFontSize },
+                    lit && cellGlyph === '•' && styles.goldenDot,
+                    inFog && isExit && styles.fogExit,
+                  ]}
+                >
+                  {cellGlyph}
                 </Text>
               </Pressable>
             );
           })}
         </View>
       </Animated.View>
-      <Text
-        accessibilityLiveRegion="polite"
-        style={[styles.hint, Boolean(team?.mistakes) && styles.danger]}
-      >
-        {mazeHint}
-      </Text>
+      <View style={[styles.hintPill, pushbackNotice && styles.hintPillDanger]}>
+        <Text
+          allowFontScaling={false}
+          accessibilityLiveRegion="polite"
+          style={[styles.hintText, pushbackNotice && styles.hintTextDanger]}
+          numberOfLines={2}
+        >
+          {mazeHint}
+        </Text>
+      </View>
     </View>
   ) : null;
 
-  const showSceneInStory = (!playing && !preview) || (wide && !compactLandscape) || showEscape;
-  const splitMazeWide = wide && showMaze;
+  const showSceneInStory = (!playing && !preview) || showEscape;
+  // Disable ScrollView drag capture during active maze play (unless sandbox test controls need scroll) so tile taps fire instantly on phones.
+  const scrollEnabled = !showMaze || Boolean(testControls);
 
   return (
     <View
@@ -412,245 +629,526 @@ export default function MinotaurFinale({
       style={[
         styles.backdrop,
         {
-          paddingTop: Math.max(insets.top + 6, compactLandscape ? 6 : 12),
-          paddingBottom: Math.max(insets.bottom + 6, compactLandscape ? 6 : 12),
-          paddingLeft: Math.max(insets.left + 8, compactLandscape ? 8 : 12),
-          paddingRight: Math.max(insets.right + 8, compactLandscape ? 8 : 12),
+          paddingTop: padTop,
+          paddingBottom: padBottom,
+          paddingLeft: padX,
+          paddingRight: padX,
         },
       ]}
     >
-      <ScrollView
-        ref={scroll}
-        style={styles.scroll}
-        contentContainerStyle={[styles.panel, compactLandscape && styles.panelCompact]}
-        showsVerticalScrollIndicator={false}
-      >
-        <View style={[styles.topbar, compactLandscape && styles.topbarCompact]}>
-          <Text style={styles.location}>{t('hud.finale.location')}</Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={soundEnabled ? t('hud.finale.soundOnA11y') : t('hud.finale.soundOffA11y')}
-            onPress={() => {
-              if (!soundEnabled) roar({ force: true, minInterval: 0 });
-              setSoundEnabled((value) => !value);
-            }}
-            style={[styles.soundButton, compactLandscape && styles.soundButtonCompact]}
-          >
-            <Text style={styles.soundText}>
-              {soundEnabled ? t('hud.finale.soundOn') : t('hud.finale.soundOff')}
-            </Text>
-          </Pressable>
-        </View>
+      <View style={[styles.card, { maxHeight: innerHeight }]}>
+        <View style={[styles.accentBar, { backgroundColor: accentColor }]} />
+        <ScrollView
+          ref={scroll}
+          style={styles.scroll}
+          contentContainerStyle={[styles.panel, compactLandscape && styles.panelCompact]}
+          showsVerticalScrollIndicator={false}
+          bounces={false}
+          scrollEnabled={scrollEnabled}
+          keyboardShouldPersistTaps="handled"
+        >
+          {!hideTopbarInCompactMaze ? headerRow : null}
 
-        <View style={[styles.body, wide && styles.bodyWide, compactLandscape && styles.bodyCompact]}>
-          <View style={[styles.story, wide && styles.storyWide, compactLandscape && styles.storyCompact]}>
-            <Text style={styles.eyebrow}>{phaseLabel}</Text>
-            <Text style={[styles.title, wide && !compactLandscape && styles.titleWide, compactLandscape && styles.titleCompact]}>
-              {title}
-            </Text>
-            {showSceneInStory ? (
-              <MinotaurEscapeScene
-                key={escapeKey}
-                compact={compactLandscape}
-                escaped={showEscape}
-                pieces={escapedPieces}
-                onComplete={() => setAnimationFinished(true)}
-              />
-            ) : null}
-            {finale && elapsed < 0 && !complete ? (
-              <Text style={[styles.countdown, compactLandscape && styles.countdownCompact]}>{countdownSeconds}</Text>
-            ) : null}
-            {showEscape ? (
-              <Text style={styles.copy}>
-                {escaped ? t('hud.finale.escapeCopyTeam') : complete ? t('hud.finale.escapeCopyComplete') : ''}
-              </Text>
-            ) : null}
-            {escaped && !complete ? (
-              <Text style={styles.waitingTimer}>{t('hud.finale.timerWaiting', { seconds })}</Text>
-            ) : null}
-            {wide && !compactLandscape && playing && !showEscape ? (
-              <Text style={styles.storyHint}>{t('hud.finale.storyHint')}</Text>
-            ) : null}
-            {splitMazeWide && compactLandscape ? timerBlock : null}
-            {splitMazeWide && compactLandscape ? symbolsBlock : null}
-            {splitMazeWide ? resultsBlock : null}
-          </View>
+          <View style={[styles.body, wide && styles.bodyWide, compactLandscape && styles.bodyCompact]}>
+            <View style={[styles.story, wide && styles.storyWide, compactLandscape && styles.storyCompact]}>
+              {hideTopbarInCompactMaze ? headerRow : null}
+              {!isPortraitPhone || !showMaze ? (
+                <Text allowFontScaling={false} style={styles.eyebrow}>{phaseLabel}</Text>
+              ) : null}
+              {!hideTopbarInCompactMaze && (!isPortraitPhone || !showMaze) ? (
+                <Text allowFontScaling={false} style={[styles.title, compactLandscape && styles.titleCompact]}>
+                  {title}
+                </Text>
+              ) : null}
 
-          <View style={[styles.playArea, wide && styles.playAreaWide, splitMazeWide && { width: mazeSize + 24 }]}>
-            {!finale ? (
-              <>
-                <Text style={[styles.intro, compactLandscape && styles.introCompact]}>{t('hud.finale.introLead')}</Text>
-                <View style={[styles.instructions, compactLandscape && styles.instructionsCompact]}>
-                  <Text style={styles.instruction}>
-                    <Text style={styles.gold}>{t('hud.finale.rulePreviewHighlight')}</Text>
-                    {t('hud.finale.rulePreviewBody')}
-                  </Text>
-                  <Text style={styles.instruction}>
-                    <Text style={styles.gold}>{t('hud.finale.rulePlayHighlight')}</Text>
-                    {t('hud.finale.rulePlayBody')}
-                  </Text>
-                  <Text style={styles.instruction}>
-                    <Text style={styles.gold}>{t('hud.finale.rulePointsHighlight')}</Text>
-                    {t('hud.finale.rulePointsBody')}
+              {showSceneInStory ? (
+                <MinotaurEscapeScene
+                  key={escapeKey}
+                  compact={compactLandscape}
+                  escaped={showEscape}
+                  pieces={escapedPieces}
+                  onComplete={() => setAnimationFinished(true)}
+                />
+              ) : null}
+
+              {!finale ? (
+                <Text allowFontScaling={false} style={[styles.introLead, compactLandscape && styles.introLeadCompact]}>
+                  {t('hud.finale.introLead')}
+                </Text>
+              ) : null}
+
+              {finale && elapsed < 0 && !complete ? (
+                <View style={styles.countdownBadge}>
+                  <Text allowFontScaling={false} style={[styles.countdown, compactLandscape && styles.countdownCompact]}>
+                    {countdownSeconds}
                   </Text>
                 </View>
-                <View style={[styles.penalty, compactLandscape && styles.penaltyCompact]}>
-                  <Text style={styles.penaltyText}>{t('hud.finale.penalty')}</Text>
-                </View>
-                {canStart ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    disabled={busy}
-                    style={[styles.button, compactLandscape && styles.buttonCompact]}
-                    onPress={() => {
-                      setSoundEnabled(true);
-                      roar({ force: true, minInterval: 0 });
-                      act({ type: 'start' });
-                    }}
-                  >
-                    <Text style={styles.buttonText}>
-                      {busy ? t('hud.finale.openingGates') : t('hud.finale.openGates')}
-                    </Text>
-                  </Pressable>
-                ) : (
-                  <Text style={styles.copy}>{t('hud.finale.waitingHostStart')}</Text>
-                )}
-              </>
-            ) : (
-              <>
-                {!(splitMazeWide && compactLandscape) ? timerBlock : null}
-                {!(splitMazeWide && compactLandscape) ? symbolsBlock : null}
-                {showMaze ? (
-                  mazeBlock
-                ) : (
-                  <Text style={[styles.resultHeading, compactLandscape && styles.resultHeadingCompact]}>
-                    {complete
-                      ? t('hud.finale.resultComplete')
-                      : escaped
-                        ? t('hud.finale.resultEscaped')
-                        : team?.finished
-                          ? t('hud.finale.resultExpired')
-                          : elapsed < 0
-                            ? t('hud.finale.resultCountdown')
-                            : t('hud.finale.resultSpectating')}
+              ) : null}
+
+              {showEscape ? (
+                <Text allowFontScaling={false} style={styles.copy}>
+                  {escaped ? t('hud.finale.escapeCopyTeam') : complete ? t('hud.finale.escapeCopyComplete') : ''}
+                </Text>
+              ) : null}
+
+              {escaped && !complete ? (
+                <View style={styles.waitingBadge}>
+                  <Text allowFontScaling={false} style={styles.waitingTimer}>
+                    {t('hud.finale.timerWaiting', { seconds })}
                   </Text>
-                )}
-                {teamSelectorBlock}
-                {!splitMazeWide ? resultsBlock : null}
-                {complete && canStart ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    disabled={busy || !animationFinished}
-                    style={[styles.button, compactLandscape && styles.buttonCompact, !animationFinished && styles.disabled]}
-                    onPress={() => act({ type: 'reveal' })}
-                  >
-                    <Text style={styles.buttonText}>
-                      {animationFinished ? t('hud.finale.revealPodium') : t('hud.finale.welcomingAthens')}
-                    </Text>
-                  </Pressable>
-                ) : complete ? (
-                  <Text style={styles.copy}>{t('hud.finale.waitingHostReveal')}</Text>
-                ) : null}
-              </>
-            )}
-            {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
+                </View>
+              ) : null}
+
+              {splitMazeWide ? timerBlock : null}
+              {splitMazeWide ? symbolsBlock : null}
+              {splitMazeWide ? checkpointBanner : null}
+              {splitMazeWide ? teamSelectorBlock : null}
+              {splitMazeWide ? resultsBlock : null}
+            </View>
+
+            <View
+              style={[
+                styles.playArea,
+                wide && !splitMazeWide && styles.playAreaWide,
+                splitMazeWide && { width: mazePixels + 18, alignItems: 'center' },
+              ]}
+            >
+              {!finale ? (
+                <>
+                  <View style={[styles.stepsList, compactLandscape && styles.stepsListCompact]}>
+                    {[
+                      ['hud.finale.step1Title', 'hud.finale.step1Body', TOURING_GOLD],
+                      ['hud.finale.step2Title', 'hud.finale.step2Body', TOURING_TEAL],
+                      ['hud.finale.step3Title', 'hud.finale.step3Body', TOURING_NAVY],
+                    ].map(([titleKey, bodyKey, stripe]) => (
+                      <View key={titleKey} style={[styles.stepBox, compactLandscape && styles.stepBoxCompact]}>
+                        <View style={[styles.stepStripe, { backgroundColor: stripe }]} />
+                        <View style={[styles.stepContent, compactLandscape && styles.stepContentCompact]}>
+                          <Text allowFontScaling={false} style={styles.stepTitle}>{t(titleKey)}</Text>
+                          <Text allowFontScaling={false} style={styles.stepBody}>{t(bodyKey)}</Text>
+                        </View>
+                      </View>
+                    ))}
+                  </View>
+
+                  <View style={[styles.penaltyBox, compactLandscape && styles.penaltyBoxCompact]}>
+                    <Text allowFontScaling={false} style={styles.penaltyTitle}>{t('hud.finale.penaltyTitle')}</Text>
+                    <Text allowFontScaling={false} style={styles.penaltyText}>{t('hud.finale.penalty')}</Text>
+                  </View>
+
+                  {canStart ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      disabled={busy}
+                      style={({ pressed }) => [
+                        styles.primaryButton,
+                        compactLandscape && styles.primaryButtonCompact,
+                        (pressed || busy) && styles.primaryButtonPressed,
+                      ]}
+                      onPress={() => {
+                        setSoundEnabled(true);
+                        roar({ force: true, minInterval: 0 });
+                        act({ type: 'start' });
+                      }}
+                    >
+                      <Text allowFontScaling={false} style={styles.primaryButtonText}>
+                        {busy ? t('hud.finale.openingGates') : t('hud.finale.openGates')}
+                      </Text>
+                    </Pressable>
+                  ) : (
+                    <View style={styles.waitingBox}>
+                      <Text allowFontScaling={false} style={styles.waitingBoxText}>{t('hud.finale.waitingHostStart')}</Text>
+                    </View>
+                  )}
+                </>
+              ) : (
+                <>
+                  {!splitMazeWide ? timerBlock : null}
+                  {!splitMazeWide ? symbolsBlock : null}
+                  {!splitMazeWide && !isPortraitPhone ? checkpointBanner : null}
+                  {showMaze ? (
+                    mazeBlock
+                  ) : (
+                    <View style={styles.resultBanner}>
+                      <Text allowFontScaling={false} style={styles.resultHeading}>
+                        {complete
+                          ? t('hud.finale.resultComplete')
+                          : escaped
+                            ? t('hud.finale.resultEscaped')
+                            : team?.finished
+                              ? t('hud.finale.resultExpired')
+                              : elapsed < 0
+                                ? t('hud.finale.resultCountdown')
+                                : t('hud.finale.resultSpectating')}
+                      </Text>
+                    </View>
+                  )}
+                  {!splitMazeWide ? teamSelectorBlock : null}
+                  {!splitMazeWide ? resultsBlock : null}
+                  {complete && canStart ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      disabled={busy || !animationFinished}
+                      style={({ pressed }) => [
+                        styles.primaryButton,
+                        compactLandscape && styles.primaryButtonCompact,
+                        (!animationFinished || busy) && styles.disabledButton,
+                        pressed && animationFinished && !busy && styles.primaryButtonPressed,
+                      ]}
+                      onPress={() => act({ type: 'reveal' })}
+                    >
+                      <Text allowFontScaling={false} style={styles.primaryButtonText}>
+                        {animationFinished ? t('hud.finale.revealPodium') : t('hud.finale.welcomingAthens')}
+                      </Text>
+                    </Pressable>
+                  ) : complete ? (
+                    <View style={styles.waitingBox}>
+                      <Text allowFontScaling={false} style={styles.waitingBoxText}>{t('hud.finale.waitingHostReveal')}</Text>
+                    </View>
+                  ) : null}
+                </>
+              )}
+              {error ? (
+                <View style={styles.errorBox}>
+                  <Text allowFontScaling={false} accessibilityRole="alert" style={styles.errorText}>{error}</Text>
+                </View>
+              ) : null}
+            </View>
           </View>
-        </View>
-        {testControls}
-      </ScrollView>
+          {testControls}
+        </ScrollView>
+      </View>
     </View>
   );
 }
+
+const SLATE = '#2C3E50';
+const MUTED = '#607285';
+const PAPER = '#FAF3E0';
+const SURFACE = '#FFFFFF';
+const BORDER_SOFT = '#D8CCB2';
 
 const styles = StyleSheet.create({
   backdrop: {
     ...StyleSheet.absoluteFillObject,
     zIndex: 890,
     elevation: 89,
-    backgroundColor: '#071019f5',
+    backgroundColor: 'rgba(15, 23, 35, 0.72)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  scroll: { width: '100%', maxWidth: 1050, flexGrow: 0 },
-  panel: { padding: 20, borderRadius: 24, backgroundColor: '#101f2a', borderWidth: 1, borderColor: '#7d6540' },
-  panelCompact: { padding: 12, borderRadius: 16 },
-  topbar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, gap: 8 },
-  topbarCompact: { marginBottom: 8 },
-  location: { color: '#91aaa9', fontSize: 10, letterSpacing: 2, fontWeight: '700' },
-  soundButton: { paddingVertical: 8, paddingHorizontal: 12, borderWidth: 1, borderColor: '#364956', borderRadius: 20 },
-  soundButtonCompact: { paddingVertical: 5, paddingHorizontal: 10 },
-  soundText: { color: '#c4cece', fontSize: 11 },
-  body: { gap: 16 },
-  bodyWide: { flexDirection: 'row', gap: 28, alignItems: 'flex-start' },
-  bodyCompact: { gap: 14 },
-  story: { gap: 10 },
-  storyWide: { flex: 1, paddingTop: 6 },
-  storyCompact: { gap: 6, paddingTop: 0 },
-  playArea: { gap: 10 },
-  playAreaWide: { width: 410 },
-  eyebrow: { color: '#e9bd73', fontSize: 10, letterSpacing: 2, fontWeight: '700' },
-  title: { color: '#fff2d6', fontSize: 28, lineHeight: 32, fontWeight: '900', letterSpacing: -0.6 },
-  titleWide: { fontSize: 38, lineHeight: 42, marginBottom: 6 },
-  titleCompact: { fontSize: 20, lineHeight: 23 },
-  intro: { color: '#f0e2c9', fontSize: 19, lineHeight: 26, fontWeight: '600' },
-  introCompact: { fontSize: 15, lineHeight: 20 },
-  copy: { color: '#b8c8cc', lineHeight: 21, marginTop: 4 },
-  waitingTimer: { color: '#ffda91', fontSize: 13, fontWeight: '700', marginTop: 2 },
-  storyHint: { color: '#92aeb3', fontSize: 14, lineHeight: 22, marginTop: 4 },
-  instructions: { gap: 10, marginVertical: 4 },
-  instructionsCompact: { gap: 5, marginVertical: 2 },
-  instruction: { color: '#bac9cc', fontSize: 13, lineHeight: 20 },
-  gold: { color: '#f3cc86', fontWeight: '800' },
-  penalty: { padding: 12, borderRadius: 12, backgroundColor: '#2c2926', borderLeftWidth: 3, borderLeftColor: '#cf975e' },
-  penaltyCompact: { padding: 8 },
-  penaltyText: { color: '#d9c4a6', fontSize: 12, lineHeight: 18 },
-  button: { backgroundColor: '#eac47b', borderRadius: 12, paddingVertical: 15, paddingHorizontal: 14, marginTop: 4, alignItems: 'center' },
-  buttonCompact: { paddingVertical: 11 },
-  buttonText: { color: '#15232c', fontSize: 15, fontWeight: '800' },
-  disabled: { opacity: 0.5 },
-  countdown: { color: '#ffda91', fontSize: 56, fontWeight: '900', textAlign: 'center' },
-  countdownCompact: { fontSize: 38 },
-  timerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
-  timerRowCompact: { marginVertical: 2 },
-  timerCopy: { flex: 1 },
-  teamName: { color: '#ebdfc9', fontSize: 13, fontWeight: '700' },
-  timerLabel: { color: '#91a5ad', fontSize: 11, marginTop: 2 },
-  timer: { color: '#ffda91', fontSize: 36, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  timerCompact: { fontSize: 28 },
-  timerUnit: { fontSize: 14 },
-  symbols: { flexDirection: 'row', gap: 6 },
-  symbolBadge: { flex: 1, paddingVertical: 8, paddingHorizontal: 4, alignItems: 'center', backgroundColor: '#1b2c37', borderRadius: 8, borderWidth: 1, borderColor: '#344650' },
-  symbolBadgeCompact: { paddingVertical: 5 },
-  collected: { backgroundColor: '#28473e', borderColor: '#6e9a76' },
-  badgeText: { color: '#d9d4c6', fontSize: 11, fontWeight: '600' },
-  badgeTextCompact: { fontSize: 10 },
-  mazeWrap: { alignItems: 'center', gap: 6 },
-  mazeFrame: { padding: 10, backgroundColor: '#0a151e', borderWidth: 1, borderColor: '#6f5c3c', borderRadius: 12 },
-  mazeFrameCompact: { padding: 6, borderRadius: 10 },
-  maze: { flexDirection: 'row', flexWrap: 'wrap', backgroundColor: '#192d3b' },
-  cell: { width: '20%', height: '20%', borderColor: '#9a8157', alignItems: 'center', justifyContent: 'center' },
-  visited: { backgroundColor: '#293e40' },
-  lit: { backgroundColor: '#8b703f' },
-  current: { backgroundColor: '#426d71' },
-  wrongCell: { backgroundColor: '#7a2d2d' },
-  pressed: { backgroundColor: '#5d7f79' },
-  symbol: { color: '#ffe2a1' },
-  hint: { color: '#a2b7ba', textAlign: 'center', fontSize: 11, lineHeight: 16 },
-  danger: { color: '#f6ac91' },
-  resultHeading: { color: '#f5d399', fontSize: 19, fontWeight: '700', marginVertical: 8 },
-  resultHeadingCompact: { fontSize: 15, marginVertical: 4 },
-  results: { gap: 2 },
-  resultRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: '#2c3b42' },
-  resultRowCompact: { paddingVertical: 5, gap: 8 },
-  resultName: { flex: 1 },
-  resultStatus: { color: '#91a6ac', fontSize: 11, marginTop: 2 },
-  teamDot: { width: 6, height: 22, borderRadius: 3 },
-  points: { color: '#f8d48c', fontSize: 22, fontWeight: '800' },
-  pointsCompact: { fontSize: 18 },
-  sips: { color: '#a9b8bc', fontSize: 11, minWidth: 52, textAlign: 'right' },
-  teamSelector: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
-  teamTab: { paddingVertical: 8, paddingHorizontal: 10, borderWidth: 1, borderColor: '#334954', borderRadius: 8 },
-  teamTabCompact: { paddingVertical: 5, paddingHorizontal: 8 },
-  teamTabActive: { backgroundColor: '#3e5355', borderColor: '#d1b073' },
-  error: { color: '#ffb49a', fontSize: 12, lineHeight: 18, marginTop: 4 },
+  card: {
+    width: '100%',
+    maxWidth: 960,
+    backgroundColor: PAPER,
+    borderColor: TOURING_NAVY,
+    borderWidth: 2.5,
+    borderRadius: 16,
+    overflow: 'hidden',
+    shadowColor: '#0F1723',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.28,
+    shadowRadius: 14,
+    elevation: 14,
+  },
+  accentBar: { height: 5, width: '100%' },
+  scroll: { width: '100%' },
+  panel: { padding: 16, gap: 10 },
+  panelCompact: { padding: 8, gap: 6 },
+  headerRow: { flexDirection: 'row', alignItems: 'center' },
+  headerRowCompact: {},
+  headerBadges: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap', flex: 1 },
+  kickerPill: {
+    backgroundColor: SLATE,
+    borderRadius: 6,
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+  },
+  kickerText: { fontFamily: 'dogicapixelbold', fontSize: 7.5, color: TOURING_CREAM, letterSpacing: 0.5 },
+  mazeNamePill: {
+    backgroundColor: '#EFE4C8',
+    borderWidth: 1,
+    borderColor: BORDER_SOFT,
+    borderRadius: 6,
+    paddingVertical: 3.5,
+    paddingHorizontal: 7,
+  },
+  mazeNameText: { fontFamily: 'dogicapixelbold', fontSize: 7, color: SLATE },
+  soundButton: {
+    backgroundColor: SURFACE,
+    borderWidth: 1.5,
+    borderColor: BORDER_SOFT,
+    borderRadius: 6,
+    paddingVertical: 3.5,
+    paddingHorizontal: 8,
+  },
+  soundButtonCompact: { paddingVertical: 3, paddingHorizontal: 6 },
+  soundText: { fontFamily: 'dogicapixelbold', fontSize: 7, color: SLATE },
+  buttonPressed: { opacity: 0.78 },
+
+  body: { gap: 10 },
+  bodyWide: { flexDirection: 'row', gap: 16, alignItems: 'flex-start' },
+  bodyCompact: { gap: 10 },
+  story: { gap: 7 },
+  storyWide: { flex: 1 },
+  storyCompact: { gap: 5 },
+  playArea: { gap: 8 },
+  playAreaWide: { flex: 1.1 },
+
+  eyebrow: { fontFamily: 'dogicapixelbold', fontSize: 8, color: TOURING_TEAL, letterSpacing: 0.4 },
+  title: { fontFamily: 'dogicapixelbold', fontSize: 15, lineHeight: 22, color: TOURING_NAVY },
+  titleCompact: { fontSize: 12, lineHeight: 17 },
+  introLead: { fontFamily: 'dogicapixel', fontSize: 8.5, lineHeight: 15, color: SLATE },
+  introLeadCompact: { fontSize: 7.5, lineHeight: 12 },
+  copy: { fontFamily: 'dogicapixel', fontSize: 8.5, lineHeight: 15, color: SLATE },
+
+  stepsList: { gap: 6 },
+  stepsListCompact: { gap: 4 },
+  stepBox: {
+    flexDirection: 'row',
+    backgroundColor: SURFACE,
+    borderWidth: 1.5,
+    borderColor: BORDER_SOFT,
+    borderRadius: 10,
+    overflow: 'hidden',
+  },
+  stepBoxCompact: { borderRadius: 8 },
+  stepStripe: { width: 5 },
+  stepContent: { flex: 1, paddingVertical: 7, paddingHorizontal: 10, gap: 3 },
+  stepContentCompact: { paddingVertical: 5, paddingHorizontal: 8, gap: 2 },
+  stepTitle: { fontFamily: 'dogicapixelbold', fontSize: 8, color: TOURING_NAVY },
+  stepBody: { fontFamily: 'dogicapixel', fontSize: 7.5, lineHeight: 13, color: MUTED },
+
+  penaltyBox: {
+    backgroundColor: '#F6E4DF',
+    borderWidth: 1.5,
+    borderColor: '#D6A49B',
+    borderRadius: 10,
+    paddingVertical: 7,
+    paddingHorizontal: 10,
+    gap: 3,
+  },
+  penaltyBoxCompact: { paddingVertical: 5, paddingHorizontal: 8, gap: 2 },
+  penaltyTitle: { fontFamily: 'dogicapixelbold', fontSize: 8, color: '#8F322B' },
+  penaltyText: { fontFamily: 'dogicapixel', fontSize: 7.5, lineHeight: 12.5, color: '#6F2A25' },
+
+  primaryButton: {
+    minHeight: 44,
+    backgroundColor: TOURING_TEAL,
+    borderWidth: 2,
+    borderBottomWidth: 5,
+    borderColor: '#136F6A',
+    borderRadius: 10,
+    paddingVertical: 11,
+    paddingHorizontal: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  primaryButtonCompact: { minHeight: 38, paddingVertical: 8, borderBottomWidth: 4 },
+  primaryButtonPressed: { borderBottomWidth: 2, transform: [{ translateY: 2 }] },
+  primaryButtonText: { fontFamily: 'dogicapixelbold', fontSize: 10, color: '#FFFFFF', textAlign: 'center' },
+  disabledButton: { opacity: 0.5 },
+
+  waitingBox: {
+    backgroundColor: '#EFE4C8',
+    borderWidth: 1.5,
+    borderColor: BORDER_SOFT,
+    borderRadius: 9,
+    paddingVertical: 9,
+    paddingHorizontal: 12,
+  },
+  waitingBoxText: { fontFamily: 'dogicapixelbold', fontSize: 8.5, lineHeight: 14, color: SLATE, textAlign: 'center' },
+
+  countdownBadge: {
+    alignSelf: 'center',
+    minWidth: 72,
+    paddingVertical: 8,
+    paddingHorizontal: 18,
+    backgroundColor: SLATE,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  countdown: { fontFamily: 'dogicapixelbold', fontSize: 30, color: TOURING_CREAM },
+  countdownCompact: { fontSize: 22 },
+  waitingBadge: {
+    backgroundColor: '#EFE4C8',
+    borderWidth: 1,
+    borderColor: BORDER_SOFT,
+    borderRadius: 8,
+    paddingVertical: 5,
+    paddingHorizontal: 9,
+    alignSelf: 'flex-start',
+  },
+  waitingTimer: { fontFamily: 'dogicapixelbold', fontSize: 8, color: SLATE },
+
+  timerCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    backgroundColor: SLATE,
+    borderRadius: 10,
+    paddingVertical: 7,
+    paddingHorizontal: 10,
+  },
+  timerCardCompact: { paddingVertical: 5, paddingHorizontal: 8 },
+  timerCardPreview: { borderWidth: 2, borderColor: TOURING_GOLD },
+  timerCardUrgent: { backgroundColor: '#A93D3D' },
+  timerCopy: { flex: 1, gap: 2 },
+  timerTeam: { fontFamily: 'dogicapixelbold', fontSize: 8.5, color: TOURING_CREAM },
+  timerLabel: { fontFamily: 'dogicapixel', fontSize: 7, color: '#B7C7D6' },
+  timerPill: {
+    backgroundColor: '#1B2836',
+    borderRadius: 7,
+    paddingVertical: 4,
+    paddingHorizontal: 9,
+  },
+  timerPillPreview: { backgroundColor: '#3A4E63' },
+  timerPillUrgent: { backgroundColor: '#7E2B2B' },
+  timerValue: { fontFamily: 'dogicapixelbold', fontSize: 15, color: TOURING_CREAM, fontVariant: ['tabular-nums'] },
+  timerValueCompact: { fontSize: 13 },
+
+  symbols: { flexDirection: 'row', gap: 5 },
+  symbolBadge: {
+    flex: 1,
+    paddingVertical: 6,
+    paddingHorizontal: 4,
+    alignItems: 'center',
+    backgroundColor: SURFACE,
+    borderRadius: 8,
+    borderWidth: 1.5,
+    borderColor: BORDER_SOFT,
+  },
+  symbolBadgeCompact: { paddingVertical: 4.5 },
+  symbolCollected: { backgroundColor: TOURING_TEAL, borderColor: '#15827C' },
+  symbolBadgeText: { fontFamily: 'dogicapixelbold', fontSize: 7, color: SLATE },
+  symbolBadgeTextCollected: { color: '#FFFFFF' },
+
+  statusStrip: {
+    backgroundColor: '#EFE4C8',
+    borderWidth: 1,
+    borderColor: BORDER_SOFT,
+    borderRadius: 7,
+    paddingVertical: 5,
+    paddingHorizontal: 8,
+  },
+  statusStripDanger: { backgroundColor: '#F6E4DF', borderColor: '#D6A49B' },
+  statusStripText: { fontFamily: 'dogicapixelbold', fontSize: 7, color: SLATE, lineHeight: 11 },
+  statusStripTextDanger: { color: '#8F322B' },
+
+  mazeWrap: { alignItems: 'center', gap: 5 },
+  mazeFrame: {
+    padding: 5,
+    backgroundColor: TOURING_NAVY,
+    borderWidth: 2,
+    borderColor: '#1B2836',
+    borderRadius: 11,
+  },
+  mazeFrameCompact: { padding: 4, borderRadius: 9 },
+  maze: { flexDirection: 'row', flexWrap: 'wrap', backgroundColor: '#1E2B38' },
+  cell: { alignItems: 'center', justifyContent: 'center' },
+  cellFog: { backgroundColor: '#1E2B38' },
+  cellLitStone: { backgroundColor: '#2E4052' },
+  cellReachable: { backgroundColor: '#395066' },
+  cellVisited: { backgroundColor: '#485C5E' },
+  cellCheckpoint: { backgroundColor: '#3A6B67' },
+  cellGolden: { backgroundColor: '#D9AD52' },
+  cellCurrent: { backgroundColor: TOURING_TEAL },
+  cellWrong: { backgroundColor: '#B94444' },
+  cellPressed: { backgroundColor: '#4D7C7E' },
+  cellGlyph: { color: TOURING_CREAM, textAlign: 'center' },
+  goldenDot: { color: TOURING_NAVY, fontWeight: '900' },
+  fogExit: { opacity: 0.45 },
+
+  hintPill: {
+    alignSelf: 'stretch',
+    backgroundColor: '#EFE4C8',
+    borderWidth: 1,
+    borderColor: BORDER_SOFT,
+    borderRadius: 7,
+    paddingVertical: 5,
+    paddingHorizontal: 8,
+  },
+  hintPillDanger: { backgroundColor: '#F6E4DF', borderColor: '#D6A49B' },
+  hintText: { fontFamily: 'dogicapixelbold', fontSize: 7, lineHeight: 11, color: SLATE, textAlign: 'center' },
+  hintTextDanger: { color: '#8F322B' },
+
+  resultBanner: {
+    backgroundColor: SLATE,
+    borderRadius: 9,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+  },
+  resultHeading: { fontFamily: 'dogicapixelbold', fontSize: 9.5, lineHeight: 15, color: TOURING_CREAM, textAlign: 'center' },
+
+  miniStrip: {
+    flexDirection: 'row',
+    gap: 6,
+    justifyContent: 'space-between',
+    backgroundColor: SURFACE,
+    borderWidth: 1.5,
+    borderColor: BORDER_SOFT,
+    borderRadius: 8,
+    paddingVertical: 5,
+    paddingHorizontal: 8,
+  },
+  miniChip: { flexDirection: 'row', alignItems: 'center', gap: 4, flex: 1 },
+  miniDot: { width: 7, height: 7, borderRadius: 3.5 },
+  miniLabel: { fontFamily: 'dogicapixelbold', fontSize: 6.5, color: SLATE, flexShrink: 1 },
+  miniScore: { fontFamily: 'dogicapixelbold', fontSize: 7, color: TOURING_TEAL },
+
+  resultsCard: {
+    backgroundColor: SURFACE,
+    borderWidth: 1.5,
+    borderColor: BORDER_SOFT,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+  },
+  resultsCardCompact: { paddingHorizontal: 8 },
+  resultRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 7,
+    borderBottomWidth: 1,
+    borderBottomColor: '#ECE2CA',
+  },
+  resultRowCompact: { paddingVertical: 4.5, gap: 6 },
+  resultRowLast: { borderBottomWidth: 0 },
+  teamDot: { width: 6, height: 20, borderRadius: 3 },
+  resultName: { flex: 1, gap: 2 },
+  teamName: { fontFamily: 'dogicapixelbold', fontSize: 8, color: TOURING_NAVY },
+  resultStatus: { fontFamily: 'dogicapixel', fontSize: 7, color: MUTED },
+  resultScoreCol: { alignItems: 'flex-end', gap: 1 },
+  points: { fontFamily: 'dogicapixelbold', fontSize: 12, color: TOURING_TEAL },
+  pointsCompact: { fontSize: 10.5 },
+  sips: { fontFamily: 'dogicapixelbold', fontSize: 6.5, color: '#8F322B' },
+
+  teamSelector: { flexDirection: 'row', gap: 5, flexWrap: 'wrap' },
+  teamTab: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingVertical: 5,
+    paddingHorizontal: 8,
+    backgroundColor: SURFACE,
+    borderWidth: 1.5,
+    borderColor: BORDER_SOFT,
+    borderRadius: 7,
+  },
+  teamTabCompact: { paddingVertical: 4, paddingHorizontal: 6 },
+  teamTabActive: { backgroundColor: SLATE, borderColor: SLATE },
+  teamTabDot: { width: 7, height: 7, borderRadius: 3.5 },
+  teamTabText: { fontFamily: 'dogicapixelbold', fontSize: 7, color: SLATE },
+  teamTabTextActive: { color: TOURING_CREAM },
+
+  errorBox: {
+    backgroundColor: '#F6E4DF',
+    borderWidth: 1.5,
+    borderColor: '#D6A49B',
+    borderRadius: 8,
+    paddingVertical: 6,
+    paddingHorizontal: 8,
+  },
+  errorText: { fontFamily: 'dogicapixel', fontSize: 7.5, lineHeight: 12, color: '#8F322B', textAlign: 'center' },
 });

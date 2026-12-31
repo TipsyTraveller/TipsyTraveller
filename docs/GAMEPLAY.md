@@ -62,9 +62,11 @@ most recently selected variants for that duration while alternatives remain.
 - Rolls never overshoot the finish. Landing in Greece marks the team done and
   skips its former individual finish assignment. In Christmas rooms, after every
   team finishes, the host opens the shared Minotaur finale. A three-second countdown
-  precedes an eight-second route preview and thirty seconds of simultaneous play.
-  Team leaders choose adjacent cells. Mistakes return to the current checkpoint.
-  Three ordered symbols award five points each; escaping awards another five.
+  precedes an eight-second route preview across one of four dense 7×7 labyrinths and thirty
+  seconds of simultaneous play where the golden path, distant walls, and uncollected
+  checkpoints hide outside radius-1 torchlight. Team leaders choose adjacent cells.
+  Each ordered symbol locks a checkpoint (+5 points); mistakes push the team back to its
+  latest checkpoint (or start). Escaping awards five more points.
   The first two mistakes each add one sip to a team member's personal ledger,
   rotating through members. Each team's total penalty is capped at two sips.
   After all teams finish or time expires, the host reveals the podium.

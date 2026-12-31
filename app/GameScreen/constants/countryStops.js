@@ -230,7 +230,7 @@ const getGeoGuessrChallenge = (countryId) => ({
   type: GEO_GUESSR_CHALLENGE_TYPE,
   title: 'GeoGuessr Place Duel',
   prompt: 'Study a mystery European place—from a landscape or street scene to a famous landmark—then every team drops a pin on the map. Closest pin wins 15 points!',
-  penalty: 'Closest team earns +15 points. Every other team takes 2 sips!',
+  penalty: 'Closest team earns +15 points. Other teams take 1-5 sips based on distance!',
   penaltyTag: '15 PTS',
   penaltySips: 2,
   durationSeconds: GEO_GUESSR_PHOTO_SECONDS,

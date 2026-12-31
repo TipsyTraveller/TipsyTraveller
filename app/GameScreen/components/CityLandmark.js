@@ -5,6 +5,7 @@ const CREAM = '#FFF1CD';
 const NAVY = '#2C3E50';
 const RED = '#E8412F';
 const GOLD = '#F2B33D';
+const GREEN = '#2EB86B';
 
 // Flat pixel-style silhouettes on a 60x40 grid, drawn for the navy ticket stub.
 const LANDMARKS = {
@@ -150,17 +151,16 @@ const LANDMARKS = {
   ),
   dublin: (
     <>
-      <G fill={GOLD}>
-        <Rect x="38" y="5" width="3" height="29" />
-        <Polygon points="17,13 21,8 30,10 41,5 41,9 30,14 22,12 20,15" />
-        <Polygon points="17,13 20.5,13 38,31 38,34 35,34" />
+      <G fill={GREEN}>
+        <Polygon points="29.1,20 30.9,20 31.1,26.5 32.6,30.5 35.4,33 33.8,34.5 30.4,31.5 28.9,27" />
+        <Polygon points="30,20.5 23.8,13.2 23.5,8.2 26.5,5.5 28.9,6.3 30,8.2 31.1,6.3 33.5,5.5 36.5,8.2 36.2,13.2" />
+        <Polygon points="30.2,20.2 22.8,15 17.8,15.2 15.2,18 16,20.4 17.9,21.2 16,22.4 15.6,25 18.6,27.2 23.5,26.4" />
+        <Polygon points="29.8,20.2 37.2,15 42.2,15.2 44.8,18 44,20.4 42.1,21.2 44,22.4 44.4,25 41.4,27.2 36.5,26.4" />
       </G>
-      <G fill={CREAM}>
-        <Rect x="23" y="12.5" width="0.8" height="4.5" />
-        <Rect x="26" y="12.5" width="0.8" height="7.5" />
-        <Rect x="29" y="12.5" width="0.8" height="10.5" />
-        <Rect x="32" y="12.5" width="0.8" height="13.5" />
-        <Rect x="35" y="12.5" width="0.8" height="16.5" />
+      <G fill={NAVY}>
+        <Rect x="29.5" y="11.2" width="1" height="6.2" />
+        <Polygon points="20.6,21.5 26.7,20.4 26.9,21.4 20.8,22.5" />
+        <Polygon points="39.4,21.5 33.3,20.4 33.1,21.4 39.2,22.5" />
       </G>
     </>
   ),

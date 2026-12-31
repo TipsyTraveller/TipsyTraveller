@@ -10,7 +10,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as THREE from 'three';
 import CityLandmark from './CityLandmark';
@@ -21,6 +21,7 @@ import QuizView from './QuizView';
 import { fitText, LINE_HEIGHT } from '../fitText';
 import WordResult from './WordResult';
 import { getDrinkRecipientNames } from '../drinkLedger';
+import { getSipSyncTarget } from '../partyActivity';
 import PartyActivityView from './PartyActivityView';
 import {
   CHARADES, HIVE_MIND, HIVE_MIND_MAX_SCORED_ATTEMPTS, PARTY_ACTIVITIES, PARTY_ACTIVITY_TYPE, SYNCHRONIZED_SIP,
@@ -35,6 +36,8 @@ import { setOverviewCameraPose } from '../constants/camera';
 import {
   COUNTRY_WORD_EXPLANATION_SECONDS,
   GEO_GUESSR_CHALLENGE_TYPE,
+  GEO_GUESSR_MAX_PENALTY_SIPS,
+  GEO_GUESSR_MIN_PENALTY_SIPS,
   GEO_GUESSR_PHOTO_SECONDS,
   GEO_GUESSR_PIN_SECONDS,
   getChallengeTimer,
@@ -240,7 +243,13 @@ const ChallengePopup = ({
     ? `${challenge.betaSourceStopId || ''}:${challenge.stopIndex}:${challenge.title}:${challenge.monumentId || challenge.sizeRoundId || challenge.personalQuestionId || ''}`
     : '';
 
-  useEffect(() => {
+  const snapFromBet = challenge?.type === PARTY_ACTIVITY_TYPE
+    && challenge?.activityKind === SYNCHRONIZED_SIP
+    && challenge?.stage === 'playing'
+    && !Boolean(isHostScreen ?? party?.large)
+    && localTeamId !== activeTeamId;
+
+  useLayoutEffect(() => {
     if (!visible) {
       fly.setValue(0);
       flip.setValue(0);
@@ -250,14 +259,34 @@ const ChallengePopup = ({
       return;
     }
 
-    fly.setValue(0);
-    flip.setValue(0);
     tear.setValue(0);
     setTearing(false);
     setReady(false);
 
     let cancelled = false;
     let flySequence = null;
+
+    if (snapFromBet) {
+      // Transitioning straight out of BetPanel: keep the dark backdrop solid and unfold in place.
+      fly.setValue(1);
+      flip.setValue(0.5);
+      flySequence = Animated.timing(flip, {
+        toValue: 1,
+        duration: 260,
+        easing: EASY_EASE,
+        useNativeDriver: true,
+      });
+      flySequence.start(({ finished }) => {
+        if (!cancelled && finished) setReady(true);
+      });
+      return () => {
+        cancelled = true;
+        if (flySequence) flySequence.stop();
+      };
+    }
+
+    fly.setValue(0);
+    flip.setValue(0);
 
     // Wait two frames so the card tree is mounted and laid out before the opening
     // animation starts; otherwise its first frames are spent on layout work.
@@ -814,6 +843,10 @@ const ChallengePopup = ({
       };
     } else if (isSynchronizedSip) {
       const success = challenge.result === 'completed';
+      const syncTarget = getSipSyncTarget(teamPlayers.length);
+      const targetSummary = syncTarget.required < syncTarget.total
+        ? t('challenge.party.sipTargetPartial', syncTarget)
+        : t('challenge.party.sipTargetAll', syncTarget);
       const juryVotes = (challenge.sipJuryTeamIds || [])
         .filter((id) => typeof challenge.sipVotes?.[id] === 'boolean')
         .map((id) => {
@@ -823,7 +856,7 @@ const ChallengePopup = ({
       result = {
         success,
         title: success ? t('challenge.party.syncTitle') : t('challenge.party.syncFailTitle'),
-        detail: juryVotes.join('   /   ') || (success ? t('challenge.party.syncDetail') : null),
+        detail: juryVotes.join('   /   ') || (success ? t('challenge.party.syncDetail', { target: targetSummary }) : null),
         points: challenge.pointsAwarded ?? 0,
         drinkers: getDrinkers('wholeTeam'),
         // One sip per player either way; without a count the card hides the names.
@@ -1178,7 +1211,16 @@ const ChallengePopup = ({
               {isResultCard ? null : (
                 <View style={styles.bodyHeader}>
                   {tight ? null : <Text style={styles.missionCode}>{missionCode}</Text>}
-                  {!isQuizChallenge && resolvedPenaltySips > 0 ? (
+                  {isGeoGuessrChallenge ? (
+                    <View style={styles.penaltySummaryChip}>
+                      <Text style={styles.penaltySummaryText}>
+                        {t('challenge.card.penaltyRange', {
+                          min: GEO_GUESSR_MIN_PENALTY_SIPS,
+                          max: GEO_GUESSR_MAX_PENALTY_SIPS,
+                        })}
+                      </Text>
+                    </View>
+                  ) : !isQuizChallenge && resolvedPenaltySips > 0 ? (
                     <View style={styles.penaltySummaryChip}>
                       <Text style={styles.penaltySummaryText}>
                         {t('challenge.card.penalty', { count: resolvedPenaltySips })}
@@ -1205,7 +1247,7 @@ const ChallengePopup = ({
                   localTeamId={localTeamId}
                   multiplayerEnabled={multiplayerEnabled}
                   onChallengeAction={onChallengeAction}
-                  penaltySips={waitsForSign ? 0 : resolvedPenaltySips}
+                  hidesDrinks={waitsForSign}
                   personalTimer={hasPersonalGeoTimer}
                   personalPinLocked={Boolean(geoPlayer?.guess)}
                   personalSpectator={hasPersonalGeoTimer && !geoPlayer}
@@ -1239,7 +1281,8 @@ const ChallengePopup = ({
                 <QuizView key={challenge.quizRoundId} challenge={challenge} canComplete={canComplete && ready}
                   gamePieces={gamePieces} hidden={Boolean(party?.large)} onChallengeAction={onChallengeAction} teamLabel={teamLabel} />
               ) : isPartyActivity ? (
-                <PartyActivityView key={challenge.activityRoundId} activeTeamId={activeTeamId} challenge={challenge}
+                <PartyActivityView key={challenge.activityRoundId} activeTeamId={activeTeamId}
+                  betCount={party?.betCount ?? null} challenge={challenge}
                   canComplete={canComplete} canVote={isTeamLeader && canFinalizeTimeout} getNow={getNow}
                   isHost={isHost} ready={ready}
                   compact={compact} gamePieces={gamePieces} isHostScreen={isHostDisplay}

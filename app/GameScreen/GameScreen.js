@@ -44,6 +44,7 @@ import { clampSizeEstimate, evaluateSizeEstimate } from './constants/sizeItUp';
 import {
   calculateBoardDistanceKm,
   evaluateGeoGuessrGuesses,
+  getGeoGuessrTeamPenaltySips,
 } from './constants/monumentPool';
 import {
   DICE_MAX_RESULT,
@@ -1150,6 +1151,11 @@ const GameScreen = ({ navigation, route }) => {
           });
           requiredTeamIds.forEach((teamId) => {
             if (!evaluation.winnerTeamIds.includes(teamId)) {
+              const penaltySips = getGeoGuessrTeamPenaltySips({
+                guess: evaluation.guesses?.[teamId],
+                isWinner: false,
+              });
+              if (penaltySips <= 0) return;
               const prev = next[teamId] || {};
               const playerDrinks = createPlayerDrinkLedger(
                 currentTeamMembers,
@@ -1159,10 +1165,7 @@ const GameScreen = ({ navigation, route }) => {
               );
               next[teamId] = {
                 ...prev,
-                playerDrinks: addDrinksToTeam(
-                  playerDrinks,
-                  getResolvedPenaltySips(currentChallenge, gameData?.difficulty)
-                ),
+                playerDrinks: addDrinksToTeam(playerDrinks, penaltySips),
               };
               delete next[teamId].drinks;
             }
@@ -1210,6 +1213,11 @@ const GameScreen = ({ navigation, route }) => {
           });
           requiredTeamIds.forEach((teamId) => {
             if (!evaluation.winnerTeamIds.includes(teamId)) {
+              const penaltySips = getGeoGuessrTeamPenaltySips({
+                guess: evaluation.guesses?.[teamId],
+                isWinner: false,
+              });
+              if (penaltySips <= 0) return;
               const prev = next[teamId] || {};
               const playerDrinks = createPlayerDrinkLedger(
                 currentTeamMembers,
@@ -1219,10 +1227,7 @@ const GameScreen = ({ navigation, route }) => {
               );
               next[teamId] = {
                 ...prev,
-                playerDrinks: addDrinksToTeam(
-                  playerDrinks,
-                  getResolvedPenaltySips(currentChallenge, gameData?.difficulty)
-                ),
+                playerDrinks: addDrinksToTeam(playerDrinks, penaltySips),
               };
               delete next[teamId].drinks;
             }
@@ -2452,12 +2457,12 @@ const GameScreen = ({ navigation, route }) => {
   const hasVerdict = verdict !== null;
   const ownBet = multiplayer.gameplay?.bets?.[multiplayer.localTeamId];
   const hasOwnBet = ownBet?.turnNumber === turnNumber;
-  // Waiting teams get the betting panel except during challenges they participate in.
+  // Waiting teams get the betting panel except while they participate (and during Synchroon-Slok once the timer starts).
   const showBetPanel = isPartyRoom && !route?.params?.tv && state === 'challenge' && multiplayer.isTeamLeader
     && multiplayer.localTeamId !== activePiece?.id
     && !hasVerdict
     && currentChallenge?.type !== GEO_GUESSR_CHALLENGE_TYPE
-    && currentChallenge?.activityKind !== SYNCHRONIZED_SIP
+    && (currentChallenge?.activityKind !== SYNCHRONIZED_SIP || currentChallenge?.stage === 'ready')
     && (hasOwnBet || canBet(multiplayer.gameplay, multiplayer.localTeamId));
   // Cards that reveal an answer keep it on the table until the active team taps Show Result.
   const revealsAnswer = revealsOnCard(currentChallenge);
@@ -2772,6 +2777,7 @@ const GameScreen = ({ navigation, route }) => {
         teamPlayers={getTeamPlayers(currentTeamMembers, activePiece?.id)}
         visible={state === 'challenge' && !showBetPanel && !showResultSign}
         party={usesResultSign ? {
+          betCount: isPartyRoom ? betTeams.length : null,
           large: Boolean(route?.params?.tv),
           onShowResultSign: revealsAnswer
             ? (isPartyRoom ? partyActions.showResultSign : () => setLocalResultSignTurn(localTurnNumber))
@@ -2895,7 +2901,9 @@ const GameScreen = ({ navigation, route }) => {
           challengeTitle={(currentChallenge?.title ? tc(currentChallenge.title) : t('game.challenge'))
             .replace(/\{targetPlayerName\}/g, getPlayerName(currentChallenge?.selectedPlayerName) || t('game.player'))}
           onBet={(success, sips) => partyActions.bet({ teamId: multiplayer.localTeamId, success, sips })}
-          performer={getPlayerName(currentChallenge?.selectedPlayerName)}
+          performer={currentChallenge?.activityKind === SYNCHRONIZED_SIP
+            ? t('hud.bet.wholeTeam')
+            : getPlayerName(currentChallenge?.selectedPlayerName)}
         />
       ) : null}
       {route?.params?.tv && !showIntroDeck ? (
