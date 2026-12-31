@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from '../../shared/i18n/useTranslation';
+import HostZoom, { useHostViewport } from './HostZoom';
 
 // The question waits briefly once turn banners/gifts finish; the host may answer once the butler stays silent.
 const QUESTION_DELAY_MS = 900;
@@ -28,6 +29,7 @@ export default function ButlerOverlay({
 }) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
+  const { zoom } = useHostViewport(large, true);
   const label = (teamId) => gamePieces.find((piece) => piece.id === teamId)?.label || '';
 
   const [asking, setAsking] = useState(false);
@@ -81,6 +83,7 @@ export default function ButlerOverlay({
   const chips = Object.entries(tasks || {}).filter(([teamId]) => !(asking && teamId === activeTeamId));
 
   return (
+    <HostZoom zIndex={pendingTask && asking ? 870 : banner ? 860 : 810} zoom={zoom}>
     <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
       {chips.length ? (
         <View
@@ -120,13 +123,13 @@ export default function ButlerOverlay({
       {pendingTask && asking ? (
         <View style={styles.backdrop} accessibilityViewIsModal>
           <View style={[styles.card, large && styles.cardLarge]}>
-            <Text style={styles.kicker}>{t('challenge.butler.title')}</Text>
+            <Text style={[styles.kicker, large && styles.kickerLarge]}>{t('challenge.butler.title')}</Text>
             <Text style={[styles.question, large && styles.questionLarge]}>
               {t('challenge.butler.question', { team: label(activeTeamId) })}
             </Text>
             {canJudge ? (
               <>
-                <Text style={styles.copy}>
+                <Text style={[styles.copy, large && styles.copyLarge]}>
                   {isButler
                     ? (passDevice
                       ? t('challenge.butler.passTo', { name: pendingTask.butlerName })
@@ -155,12 +158,13 @@ export default function ButlerOverlay({
                 </View>
               </>
             ) : (
-              <Text style={styles.copy}>{t('challenge.butler.waiting', { name: pendingTask.butlerName })}</Text>
+              <Text style={[styles.copy, large && styles.copyLarge]}>{t('challenge.butler.waiting', { name: pendingTask.butlerName })}</Text>
             )}
           </View>
         </View>
       ) : null}
     </View>
+    </HostZoom>
   );
 }
 
@@ -208,9 +212,11 @@ const styles = StyleSheet.create({
   },
   cardLarge: { maxWidth: 760, padding: 36, gap: 20 },
   kicker: { fontFamily: 'dogicapixelbold', fontSize: 10, letterSpacing: 1, color: '#147A74' },
+  kickerLarge: { fontSize: 15 },
   question: { fontFamily: 'dogicapixelbold', fontSize: 15, lineHeight: 25, color: NAVY, textAlign: 'center' },
   questionLarge: { fontSize: 26, lineHeight: 42 },
   copy: { fontFamily: 'dogicapixel', fontSize: 10, lineHeight: 18, color: NAVY, textAlign: 'center' },
+  copyLarge: { fontSize: 17, lineHeight: 28 },
   actions: { flexDirection: 'row', gap: 12, alignSelf: 'stretch' },
   button: {
     flex: 1,

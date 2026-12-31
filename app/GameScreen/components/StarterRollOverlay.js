@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, Image, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Animated, Easing, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { isBotOnlyTeam } from '../constants/challenges';
 import {
@@ -9,6 +9,7 @@ import {
   STARTER_WINNER_AUTO_ADVANCE_MS,
 } from '../starterRoll';
 import { useTranslation } from '../../shared/i18n/useTranslation';
+import HostZoom, { useHostViewport } from './HostZoom';
 
 // Classic 3x3 die pip grids for faces 1..6.
 const PIP_LAYOUTS = {
@@ -91,7 +92,7 @@ export default function StarterRollOverlay({
 }) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
-  const { height } = useWindowDimensions();
+  const { height, zoom } = useHostViewport(large, true);
   const compact = !large && height < 460;
   const [rollingTeamId, setRollingTeamId] = useState(null);
   const [pending, setPending] = useState(false);
@@ -190,7 +191,7 @@ export default function StarterRollOverlay({
             ? t('hud.starterRoll.yourTurnPrompt', { team: getLabel(localTeamId) })
             : t('hud.starterRoll.waitingOthers');
 
-  return (
+  const overlay = (
     <View
       accessibilityViewIsModal
       style={[
@@ -345,6 +346,7 @@ export default function StarterRollOverlay({
       </View>
     </View>
   );
+  return <HostZoom zIndex={880} zoom={zoom}>{overlay}</HostZoom>;
 }
 
 const INK = '#111111';

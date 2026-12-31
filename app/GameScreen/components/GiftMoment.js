@@ -3,8 +3,11 @@ import { Animated, Easing, Platform, Pressable, StyleSheet, Text, View } from 'r
 import GiftIcon from '../../shared/christmas/GiftIcon';
 import SnowCap from '../../shared/christmas/SnowCap';
 import { useTranslation } from '../../shared/i18n/useTranslation';
+import HostZoom, { useHostViewport } from './HostZoom';
 
 const SUSPENSE_MS = 3200;
+// Unwrapping takes a while; only after this long may the host close a gift that got stuck.
+const HOST_OVERRIDE_MS = 60000;
 const NATIVE_DRIVER = Platform.OS !== 'web';
 const tween = (value, toValue, duration) => (
   Animated.timing(value, { toValue, duration, easing: Easing.inOut(Easing.quad), useNativeDriver: NATIVE_DRIVER })
@@ -12,14 +15,20 @@ const tween = (value, toValue, duration) => (
 
 /**
  * End of a round. The big screen draws a name with some suspense; phones only
- * see a wiggling present until the host has closed it. A host phone next to a TV
- * gets the closing button without the name.
+ * see a wiggling present until it is closed. The closing button is on the phones
+ * of the team that unwraps; the host only gets it when that team takes too long.
  */
-export default function GiftMoment({ canConfirm, gift, names, onDone, showName, teamColor, teamLabel }) {
+export default function GiftMoment({
+  canConfirm, canOverride = false, gift, large = false, names, onDone, showName, teamColor, teamLabel,
+}) {
+  const { height, zoom } = useHostViewport(large);
+  // A low host screen has no room for the full card once the closing button shows.
+  const short = large && height < 420;
   const shake = useRef(new Animated.Value(0)).current;
   const pop = useRef(new Animated.Value(0)).current;
   const [revealed, setRevealed] = useState(false);
   const [rolling, setRolling] = useState(0);
+  const [overdue, setOverdue] = useState(false);
   const { t, tc } = useTranslation();
 
   useEffect(() => {
@@ -50,22 +59,30 @@ export default function GiftMoment({ canConfirm, gift, names, onDone, showName, 
     };
   }, [pop, shake, showName]);
 
+  useEffect(() => {
+    if (!canOverride || !revealed) return undefined;
+    const timer = setTimeout(() => setOverdue(true), HOST_OVERRIDE_MS);
+    return () => clearTimeout(timer);
+  }, [canOverride, revealed]);
+
+  const mayClose = canConfirm || overdue;
   const rotate = shake.interpolate({ inputRange: [-1, 1], outputRange: ['-14deg', '14deg'] });
   const shownName = revealed ? gift.playerName : names[rolling % Math.max(names.length, 1)] || '...';
 
   return (
+    <HostZoom zIndex={900} zoom={zoom}>
     <View style={styles.overlay}>
-      <View style={styles.card}>
+      <View style={[styles.card, large && styles.cardLarge, short && styles.cardShort]}>
         <SnowCap />
         <Animated.View style={{ transform: [{ rotate }] }}>
-          <GiftIcon size={showName ? 80 : 110} />
+          <GiftIcon size={short ? 52 : showName ? 80 : 110} />
         </Animated.View>
         <Text style={styles.eyebrow}>{t('hud.gift.eyebrow', { number: gift.number })}</Text>
         {!showName ? (
           <>
             <Text style={styles.heading}>{t('hud.gift.heading')}</Text>
             <Text style={styles.copy}>
-              {canConfirm
+              {mayClose
                 ? t('hud.gift.watchConfirm')
                 : t('hud.gift.watch')}
             </Text>
@@ -78,7 +95,7 @@ export default function GiftMoment({ canConfirm, gift, names, onDone, showName, 
         ) : (
           <>
             <Animated.View style={[styles.winner, { transform: [{ scale: pop }] }]}>
-              <Text style={styles.sparks}>✨ 🎉 ✨</Text>
+              {short ? null : <Text style={styles.sparks}>✨ 🎉 ✨</Text>}
               <Text style={styles.name}>{shownName}</Text>
               <View style={[styles.team, { backgroundColor: teamColor || '#1BA39C' }]}>
                 <Text style={styles.teamText}>{teamLabel.toUpperCase()}</Text>
@@ -87,19 +104,22 @@ export default function GiftMoment({ canConfirm, gift, names, onDone, showName, 
             <Text style={styles.copy}>{t('hud.gift.reveal', { title: tc(gift.title), copy: tc(gift.copy).toLowerCase() })}</Text>
           </>
         )}
-        {canConfirm && revealed ? (
+        {mayClose && revealed ? (
           <Pressable accessibilityRole="button" onPress={() => onDone(gift.number)} style={styles.button}>
             <Text style={styles.buttonText}>{t('hud.gift.unwrapped')}</Text>
           </Pressable>
         ) : null}
       </View>
     </View>
+    </HostZoom>
   );
 }
 
 const styles = StyleSheet.create({
   overlay: { ...StyleSheet.absoluteFill, zIndex: 900, elevation: 90, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(10,16,26,0.82)' },
   card: { width: '80%', maxWidth: 620, backgroundColor: '#FFF1CD', borderColor: '#111111', borderWidth: 4, borderRadius: 18, padding: 18, gap: 10, alignItems: 'center' },
+  cardLarge: { width: '88%', maxWidth: 820 },
+  cardShort: { gap: 8, paddingVertical: 14 },
   eyebrow: { fontFamily: 'dogicapixelbold', fontSize: 11, color: '#C8243B' },
   heading: { fontFamily: 'dogicapixelbold', fontSize: 18, color: '#2C3E50', textAlign: 'center' },
   rolling: { fontFamily: 'dogicapixelbold', fontSize: 30, color: '#9AA7B3', textAlign: 'center' },

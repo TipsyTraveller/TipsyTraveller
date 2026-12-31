@@ -35,6 +35,7 @@ import {
   getSizeItUpRound,
   getTeamPlayers,
   getTargetedChallengeRound,
+  isBotOnlyTeam,
   PERSONAL_MATCH_CHALLENGE_TYPE,
   selectTeamTargetPlayer,
   SIZE_IT_UP_CHALLENGE_TYPE,
@@ -2633,6 +2634,7 @@ const GameScreen = ({ navigation, route }) => {
         )}
         event={roadblockEvent}
         getNow={multiplayerEnabled ? multiplayer.serverNow : Date.now}
+        large={isPartyTv}
         onAction={handleRoadblockAction}
         teamLabel={activePiece?.label}
         visible={state === 'roadblock'}
@@ -2795,8 +2797,11 @@ const GameScreen = ({ navigation, route }) => {
       {gift ? (
         <GiftMoment
           key={gift.number}
-          canConfirm={multiplayer.isHost}
+          canConfirm={(Boolean(gift.teamId) && multiplayer.localTeamId === gift.teamId)
+            || (multiplayer.isHost && isBotOnlyTeam(currentTeamMembers, gift.teamId))}
+          canOverride={multiplayer.isHost}
           gift={gift}
+          large={isPartyTv}
           names={gamePieces.flatMap((piece) => getTeamPlayers(currentTeamMembers, piece.id)).map((player) => player.name)}
           onDone={partyActions.confirmGift}
           showName={isPartyTv || (multiplayer.isHost && !hasTv)}

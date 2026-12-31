@@ -7,7 +7,6 @@ import {
   Pressable,
   StyleSheet,
   Text,
-  useWindowDimensions,
   View,
 } from 'react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -47,6 +46,7 @@ import {
 import useAutoAdvance from '../hooks/useAutoAdvance';
 import SantaHat from '../../shared/christmas/SantaHat';
 import CardTimer from './CardTimer';
+import HostZoom, { HostFit, useHostViewport } from './HostZoom';
 import SnowCap from '../../shared/christmas/SnowCap';
 import { useTranslation } from '../../shared/i18n/useTranslation';
 import { UNKNOWN_PERFORMER_NAME } from '../partyActivity';
@@ -97,10 +97,17 @@ const getMarkerScreenOffset = (routeModel, stopIndex, markerPosition, pieceRefs,
   };
 };
 
+// A phone scrolls text that does not fit; the host screen draws it smaller instead.
+const TextArea = ({ children, fit, top, ...scrollProps }) => (
+  fit ? <HostFit top={top}>{children}</HostFit> : <ScrollView {...scrollProps}>{children}</ScrollView>
+);
+
 // Card size: on a phone it takes 75% of the screen width and 85% of its height.
 // Larger screens keep that same landscape rectangle (the phone's aspect ratio)
 // instead of stretching, scaled to fit inside the same 75% x 90% box.
-export const getChallengeCardSize = ({ width, height, insets }) => {
+export const getChallengeCardSize = ({ width, height, insets, hostDisplay = false }) => {
+  // The host screen is read from a distance, so its card takes nearly the whole screen.
+  if (hostDisplay) return { cardWidth: width * 0.92, cardHeight: height * 0.93 };
   if (Math.min(width, height) < 600) {
     return {
       cardWidth: width * PHONE_CARD_WIDTH,
@@ -219,7 +226,9 @@ const ChallengePopup = ({
 }) => {
   const { t, tc } = useTranslation();
   const insets = useSafeAreaInsets();
-  const { width, height } = useWindowDimensions();
+  // On the host screen the whole popup is laid out smaller and drawn larger.
+  const isHostDisplay = Boolean(isHostScreen ?? party?.large);
+  const { width, height, zoom: hostZoom } = useHostViewport(isHostDisplay);
   const compact = height < 430;
   // The smallest phones: only the instructions and the buttons get a fixed place.
   const tight = compact && width < 600;
@@ -304,7 +313,6 @@ const ChallengePopup = ({
   const isCharadesActivity = isPartyActivity && challenge?.activityKind === CHARADES;
   const isHiveMindActivity = isPartyActivity && challenge?.activityKind === HIVE_MIND;
   const isSynchronizedSip = isPartyActivity && challenge?.activityKind === SYNCHRONIZED_SIP;
-  const isHostDisplay = Boolean(isHostScreen ?? party?.large);
   const isSipHostDisplay = isSynchronizedSip && isHostDisplay;
   const canComplete = canControlChallenge && !isSipHostDisplay;
   const sharedStage = challenge?.stage || (
@@ -735,7 +743,7 @@ const ChallengePopup = ({
     : expandedGeoResult
       ? Math.max(10, insets.right + 8)
       : Math.max(14, insets.right + 8);
-  let { cardWidth, cardHeight } = getChallengeCardSize({ width, height, insets });
+  let { cardWidth, cardHeight } = getChallengeCardSize({ width, height, insets, hostDisplay: isHostDisplay });
   if (expandedInteractive) {
     cardWidth = Math.max(320, width - insets.left - insets.right - 12);
     cardHeight = Math.max(220, height - insets.top - insets.bottom - 8);
@@ -916,7 +924,8 @@ const ChallengePopup = ({
       }
 
       return (
-        <ScrollView
+        <TextArea
+          fit={isHostDisplay}
           style={styles.textScroll}
           contentContainerStyle={styles.wordWatchScrollContent}
           showsVerticalScrollIndicator={false}
@@ -958,7 +967,7 @@ const ChallengePopup = ({
               </Text>
             </View>
           ) : null}
-        </ScrollView>
+        </TextArea>
       );
     }
 
@@ -1035,7 +1044,7 @@ const ChallengePopup = ({
     return null;
   };
 
-  return (
+  const popup = (
     <View
       style={[
         styles.overlay,
@@ -1231,6 +1240,7 @@ const ChallengePopup = ({
                   challengeTitle={challengeTitle}
                   challenge={challenge}
                   compact={compact}
+                  isHostScreen={isHostDisplay}
                   onChallengeAction={onChallengeAction}
                   penaltySips={resolvedPenaltySips}
                   stage={challengeStage}
@@ -1249,7 +1259,7 @@ const ChallengePopup = ({
               ) : isCountryWordChallenge ? renderCountryWordContent() : (
                 <>
                   {/* Only the text scrolls, so the outcome buttons stay on screen on a small phone. */}
-                  <ScrollView style={styles.textScroll} showsVerticalScrollIndicator>
+                  <TextArea fit={isHostDisplay} top style={styles.textScroll} showsVerticalScrollIndicator>
                   {challenge.selectedPlayerName && party ? (
                     <Text style={styles.missionCode}>{t('challenge.card.performer', { name: challenge.selectedPlayerName === UNKNOWN_PERFORMER_NAME ? tc(challenge.selectedPlayerName) : challenge.selectedPlayerName })}</Text>
                   ) : challenge.selectedPlayerName && canComplete ? (
@@ -1269,7 +1279,7 @@ const ChallengePopup = ({
                   {tight && !party ? (
                     <Text style={[styles.penaltyText, styles.penaltyTextCompact, styles.penaltyTextTight]}>{failureCopy}</Text>
                   ) : null}
-                  </ScrollView>
+                  </TextArea>
                   {partySeconds > 0 ? (
                     <CardTimer
                       key={party.turnNumber}
@@ -1420,6 +1430,7 @@ const ChallengePopup = ({
       </Animated.View>
     </View>
   );
+  return <HostZoom zIndex={30} zoom={hostZoom}>{popup}</HostZoom>;
 };
 
 const styles = StyleSheet.create({
@@ -1760,6 +1771,8 @@ const styles = StyleSheet.create({
     color: '#111111',
     fontFamily: 'dogicapixel',
     fontSize: 7,
+    lineHeight: 11,
+    textAlign: 'center',
     textTransform: 'uppercase',
   },
   body: {

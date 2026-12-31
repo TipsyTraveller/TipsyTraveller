@@ -59,7 +59,7 @@ dezelfde wifi. De gsm's hebben alleen internet nodig.
 5. Typ op de host-gsm de andere spelers bij en tik op **Start**. Kies per gsm een voertuig.
 6. De tv toont vanzelf de regels en de route (ongeveer een minuut). De host-gsm kan dat overslaan.
 
-Tijdens het spel tikt de host-gsm na elk pakje op **Uitgepakt**. De naam staat alleen op de tv.
+Tijdens het spel tikt het team van de speler die uitpakt na elk pakje op **Uitgepakt** (op de eigen gsm). De host krijgt die knop alleen als dat team enkel bots heeft, of na een minuut wachten. De naam staat alleen op de tv.
 
 - **Tv opnieuw gestart:** open het adres opnieuw op de laptop en cast het tabblad; het spel loopt door.
 - **Tv valt weg:** cast-icoon, **Zonder tv verder**. Het spel gaat door op de gsm's.
@@ -111,7 +111,8 @@ Expo Go bevat geen Google Cast. Met `npm run start:cast` toont het cast-icoon da
 ## Nog te doen
 
 - Google Cast registreren, de webversie online zetten en het Application ID invullen.
-- De apk bouwen (Dev Portal uit) en casten testen met een echte gsm en de Chromecast.
+- De apk bouwen met `npm run party:release` (webversie met Dev Portal voor het hostscherm, apk met Dev Portal uit; `-- --deploy`
+  zet de webversie ook online) en casten testen met een echte gsm en de Chromecast.
 - Test met echte gsm's, de tv en de echte Firebase (ten laatste 30 december 's avonds).
 - Controleren dat de Realtime Database-regels het veld `eventScenario` en het pad `tvs` toelaten.
 - Eventueel: eigen kaarten en inside jokes, controllermodus zonder 3D-bord,

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 import MinotaurPreview from '../shared/dev/MinotaurPreview';
+import HostPreview from '../shared/dev/HostPreview';
 import { isDevPortalEnabled } from '../shared/dev/devConfig';
 import { NavigationContainer, NavigationIndependentTree } from '@react-navigation/native';
 import { createStackNavigator } from '@react-navigation/stack';
@@ -28,8 +29,11 @@ import '../shared/webAlert';
 import { initLanguage } from '../shared/i18n/languageStorage';
 
 const Stack = createStackNavigator();
-const showMinotaurPreview = isDevPortalEnabled() && Platform.OS === 'web'
-  && typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('preview') === 'minotaur';
+const previewParam = isDevPortalEnabled() && Platform.OS === 'web' && typeof window !== 'undefined'
+  ? new URLSearchParams(window.location.search).get('preview')
+  : null;
+const showMinotaurPreview = previewParam === 'minotaur';
+const showHostPreview = previewParam === 'host';
 
 export default function App() {
   const [fontsLoaded, fontError] = useFonts({
@@ -50,7 +54,7 @@ export default function App() {
         <NavigationIndependentTree>
         <NavigationContainer ref={navigationRef}>
           <Stack.Navigator
-            initialRouteName={showMinotaurPreview ? "MinotaurPreview" : START_ON_DEV_GAME_SCREEN ? "GameScreen" : "Home"}
+            initialRouteName={showHostPreview ? "HostPreview" : showMinotaurPreview ? "MinotaurPreview" : START_ON_DEV_GAME_SCREEN ? "GameScreen" : "Home"}
             screenOptions={{
               headerShown: false,
               cardStyle: { flex: 1, overflow: 'hidden' },
@@ -104,6 +108,7 @@ export default function App() {
             options={{ headerShown: false, gestureEnabled: false }}
           />
           {isDevPortalEnabled() ? <Stack.Screen name='MinotaurPreview' component={MinotaurPreview} /> : null}
+          {isDevPortalEnabled() ? <Stack.Screen name='HostPreview' component={HostPreview} /> : null}
           <Stack.Screen name='Tv' component={ TvScreen } />
           <Stack.Screen
             name='RulesScreen'

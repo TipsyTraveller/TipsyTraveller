@@ -85,10 +85,10 @@ export default function IntroDeck({ canSkip, onDone, onRouteSlide, stopCount }) 
         </Animated.View>
       ) : (
         <View style={styles.center}>
-          <View style={[styles.card, { width: 720 * unit, padding: 34 * unit, gap: 18 * unit }]}>
+          <View style={[styles.card, { width: 890 * unit, padding: 30 * unit, gap: 16 * unit }]}>
             <Text style={{ fontSize: 60 * unit }}>{slide.icon}</Text>
-            <Text style={[styles.title, text(25)]}>{t(`hud.intro.slides.${slide.key}.title`)}</Text>
-            <Text style={[styles.body, text(16, 30)]}>{t(`hud.intro.slides.${slide.key}.body`)}</Text>
+            <Text style={[styles.title, text(34, 46)]}>{t(`hud.intro.slides.${slide.key}.title`)}</Text>
+            <Text style={[styles.body, text(24, 38)]}>{t(`hud.intro.slides.${slide.key}.body`)}</Text>
           </View>
         </View>
       )}

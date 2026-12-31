@@ -4,11 +4,11 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  useWindowDimensions,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from '../../shared/i18n/useTranslation';
+import HostZoom, { useHostViewport } from './HostZoom';
 
 const RoadblockOverlay = memo(({
   canChoose,
@@ -17,11 +17,12 @@ const RoadblockOverlay = memo(({
   getNow = Date.now,
   onAction,
   teamLabel,
+  large = false,
   visible,
 }) => {
   const insets = useSafeAreaInsets();
   const { t, tc, language } = useTranslation();
-  const { height, width } = useWindowDimensions();
+  const { height, width, zoom } = useHostViewport(large);
   const isLandscape = width > height;
   const isShort = isLandscape && height < 430;
   const [secondsLeft, setSecondsLeft] = useState(null);
@@ -77,7 +78,7 @@ const RoadblockOverlay = memo(({
     : Math.min(500, availableWidth);
   const cardMaxHeight = Math.max(240, height - topInset - bottomInset);
 
-  return (
+  const overlay = (
     <View
       style={[
         styles.backdrop,
@@ -257,6 +258,7 @@ const RoadblockOverlay = memo(({
       </View>
     </View>
   );
+  return <HostZoom zIndex={20} zoom={zoom}>{overlay}</HostZoom>;
 });
 
 RoadblockOverlay.displayName = 'RoadblockOverlay';

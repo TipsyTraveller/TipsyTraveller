@@ -32,6 +32,7 @@ const PersonalMatchView = ({
   challenge,
   challengeTitle,
   compact = false,
+  isHostScreen = false,
   onChallengeAction,
   penaltySips,
   stage,
@@ -45,6 +46,43 @@ const PersonalMatchView = ({
   useEffect(() => {
     setPendingOptionIndex(null);
   }, [challenge?.personalQuestionId, stage]);
+
+  // The big screen follows along: who answers, the question and the options, never a pick.
+  if (isHostScreen && stage !== 'result' && challenge?.selectedPlayerName) {
+    const name = challenge.selectedPlayerName.toUpperCase();
+    const questionShown = stage !== 'handoff' && options.length > 0;
+    const order = stage === 'guessing' && Array.isArray(challenge.personalGuessOptionOrder)
+      ? challenge.personalGuessOptionOrder
+      : options.map((_, index) => index);
+    return (
+      <View style={styles.content}>
+        <Text style={[styles.eyebrow, styles.hostEyebrow]}>
+          {stage === 'guessing'
+            ? t('challenge.match.guessAnswerOf', { name })
+            : stage === 'returnPhone'
+              ? t('challenge.match.hostAnswered', { name })
+              : t('challenge.match.hostAnswers', { name })}
+        </Text>
+        {questionShown ? (
+          <>
+            <Text style={[styles.question, styles.hostQuestion]}>{tc(challenge.personalQuestionPrompt)}</Text>
+            <View style={styles.hostOptions}>
+              {order.map((optionIndex, index) => (
+                <View key={`${challenge.personalQuestionId}:${optionIndex}`} style={[styles.option, styles.hostOption]}>
+                  <View style={[styles.optionBadge, styles.hostBadge]}>
+                    <Text style={[styles.optionBadgeText, styles.hostBadgeText]}>{String.fromCharCode(65 + index)}</Text>
+                  </View>
+                  <Text style={[styles.optionText, styles.hostOptionText]}>{tc(options[optionIndex])}</Text>
+                </View>
+              ))}
+            </View>
+          </>
+        ) : (
+          <Text style={[styles.copy, styles.hostCopy]}>{t('challenge.match.hostWaiting', { name: challenge.selectedPlayerName })}</Text>
+        )}
+      </View>
+    );
+  }
 
   if (!canComplete && stage !== 'result') {
     return (
@@ -283,6 +321,14 @@ const styles = StyleSheet.create({
   optionText: { color: '#111111', flex: 1, fontFamily: 'dogicapixel', fontSize: 8, lineHeight: 12 },
   optionTextCompact: { fontSize: 7, lineHeight: 10 },
   confirmButton: { marginTop: 8, minHeight: 35, paddingVertical: 6 },
+  hostEyebrow: { fontSize: 14, lineHeight: 20 },
+  hostQuestion: { fontSize: 22, lineHeight: 30, marginTop: 10 },
+  hostCopy: { fontSize: 15, lineHeight: 23 },
+  hostOptions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
+  hostOption: { flexBasis: '48%', flexGrow: 1, minHeight: 52, paddingHorizontal: 10, paddingVertical: 8 },
+  hostBadge: { height: 32, width: 32, marginRight: 10 },
+  hostBadgeText: { fontSize: 13 },
+  hostOptionText: { fontSize: 14, lineHeight: 20 },
   revealBox: {
     backgroundColor: '#FFFFFF',
     borderColor: '#111111',

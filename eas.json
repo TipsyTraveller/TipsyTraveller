@@ -28,6 +28,16 @@
         "EXPO_PUBLIC_ENABLE_DEV_PORTAL": "true"
       }
     },
+    "party": {
+      "extends": "preview",
+      "android": {
+        "buildType": "apk"
+      },
+      "developmentClient": false,
+      "env": {
+        "EXPO_PUBLIC_ENABLE_DEV_PORTAL": "false"
+      }
+    },
     "production": {
       "autoIncrement": true
     }
