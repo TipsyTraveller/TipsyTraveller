@@ -10,12 +10,19 @@ import Header from '../shared/components/Header/Header';
 import VehicleModel from '../GameScreen/components/VehicleModel';
 import { preloadBoardAssets } from '../GameScreen/constants/boardAssets';
 import { GAME_PIECES, getTeamLabel as getGameTeamLabel } from '../GameScreen/constants/gamePieces';
-import { MODEL_OPTIONS } from '../GameScreen/constants/modelOptions';
+import { isChristmasGame } from '../GameScreen/constants/christmasEvent';
+import { getModelOptionsForGame, MODEL_OPTIONS } from '../GameScreen/constants/modelOptions';
 import { createInitialGameplay } from '../GameScreen/gameplayState';
 import { getProfile } from '../shared/storage/userSettings';
 import { getLobbyReadiness } from '../Lobby/lobbyState';
 import { runBetaRoomAction } from '../Lobby/lobbyService';
 import { useTranslation } from '../shared/i18n/useTranslation';
+import {
+  getInitialSelectionTeamName,
+  isDefaultTeamName,
+  isTeamNameValidForGame,
+  normalizeTeamName,
+} from './teamName';
 
 const getRequiredTeamKeys = (gameData) => (
   gameData?.nrOfPlayers === '9-12'
@@ -40,18 +47,34 @@ export default function CharacterSelection({ navigation, route }) {
   const { height } = useWindowDimensions();
   const hasNavigatedRef = useRef(false);
   const initialGameplayRef = useRef(null);
-  const selectedModel = MODEL_OPTIONS[selectedModelIndex];
+  const isChristmas = isChristmasGame(liveGameData);
+  const modelOptions = getModelOptionsForGame(liveGameData);
+  const safeSelectedModelIndex = selectedModelIndex < modelOptions.length ? selectedModelIndex : 0;
+  const selectedModel = modelOptions[safeSelectedModelIndex];
+  const confirmedModelIdRef = useRef(null);
   const { t } = useTranslation();
 
   useEffect(() => {
     preloadBoardAssets();
+  }, []);
+
+  useEffect(() => {
+    let active = true;
     getProfile().then((profile) => {
-      const preferredIndex = MODEL_OPTIONS.findIndex(
+      if (!active || confirmedModelIdRef.current) return;
+      const preferredIndex = modelOptions.findIndex(
         (model) => model.id === profile.preferredVehicle
       );
-      if (preferredIndex >= 0) setSelectedModelIndex(preferredIndex);
+      if (preferredIndex >= 0) {
+        setSelectedModelIndex(preferredIndex);
+      } else {
+        setSelectedModelIndex((currentIndex) => (
+          currentIndex < modelOptions.length ? currentIndex : 0
+        ));
+      }
     });
-  }, []);
+    return () => { active = false; };
+  }, [modelOptions]);
 
   const requiredTeamKeys = useMemo(
     () => getRequiredTeamKeys(liveGameData),
@@ -60,18 +83,19 @@ export default function CharacterSelection({ navigation, route }) {
   const allTeamsReady = requiredTeamKeys.every(
     (teamKey) => Boolean(
       liveGameData?.teamModels?.[teamKey]
-      && liveGameData?.teamNames?.[teamKey]?.trim()
+      && isTeamNameValidForGame(liveGameData, liveGameData?.teamNames?.[teamKey])
     )
   );
   const readyTeamCount = requiredTeamKeys.filter(
     (teamKey) => Boolean(
       liveGameData?.teamModels?.[teamKey]
-      && liveGameData?.teamNames?.[teamKey]?.trim()
+      && isTeamNameValidForGame(liveGameData, liveGameData?.teamNames?.[teamKey])
     )
   ).length;
   const confirmedModelId = playerTeam
     ? liveGameData?.teamModels?.[playerTeam]
     : null;
+  confirmedModelIdRef.current = confirmedModelId;
   const confirmedTeamName = playerTeam
     ? liveGameData?.teamNames?.[playerTeam]
     : null;
@@ -150,16 +174,16 @@ export default function CharacterSelection({ navigation, route }) {
   useEffect(() => {
     if (!playerTeam || !confirmedModelId) return;
 
-    const confirmedIndex = MODEL_OPTIONS.findIndex(
+    const confirmedIndex = modelOptions.findIndex(
       (model) => model.id === confirmedModelId
     );
     if (confirmedIndex >= 0) setSelectedModelIndex(confirmedIndex);
-  }, [confirmedModelId, playerTeam]);
+  }, [confirmedModelId, modelOptions, playerTeam]);
 
   useEffect(() => {
     if (!playerTeam) return;
-    setTeamName(confirmedTeamName || getGameTeamLabel(liveGameData, playerTeam));
-  }, [confirmedTeamName, playerTeam]);
+    setTeamName((current) => getInitialSelectionTeamName(liveGameData, playerTeam, current));
+  }, [confirmedTeamName, isChristmas, playerTeam]);
 
   useEffect(() => {
     if (!isHost || !allTeamsReady || liveGameData?.status !== 'characterSelection') {
@@ -189,6 +213,10 @@ export default function CharacterSelection({ navigation, route }) {
           { requireVehicles: true }
         );
         if (!readiness.isReady) return undefined;
+        const allNamesValid = getRequiredTeamKeys(currentGame).every(
+          (teamKey) => isTeamNameValidForGame(currentGame, currentGame?.teamNames?.[teamKey])
+        );
+        if (!allNamesValid) return undefined;
 
         if (!initialGameplayRef.current) {
           initialGameplayRef.current = createInitialGameplay(currentGame, startedAt, currentPlayers);
@@ -208,23 +236,30 @@ export default function CharacterSelection({ navigation, route }) {
   }, [allTeamsReady, gameID, isHost, liveGameData?.status]);
 
   const handlePreviousModel = () => {
-    setSelectedModelIndex((previousIndex) => (
-      previousIndex === 0 ? MODEL_OPTIONS.length - 1 : previousIndex - 1
-    ));
+    setSelectedModelIndex((previousIndex) => {
+      const currentIndex = previousIndex < modelOptions.length ? previousIndex : 0;
+      return currentIndex === 0 ? modelOptions.length - 1 : currentIndex - 1;
+    });
   };
 
   const handleNextModel = () => {
-    setSelectedModelIndex((previousIndex) => (
-      previousIndex === MODEL_OPTIONS.length - 1 ? 0 : previousIndex + 1
-    ));
+    setSelectedModelIndex((previousIndex) => {
+      const currentIndex = previousIndex < modelOptions.length ? previousIndex : 0;
+      return currentIndex === modelOptions.length - 1 ? 0 : currentIndex + 1;
+    });
   };
 
   const handleConfirm = async () => {
     if (!playerTeam || isSaving) return;
 
-    const trimmedTeamName = teamName.trim().replace(/\s+/g, ' ');
-    if (!trimmedTeamName) {
-      Alert.alert(t('character.nameTeamTitle'), t('character.nameTeamMessage'));
+    const trimmedTeamName = normalizeTeamName(teamName);
+    if (!isTeamNameValidForGame(liveGameData, trimmedTeamName)) {
+      Alert.alert(
+        t('character.nameTeamTitle'),
+        isChristmas && isDefaultTeamName(trimmedTeamName)
+          ? t('character.changeDefaultNameMessage')
+          : t('character.nameTeamMessage')
+      );
       return;
     }
 
@@ -261,10 +296,13 @@ export default function CharacterSelection({ navigation, route }) {
     }
   };
 
-  const normalizedTeamName = teamName.trim().replace(/\s+/g, ' ');
+  const normalizedTeamName = normalizeTeamName(teamName);
+  const teamNameIsValid = isTeamNameValidForGame(liveGameData, normalizedTeamName);
+  const defaultTeamNameBlocked = isChristmas && isDefaultTeamName(normalizedTeamName);
   const choiceIsSaved = confirmedModelId === selectedModel.id
-    && confirmedTeamName === normalizedTeamName;
-  const confirmDisabled = !normalizedTeamName || choiceIsSaved || isSaving;
+    && normalizeTeamName(confirmedTeamName) === normalizedTeamName
+    && teamNameIsValid;
+  const confirmDisabled = !teamNameIsValid || choiceIsSaved || isSaving;
 
   if (gameDataToStart) {
     return (
@@ -279,11 +317,16 @@ export default function CharacterSelection({ navigation, route }) {
 
   return (
     <SafeAreaView style={styles.mainContainer}>
-      <Header showBackButton navigation={navigation} />
+      <Header
+        showBackButton
+        showFullscreenButton={isHost || Boolean(route.params?.tv)}
+        navigation={navigation}
+      />
 
       <ScrollView
         contentContainerStyle={styles.content}
         bounces={false}
+        keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         style={styles.scroll}
       >
@@ -303,9 +346,11 @@ export default function CharacterSelection({ navigation, route }) {
           <View style={styles.readinessTeams}>
             {requiredTeamKeys.map((teamKey) => {
               const modelId = liveGameData?.teamModels?.[teamKey];
-              const savedTeamName = liveGameData?.teamNames?.[teamKey]?.trim();
+              const savedTeamName = liveGameData?.teamNames?.[teamKey];
               const model = MODEL_OPTIONS.find((option) => option.id === modelId);
-              const teamIsReady = Boolean(model && savedTeamName);
+              const teamIsReady = Boolean(
+                model && isTeamNameValidForGame(liveGameData, savedTeamName)
+              );
               return (
                 <View
                   key={teamKey}
@@ -343,9 +388,24 @@ export default function CharacterSelection({ navigation, route }) {
                   placeholder={t('character.teamNamePlaceholder')}
                   placeholderTextColor="#9A9488"
                   returnKeyType="done"
-                  style={styles.teamNameInput}
+                  style={[
+                    styles.teamNameInput,
+                    defaultTeamNameBlocked && styles.teamNameInputError,
+                  ]}
                   value={teamName}
                 />
+                {isChristmas && !teamNameIsValid ? (
+                  <Text
+                    style={[
+                      styles.teamNameHint,
+                      defaultTeamNameBlocked && styles.teamNameHintError,
+                    ]}
+                  >
+                    {defaultTeamNameBlocked
+                      ? t('character.changeDefaultNameHint')
+                      : t('character.enterTeamNameHint')}
+                  </Text>
+                ) : null}
               </View>
               <View style={[styles.modelPreview, { height: Math.max(150, Math.min(230, height * 0.3)) }]}>
                 <GameCanvas camera={{ position: [0, 0.45, 3.1], fov: 38 }}>
@@ -373,7 +433,7 @@ export default function CharacterSelection({ navigation, route }) {
                 <View style={styles.modelNameContainer}>
                   <Text style={styles.modelName}>{selectedModel.label}</Text>
                   <Text style={styles.modelCount}>
-                    {t('character.rideCount', { index: selectedModelIndex + 1, total: MODEL_OPTIONS.length })}
+                    {t('character.rideCount', { index: safeSelectedModelIndex + 1, total: modelOptions.length })}
                   </Text>
                 </View>
                 <TouchableOpacity
@@ -568,6 +628,20 @@ const styles = StyleSheet.create({
     fontSize: 12,
     paddingHorizontal: 14,
     textAlign: 'center',
+  },
+  teamNameInputError: {
+    borderColor: '#A93226',
+  },
+  teamNameHint: {
+    color: '#7A7468',
+    fontFamily: 'dogicapixel',
+    fontSize: 8,
+    lineHeight: 13,
+    marginTop: 6,
+    textAlign: 'center',
+  },
+  teamNameHintError: {
+    color: '#A93226',
   },
   modelPreview: {
     width: '100%',

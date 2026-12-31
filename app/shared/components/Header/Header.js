@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { StyleSheet, View, Text, TouchableOpacity, Platform } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import BackButton from '../BackButton/BackButton';
+import FullscreenButton from '../../../Tv/FullscreenButton';
 import { AccountIcon, SettingsIcon } from './HeaderIcons';
 import { useTranslation } from '../../i18n/useTranslation';
 
@@ -11,6 +12,7 @@ export default function Header({
   title = null,
   showAccountButton = true,
   showSettingsButton = true,
+  showFullscreenButton = false,
   activeScreen = null,
   onBackPress = null,
 }) {
@@ -60,8 +62,11 @@ export default function Header({
         </View>
       ) : null}
 
-      {/* Right Slot: Functional Account & Settings Buttons */}
+      {/* Right Slot: Functional Fullscreen, Account & Settings Buttons */}
       <View style={styles.icons} accessible={false}>
+        {showFullscreenButton && (
+          <FullscreenButton size={18} showLabel />
+        )}
         {showAccountButton && (
           <TouchableOpacity
             accessibilityRole="button"

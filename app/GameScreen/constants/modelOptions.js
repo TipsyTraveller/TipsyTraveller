@@ -1,3 +1,5 @@
+import { isChristmasGame } from './christmasEvent';
+
 export const MODEL_OPTIONS = [
   {
     id: 'barrel_roadster',
@@ -46,6 +48,7 @@ export const MODEL_OPTIONS = [
     image: require('../../../assets/images/vehicles/reindeer_quad.png'),
     preserveMaterials: true,
     yaw: Math.PI / 2,
+    christmas: true,
   },
   {
     id: 'sleigh_hotrod',
@@ -54,6 +57,7 @@ export const MODEL_OPTIONS = [
     image: require('../../../assets/images/vehicles/sleigh_hotrod.png'),
     preserveMaterials: true,
     yaw: Math.PI / 2,
+    christmas: true,
   },
   {
     id: 'gluhwein_truck',
@@ -62,13 +66,23 @@ export const MODEL_OPTIONS = [
     image: require('../../../assets/images/vehicles/gluhwein_truck.png'),
     preserveMaterials: true,
     yaw: Math.PI / 2,
+    christmas: true,
   },
 ];
+
+export const CHRISTMAS_MODEL_OPTIONS = MODEL_OPTIONS.filter((model) => model.christmas);
+
+export const getModelOptionsForGame = (gameData) => (
+  isChristmasGame(gameData) ? CHRISTMAS_MODEL_OPTIONS : MODEL_OPTIONS
+);
 
 export const getModelOption = (modelId) => (
   MODEL_OPTIONS.find((model) => model.id === modelId) || MODEL_OPTIONS[0]
 );
 
-export const getDefaultModelOption = (teamIndex) => (
-  MODEL_OPTIONS[0]
-);
+export const getDefaultModelOption = (teamIndex, gameData) => {
+  const options = getModelOptionsForGame(gameData);
+  return isChristmasGame(gameData)
+    ? options[(teamIndex || 0) % options.length]
+    : options[0];
+};

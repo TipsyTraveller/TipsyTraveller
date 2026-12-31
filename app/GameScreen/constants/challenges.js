@@ -251,6 +251,12 @@ import {
 } from './monumentPool.js';
 import { getTeamPlayers } from '../drinkLedger';
 import { DRINK_BUTLER_CHALLENGE, DRINK_BUTLER_ID } from './drinkButler';
+import {
+  HIVE_MIND_CHALLENGE,
+  HIVE_MIND_CHALLENGE_ID,
+  HIVE_MIND_FALLBACK_CHALLENGE,
+  HIVE_MIND_FALLBACK_CHALLENGE_ID,
+} from './partyActivities';
 import { resolveTimerSeconds } from './roomRules';
 import {
   selectSizeItUpRound,
@@ -289,7 +295,7 @@ export {
 };
 
 export const COUNTRY_WORD_CHALLENGE_TYPE = 'countryWordGuess';
-export const COUNTRY_WORD_EXPLANATION_SECONDS = 7;
+export const COUNTRY_WORD_EXPLANATION_SECONDS = 15;
 export const CHALLENGE_TARGET_ROLES = ['describer', 'performer', 'judge', 'captain', 'respondent'];
 export const CHALLENGE_DRINK_RECIPIENTS = [
   'target',
@@ -379,6 +385,136 @@ export const getChallengeKey = (stop, challengeId) => (
 
 export const getTargetCursorKey = (teamId, role = 'performer') => `${teamId}:${role}`;
 
+const hashString = (value) => {
+  let hash = 2166136261;
+  const text = String(value);
+  for (let index = 0; index < text.length; index += 1) {
+    hash ^= text.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+};
+
+const shuffleWithSeed = (items, seed, moveEveryItem = false) => {
+  const ordered = [...items];
+  if (!seed || ordered.length < 2) return ordered;
+  let state = hashString(seed) || 1;
+  for (let index = ordered.length - 1; index > 0; index -= 1) {
+    state = (state + 0x6D2B79F5) >>> 0;
+    let mixed = Math.imul(state ^ (state >>> 15), state | 1);
+    mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), mixed | 61);
+    const rand = ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296;
+    const swapIndex = Math.floor(rand * (moveEveryItem ? index : index + 1));
+    [ordered[index], ordered[swapIndex]] = [ordered[swapIndex], ordered[index]];
+  }
+  return ordered;
+};
+
+const sanitizeCursorKeySegment = (value, fallback = 'performer') => (
+  String(value || fallback).replace(/[.$#[\]/]/g, '_')
+);
+
+const readTeamTargetState = (targetCursors, teamId) => {
+  const existing = targetCursors?.[teamId];
+  if (existing && typeof existing === 'object') {
+    return {
+      count: Math.max(0, Math.round(Number(existing.count) || 0)),
+      lastPlayerId: typeof existing.lastPlayerId === 'string' ? existing.lastPlayerId : null,
+      counts: existing.counts && typeof existing.counts === 'object' ? existing.counts : {},
+      byRole: existing.byRole && typeof existing.byRole === 'object' ? existing.byRole : {},
+    };
+  }
+  // Compatibility for older rooms that stored numeric `${teamId}:${role}` cursors.
+  const prefix = `${teamId}:`;
+  const legacyCount = Object.entries(targetCursors || {}).reduce((total, [key, value]) => (
+    key.startsWith(prefix) ? total + Math.max(0, Math.round(Number(value) || 0)) : total
+  ), 0);
+  return { count: legacyCount, lastPlayerId: null, counts: {}, byRole: {} };
+};
+
+export const selectTeamTargetPlayer = ({
+  players = [],
+  teamId,
+  role = 'performer',
+  targetCursors = {},
+  sessionId = '',
+}) => {
+  if (!players.length) return null;
+  const safeRole = sanitizeCursorKeySegment(role, 'performer');
+  const teamState = readTeamTargetState(targetCursors, teamId);
+  const shuffled = shuffleWithSeed(players, sessionId ? `${sessionId}:${teamId}` : '');
+  const hasRecordedCounts = Object.keys(teamState.counts).length > 0;
+  const rotationOffset = !hasRecordedCounts && teamState.count > 0
+    ? teamState.count % shuffled.length
+    : 0;
+  const ordered = rotationOffset
+    ? [...shuffled.slice(rotationOffset), ...shuffled.slice(0, rotationOffset)]
+    : shuffled;
+  const roleCounts = teamState.byRole[safeRole] && typeof teamState.byRole[safeRole] === 'object'
+    ? teamState.byRole[safeRole]
+    : {};
+
+  let selectedPlayer = ordered[0];
+  let bestScore = null;
+  for (let index = 0; index < ordered.length; index += 1) {
+    const candidate = ordered[index];
+    const totalCount = Math.max(0, Math.round(Number(teamState.counts[candidate.playerId]) || 0));
+    const roleCount = Math.max(0, Math.round(Number(roleCounts[candidate.playerId]) || 0));
+    const isLast = ordered.length > 1 && candidate.playerId === teamState.lastPlayerId ? 1 : 0;
+    const score = [totalCount, roleCount, isLast, index];
+    if (
+      !bestScore
+      || score[0] < bestScore[0]
+      || (score[0] === bestScore[0] && score[1] < bestScore[1])
+      || (score[0] === bestScore[0] && score[1] === bestScore[1] && score[2] < bestScore[2])
+      || (
+        score[0] === bestScore[0]
+        && score[1] === bestScore[1]
+        && score[2] === bestScore[2]
+        && score[3] < bestScore[3]
+      )
+    ) {
+      bestScore = score;
+      selectedPlayer = candidate;
+    }
+  }
+
+  const nextCounts = {
+    ...teamState.counts,
+    [selectedPlayer.playerId]: Math.max(0, Math.round(Number(teamState.counts[selectedPlayer.playerId]) || 0)) + 1,
+  };
+  const nextByRole = {
+    ...teamState.byRole,
+    [safeRole]: {
+      ...roleCounts,
+      [selectedPlayer.playerId]: Math.max(0, Math.round(Number(roleCounts[selectedPlayer.playerId]) || 0)) + 1,
+    },
+  };
+
+  return {
+    selectedPlayer,
+    targetCursor: teamState.count,
+    nextTargetCursors: {
+      ...(targetCursors || {}),
+      [teamId]: {
+        count: teamState.count + 1,
+        lastPlayerId: selectedPlayer.playerId,
+        counts: nextCounts,
+        byRole: nextByRole,
+      },
+    },
+  };
+};
+
+const resolveSelectedPlayer = (players, targetCursor = 0, selectedPlayerOverride = null) => {
+  const cursor = Math.max(0, Math.round(Number(targetCursor) || 0));
+  const selectedPlayer = (
+    selectedPlayerOverride
+    && players.find((player) => player.playerId === selectedPlayerOverride.playerId)
+  ) || players[cursor % players.length];
+  return { cursor, selectedPlayer };
+};
+
 // Earlier rooms opened targeted text cards as a result without an outcome.
 export const normalizeTargetedChallengeRound = (challenge, round) => (
   !challenge?.type && challenge?.targeting?.role && round?.stage === 'result' && !round.result
@@ -390,12 +526,12 @@ export const getTargetedChallengeRound = (
   challenge,
   players,
   targetCursor = 0,
-  difficulty = 'easy'
+  difficulty = 'easy',
+  selectedPlayerOverride = null
 ) => {
   const role = challenge?.targeting?.role;
   if (!role || !players.length) return null;
-  const cursor = Math.max(0, Math.round(Number(targetCursor) || 0));
-  const selectedPlayer = players[cursor % players.length];
+  const { cursor, selectedPlayer } = resolveSelectedPlayer(players, targetCursor, selectedPlayerOverride);
   return {
     stage: 'playing',
     selectedPlayerId: selectedPlayer.playerId,
@@ -414,7 +550,8 @@ export const getCountryWordRound = (
   difficulty = 'easy',
   timerPace = 'relaxed',
   targetCursor = 0,
-  plannedContent = null
+  plannedContent = null,
+  selectedPlayerOverride = null
 ) => {
   if (challenge?.type !== COUNTRY_WORD_CHALLENGE_TYPE || players.length < 2) return null;
   const plannedWord = typeof plannedContent?.secretWord === 'string'
@@ -423,14 +560,14 @@ export const getCountryWordRound = (
   const words = Array.isArray(challenge.words) ? challenge.words.filter(Boolean) : [];
   if (!plannedWord && !words.length) return null;
 
-  const cursor = Math.max(0, Math.round(Number(targetCursor) || 0));
-  const selectedPlayer = players[cursor % players.length];
+  const { cursor, selectedPlayer } = resolveSelectedPlayer(players, targetCursor, selectedPlayerOverride);
   return {
     stage: 'intro',
     selectedPlayerId: selectedPlayer.playerId,
     selectedPlayerName: selectedPlayer.name,
     secretWord: plannedWord || words[hashSeed(`${seed}:word`) % words.length],
     startedAt: null,
+    guessStartedAt: null,
     result: null,
     pointsAwarded: 0,
     durationSeconds: resolveTimerSeconds(Number(challenge.durationSeconds) || 30, timerPace),
@@ -471,6 +608,8 @@ export const getPersonalMatchRound = ({
   timerPace = 'relaxed',
   usedQuestionIds = [],
   plannedContent = null,
+  shuffleGuessOptions = false,
+  selectedPlayer: selectedPlayerOverride = null,
 }) => {
   if (challenge?.type !== PERSONAL_MATCH_CHALLENGE_TYPE || players.length < 2) return null;
 
@@ -483,8 +622,7 @@ export const getPersonalMatchRound = ({
     : selectPersonalMatchQuestion({ difficulty, seed, usedQuestionIds });
   if (!selection) return null;
 
-  const cursor = Math.max(0, Math.round(Number(targetCursor) || 0));
-  const selectedPlayer = players[cursor % players.length];
+  const { cursor, selectedPlayer } = resolveSelectedPlayer(players, targetCursor, selectedPlayerOverride);
   const { question } = selection;
   return {
     nextUsedQuestionIds: selection.nextUsedQuestionIds,
@@ -498,6 +636,13 @@ export const getPersonalMatchRound = ({
       personalQuestionId: question.id,
       personalQuestionPrompt: question.prompt,
       personalQuestionOptions: question.options,
+      ...(shuffleGuessOptions ? {
+        personalGuessOptionOrder: shuffleWithSeed(
+          question.options.map((_, index) => index),
+          `${seed}:personal-match-guess`,
+          true,
+        ),
+      } : {}),
       selectedAnswerIndex: null,
       teamGuessIndex: null,
       guessStartedAt: null,
@@ -644,7 +789,10 @@ export const getChallengeForStop = (stopIndex, routeStops, challengeId) => {
   // The Drink Butler card is not authored on a stop: it takes the place of an ordinary card.
   const selected = challengeId === DRINK_BUTLER_ID
     ? DRINK_BUTLER_CHALLENGE
-    : challenges.find((challenge) => challenge.id === challengeId) || challenges[0];
+    : challenges.find((challenge) => challenge.id === challengeId)
+      || (challengeId === HIVE_MIND_CHALLENGE_ID ? HIVE_MIND_CHALLENGE : null)
+      || (challengeId === HIVE_MIND_FALLBACK_CHALLENGE_ID ? HIVE_MIND_FALLBACK_CHALLENGE : null)
+      || challenges[0];
 
   if (stop && selected) {
     const defaultVisuals = STOP_VISUALS[stop.id] || {};

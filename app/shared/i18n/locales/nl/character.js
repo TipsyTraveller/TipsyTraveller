@@ -20,5 +20,8 @@ export default {
   loadingText: 'Elk team wordt naar de startlijn gebracht.',
   nameTeamTitle: 'Geef je team een naam',
   nameTeamMessage: 'Vul een teamnaam in voordat je je wagen kiest.',
+  changeDefaultNameMessage: 'Wijzig de standaard teamnaam voordat je je wagen kiest.',
+  changeDefaultNameHint: 'WIJZIG DE STANDAARD TEAMNAAM',
+  enterTeamNameHint: 'VUL EEN TEAMNAAM IN OM JE WAGEN TE KIEZEN',
   saveFailedTitle: 'Voertuig opslaan mislukt',
 };

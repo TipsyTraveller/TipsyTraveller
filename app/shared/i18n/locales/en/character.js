@@ -20,5 +20,8 @@ export default {
   loadingText: 'Getting every team onto the starting line.',
   nameTeamTitle: 'Name your team',
   nameTeamMessage: 'Enter a team name before selecting your ride.',
+  changeDefaultNameMessage: 'Change the default team name before selecting your ride.',
+  changeDefaultNameHint: 'CHANGE THE DEFAULT TEAM NAME',
+  enterTeamNameHint: 'ENTER A TEAM NAME TO SELECT YOUR RIDE',
   saveFailedTitle: 'Could not save vehicle',
 };

@@ -22,7 +22,9 @@ import { fitText, LINE_HEIGHT } from '../fitText';
 import WordResult from './WordResult';
 import { getDrinkRecipientNames } from '../drinkLedger';
 import PartyActivityView from './PartyActivityView';
-import { PARTY_ACTIVITY_TYPE } from '../constants/partyActivities';
+import {
+  CHARADES, HIVE_MIND, HIVE_MIND_MAX_SCORED_ATTEMPTS, PARTY_ACTIVITIES, PARTY_ACTIVITY_TYPE, SYNCHRONIZED_SIP,
+} from '../constants/partyActivities';
 import { QUIZ_CHALLENGE_TYPE } from '../constants/quiz';
 import {
   getGeoPhotoDeadline,
@@ -143,6 +145,12 @@ const FlagStrip = ({ country }) => {
 };
 
 const BACK_STRIPES = ['#1BA39C', '#FFF1CD', '#E8412F'];
+const COUNTRY_WORD_RULE_KEYS = [
+  'challenge.word.ruleDescribe',
+  'challenge.word.ruleNoPart',
+  'challenge.word.ruleNoRhyme',
+  'challenge.word.ruleBeatClock',
+];
 
 const CardBack = ({ compact, style }) => {
   const { t } = useTranslation();
@@ -186,12 +194,14 @@ const CardBack = ({ compact, style }) => {
 const ChallengePopup = ({
   activeTeamId,
   autoAdvance = false,
-  canComplete = true,
-  canFinalizeTimeout = canComplete,
+  canComplete: canControlChallenge = true,
+  canFinalizeTimeout = canControlChallenge,
   challenge,
   difficulty = 'easy',
   gamePieces = [],
   getNow = Date.now,
+  isHost = false,
+  isHostScreen,
   isTeamLeader = true,
   localPlayerId,
   localTeamId = 'team1',
@@ -221,6 +231,7 @@ const ChallengePopup = ({
   const [remainingSeconds, setRemainingSeconds] = useState(30);
   const [geoClock, setGeoClock] = useState(getNow);
   const [explanationSeconds, setExplanationSeconds] = useState(COUNTRY_WORD_EXPLANATION_SECONDS);
+  const [dismissingExplanation, setDismissingExplanation] = useState(false);
   const [autoAdvanceSeconds, setAutoAdvanceSeconds] = useState(null);
   const timeoutReportedRef = useRef(false);
   const autoAdvanceSentRef = useRef(false);
@@ -294,10 +305,17 @@ const ChallengePopup = ({
   const isPersonalMatchChallenge = challenge?.type === PERSONAL_MATCH_CHALLENGE_TYPE;
   const isQuizChallenge = challenge?.type === QUIZ_CHALLENGE_TYPE;
   const isPartyActivity = challenge?.type === PARTY_ACTIVITY_TYPE;
+  const isCharadesActivity = isPartyActivity && challenge?.activityKind === CHARADES;
+  const isHiveMindActivity = isPartyActivity && challenge?.activityKind === HIVE_MIND;
+  const isSynchronizedSip = isPartyActivity && challenge?.activityKind === SYNCHRONIZED_SIP;
+  const isHostDisplay = Boolean(isHostScreen ?? party?.large);
+  const isSipHostDisplay = isSynchronizedSip && isHostDisplay;
+  const canComplete = canControlChallenge && !isSipHostDisplay;
   const sharedStage = challenge?.stage || (
     isGeoGuessrChallenge ? 'photo' : (isCountryWordChallenge || isPersonalMatchChallenge) ? 'result' : 'playing'
   );
-  const challengeDuration = Number(challenge?.durationSeconds) || 30;
+  const challengeDuration = Number(challenge?.durationSeconds)
+    || (isSynchronizedSip ? PARTY_ACTIVITIES[SYNCHRONIZED_SIP].durationSeconds : 30);
   const photoDuration = Number(challenge?.photoDurationSeconds) || GEO_GUESSR_PHOTO_SECONDS;
   const pinDuration = Number(challenge?.pinDurationSeconds) || GEO_GUESSR_PIN_SECONDS;
   const geoRoundId = isGeoGuessrChallenge ? challenge?.geoRoundId : null;
@@ -402,20 +420,55 @@ const ChallengePopup = ({
       return () => clearInterval(interval);
     }
 
+    if ((isCharadesActivity || isSynchronizedSip) && challengeStage === 'playing') {
+      const startedAt = Number(challenge?.startedAt) || getNow();
+      const deadline = startedAt + challengeDuration * 1000;
+      let pending = false;
+      const updateActivityTimer = () => {
+        const now = getNow();
+        const nextRemaining = Math.min(
+          challengeDuration,
+          Math.max(0, Math.ceil((deadline - now) / 1000))
+        );
+        setRemainingSeconds(nextRemaining);
+        if (isCharadesActivity && now >= deadline && canFinalizeTimeout && !pending) {
+          pending = true;
+          Promise.resolve(challengeActionRef.current?.({
+            type: 'timeoutCharades',
+            roundId: challenge?.activityRoundId,
+          })).finally(() => { pending = false; });
+        }
+      };
+      updateActivityTimer();
+      const interval = setInterval(updateActivityTimer, 150);
+      return () => clearInterval(interval);
+    }
+
     if (!isCountryWordChallenge || challengeStage !== 'playing') {
       setRemainingSeconds(challengeDuration);
       setExplanationSeconds(COUNTRY_WORD_EXPLANATION_SECONDS);
       return undefined;
     }
 
+    const startedAt = Number(challenge.startedAt) || getNow();
+    const explicitGuessStart = Number(challenge.guessStartedAt);
+    const hasExplicitGuessStart = Number.isFinite(explicitGuessStart) && explicitGuessStart > 0;
+    const guessStartedAt = hasExplicitGuessStart ? explicitGuessStart : startedAt;
+    const explanationEndsAt = hasExplicitGuessStart
+      ? guessStartedAt
+      : startedAt + COUNTRY_WORD_EXPLANATION_SECONDS * 1000;
+    const deadline = guessStartedAt + challengeDuration * 1000;
+
     const updateTimer = () => {
-      const elapsed = Math.max(0, getNow() - (Number(challenge.startedAt) || getNow()));
-      const elapsedSeconds = elapsed / 1000;
-      const nextRemaining = Math.max(0, Math.ceil(challengeDuration - elapsedSeconds));
-      const nextExplanation = Math.max(0, Math.ceil(COUNTRY_WORD_EXPLANATION_SECONDS - elapsedSeconds));
+      const now = getNow();
+      const nextExplanation = Math.max(0, Math.ceil((explanationEndsAt - now) / 1000));
+      const nextRemaining = Math.min(
+        challengeDuration,
+        Math.max(0, Math.ceil((deadline - now) / 1000))
+      );
       setRemainingSeconds(nextRemaining);
       setExplanationSeconds(nextExplanation);
-      if (nextRemaining === 0 && canFinalizeTimeout && !timeoutReportedRef.current) {
+      if (now >= deadline && canFinalizeTimeout && !timeoutReportedRef.current) {
         timeoutReportedRef.current = true;
         challengeActionRef.current?.('timeout');
       }
@@ -428,6 +481,7 @@ const ChallengePopup = ({
     canComplete,
     canFinalizeTimeout,
     challenge?.activePinTeamIndex,
+    challenge?.activityRoundId,
     challenge?.guessStartedAt,
     challenge?.photoStartedAt,
     challenge?.pinStartedAt,
@@ -436,10 +490,12 @@ const ChallengePopup = ({
     challengeStage,
     getNow,
     hasPersonalGeoTimer,
+    isCharadesActivity,
     isCountryWordChallenge,
     isGeoGuessrChallenge,
     isPersonalMatchChallenge,
     isSizeItUpChallenge,
+    isSynchronizedSip,
     photoDuration,
     pinDuration,
     visible,
@@ -492,7 +548,28 @@ const ChallengePopup = ({
     visible,
   ]);
 
+  const activeWordPerformer = canComplete && !isHostDisplay;
+  const canDismissExplanation = activeWordPerformer || (isHostDisplay && isHost);
+
+  useEffect(() => {
+    setDismissingExplanation(false);
+  }, [challengeKey, challengeStage, challenge?.guessStartedAt, visible]);
+
+  const handleDismissExplanation = useCallback(async () => {
+    if (dismissingExplanation || !canDismissExplanation) return;
+    setDismissingExplanation(true);
+    try {
+      await challengeActionRef.current?.('dismissInstructions');
+    } finally {
+      setDismissingExplanation(false);
+    }
+  }, [canDismissExplanation, dismissingExplanation]);
+
   const handleComplete = useCallback(() => {
+    if (party?.onShowResultSign) {
+      party.onShowResultSign();
+      return;
+    }
     if (tearing) return;
     setTearing(true);
     Animated.timing(tear, {
@@ -503,7 +580,7 @@ const ChallengePopup = ({
     }).start(({ finished }) => {
       if (finished) onComplete?.();
     });
-  }, [onComplete, tear, tearing]);
+  }, [onComplete, party, tear, tearing]);
 
   if (!visible || !challenge) return null;
 
@@ -618,11 +695,12 @@ const ChallengePopup = ({
   };
   const skippedPhoneHandoff = (isPersonalMatchChallenge || isCountryWordChallenge)
     && challengeStage === 'result' && !challenge.result;
-  let timer = isQuizChallenge || isPersonalMatchChallenge || skippedPhoneHandoff ? null : getChallengeTimer(challenge);
+  let timer = isQuizChallenge || isPersonalMatchChallenge || isSynchronizedSip || skippedPhoneHandoff ? null : getChallengeTimer(challenge);
   if (hasPersonalGeoTimer) {
     timer = challengeStage === 'waiting' ? null : t('challenge.units.seconds', { seconds: String(geoRemainingSeconds).padStart(2, '0') });
   } else if (
     (isCountryWordChallenge && challengeStage === 'playing')
+    || (isCharadesActivity && challengeStage === 'playing')
     || (isGeoGuessrChallenge && (challengeStage === 'photo' || challengeStage === 'pinning'))
     || (isSizeItUpChallenge && challengeStage === 'playing')
     || (isPersonalMatchChallenge && challengeStage === 'guessing')
@@ -664,21 +742,48 @@ const ChallengePopup = ({
     if (rule === 'wholeTeam') return t('challenge.drink.wholeTeam', { amount });
     return t('challenge.drink.none');
   };
-  // In a party the result sign follows this card and holds the Next Turn button.
+  // In a party this card shows the answer first; Show Result then brings up the sign with the Next Turn button.
   const waitsForSign = Boolean(party) && challengeStage === 'result'
     && Boolean((isGeoGuessrChallenge && challenge.guesses) || (isSizeItUpChallenge && challenge.result) || (isQuizChallenge && challenge.result));
   const canFinishChallenge = canComplete
     && ((!challenge.stage && !isCountryWordChallenge && !isGeoGuessrChallenge && !isSizeItUpChallenge && !isPersonalMatchChallenge && !isQuizChallenge && !isPartyActivity)
-      || (challengeStage === 'result' && !waitsForSign));
+      || challengeStage === 'result');
   const missionCode = challenge.code
     ? t('challenge.card.missionCode', { code: `${challenge.code}-${String(challenge.stopIndex).padStart(2, '0')}` })
     : t('challenge.card.mission');
   const expandedInteractive = (isGeoGuessrChallenge && challengeStage === 'pinning')
     || (isSizeItUpChallenge && challengeStage === 'playing');
+  const expandedGeoResult = isGeoGuessrChallenge && challengeStage === 'result';
+  const overlayPaddingTop = expandedInteractive
+    ? Math.max(4, insets.top + 4)
+    : expandedGeoResult
+      ? Math.max(8, insets.top + 6)
+      : Math.max(12, insets.top + 8);
+  const overlayPaddingBottom = expandedInteractive
+    ? Math.max(4, insets.bottom + 4)
+    : expandedGeoResult
+      ? Math.max(8, insets.bottom + 6)
+      : Math.max(12, insets.bottom + 8);
+  const overlayPaddingLeft = expandedInteractive
+    ? Math.max(6, insets.left + 4)
+    : expandedGeoResult
+      ? Math.max(10, insets.left + 8)
+      : Math.max(14, insets.left + 8);
+  const overlayPaddingRight = expandedInteractive
+    ? Math.max(6, insets.right + 4)
+    : expandedGeoResult
+      ? Math.max(10, insets.right + 8)
+      : Math.max(14, insets.right + 8);
   let { cardWidth, cardHeight } = getChallengeCardSize({ width, height, insets });
   if (expandedInteractive) {
     cardWidth = Math.max(320, width - insets.left - insets.right - 12);
     cardHeight = Math.max(220, height - insets.top - insets.bottom - 8);
+  } else if (expandedGeoResult) {
+    const maxWidth = Math.max(320, width - overlayPaddingLeft - overlayPaddingRight);
+    const maxHeight = Math.max(220, height - overlayPaddingTop - overlayPaddingBottom);
+    const isLargeScreen = Math.min(width, height) >= 600;
+    cardWidth = Math.max(cardWidth, isLargeScreen ? Math.min(maxWidth, width * 0.9) : maxWidth);
+    cardHeight = Math.max(cardHeight, isLargeScreen ? Math.min(maxHeight, height * 0.9) : maxHeight);
   }
   const roomy = cardHeight >= 280;
   // Outside party games the card also holds the handoff and the penalty, so it needs small text sooner.
@@ -696,12 +801,15 @@ const ChallengePopup = ({
   // Every card ends under the same verdict band. Place Duel and Size Challenge draw it
   // themselves, above their map or size comparison.
   const isResultCard = challengeStage === 'result';
+  const usesWordResult = isResultCard
+    && !isGeoGuessrChallenge
+    && !isSizeItUpChallenge
+    && (!isPartyActivity || isCharadesActivity || isHiveMindActivity || isSynchronizedSip);
   const resultBand = isResultCard ? {
     height: cardHeight - CARD_SHADOW - CARD_BORDER * 2,
     width: cardWidth - CARD_SHADOW - CARD_BORDER - (compact ? STUB_WIDTH_COMPACT : STUB_WIDTH),
   } : null;
-  const isExplaining = canComplete
-    && isCountryWordChallenge
+  const isExplaining = isCountryWordChallenge
     && challengeStage === 'playing'
     && explanationSeconds > 0;
 
@@ -732,6 +840,48 @@ const ChallengePopup = ({
         drinkers: getDrinkers(success
           ? (challenge.drinkRules?.success || 'teamExceptTarget')
           : (challenge.drinkRules?.failure || 'target')),
+      };
+    } else if (isCharadesActivity) {
+      const success = challenge.result === 'completed';
+      result = {
+        success,
+        title: success ? t('challenge.party.charadesGuessed') : t('challenge.party.charadesTimeUp'),
+        detail: challenge.activityWord ? t('challenge.word.theWord', { word: tc(challenge.activityWord) }) : null,
+        points: success ? Number(challenge.pointsAwarded) || 0 : 0,
+        drinkers: [],
+        sips: resolvedPenaltySips,
+      };
+    } else if (isSynchronizedSip) {
+      const success = challenge.result === 'completed';
+      const juryVotes = (challenge.sipJuryTeamIds || [])
+        .filter((id) => typeof challenge.sipVotes?.[id] === 'boolean')
+        .map((id) => {
+          const label = gamePieces.find((piece) => piece.id === id)?.label || id;
+          return `${label} · ${challenge.sipVotes[id] ? t('challenge.party.yes') : t('challenge.party.no')}`;
+        });
+      result = {
+        success,
+        title: success ? t('challenge.party.syncTitle') : t('challenge.party.syncFailTitle'),
+        detail: juryVotes.join('   /   ') || (success ? t('challenge.party.syncDetail') : null),
+        points: challenge.pointsAwarded ?? 0,
+        drinkers: getDrinkers('wholeTeam'),
+        // One sip per player either way; without a count the card hides the names.
+        sips: 1,
+        drinkHeading: success ? t('challenge.party.syncHeadingTaken') : t('challenge.party.syncHeadingExtra'),
+      };
+    } else if (isHiveMindActivity) {
+      const success = challenge.result === 'completed';
+      const misses = Number(challenge.hiveMisses) || 0;
+      const attempts = misses + 1;
+      result = {
+        success,
+        title: success ? t('challenge.party.hiveTitle') : t('challenge.party.hiveNoPoints'),
+        detail: success
+          ? t('challenge.party.hiveMatchAt', { attempt: attempts })
+          : t('challenge.party.hiveMatchLate', { attempt: attempts, max: HIVE_MIND_MAX_SCORED_ATTEMPTS }),
+        points: success ? Number(challenge.pointsAwarded) || 0 : 0,
+        drinkers: misses > 0 ? getDrinkers('wholeTeam') : [],
+        sips: misses,
       };
     } else if (isQuizChallenge) {
       const success = challenge.result === 'completed';
@@ -793,15 +943,73 @@ const ChallengePopup = ({
       );
     }
 
-    if (!canComplete && challengeStage !== 'result') {
+    if (!activeWordPerformer && challengeStage !== 'result') {
+      if (challengeStage === 'playing') {
+        return (
+          <View style={styles.wordCenteredContent}>
+            <Text style={[styles.title, compact && styles.titleCompact, roomy && styles.titleRoomy, styles.wordWatchTitle]}>
+              {isExplaining
+                ? t('challenge.word.getReady')
+                : challenge.selectedPlayerName
+                  ? t('challenge.word.isDescribing', { name: challenge.selectedPlayerName.toUpperCase() })
+                  : t('challenge.word.guessTheWord')}
+            </Text>
+            <Text style={[styles.countdown, isHostDisplay && styles.countdownHost]}>
+              {`00:${String(remainingSeconds).padStart(2, '0')}`}
+            </Text>
+            <Text style={[styles.prompt, compact && styles.promptCompact, roomy && styles.promptRoomy, styles.wordWatchPrompt]}>
+              {isExplaining
+                ? t('challenge.word.readInstructions')
+                : t('challenge.word.guessBeforeTime')}
+            </Text>
+          </View>
+        );
+      }
+
       return (
-        <View style={styles.wordCenteredContent}>
-          <Text style={[styles.title, compact && styles.titleCompact, roomy && styles.titleRoomy]}>{t('challenge.card.inProgressTitle')}</Text>
+        <ScrollView
+          style={styles.textScroll}
+          contentContainerStyle={styles.wordWatchScrollContent}
+          showsVerticalScrollIndicator={false}
+        >
+          <Text style={[styles.title, compact && styles.titleCompact, roomy && styles.titleRoomy]}>
+            {t('challenge.word.passPhoneTitle')}
+          </Text>
           {challengeTitle ? <Text style={[styles.inProgressName, roomy && styles.inProgressNameRoomy]}>{challengeTitle}</Text> : null}
           <Text style={[styles.prompt, compact && styles.promptCompact, roomy && styles.promptRoomy]}>
-            {t('challenge.card.inProgressCopy')}
+            {challenge.selectedPlayerName
+              ? t('challenge.word.passPhoneCopy', { name: challenge.selectedPlayerName })
+              : t('challenge.word.watchReadyCopy')}
           </Text>
-        </View>
+          <View style={[styles.hostRulesBox, compact && styles.hostRulesBoxCompact]}>
+            <View style={styles.explanationBadge}>
+              <Text style={styles.explanationBadgeText}>{t('challenge.word.howItWorks')}</Text>
+            </View>
+            <View style={styles.explanationList}>
+              {COUNTRY_WORD_RULE_KEYS.map((rule) => (
+                <View key={rule} style={styles.explanationItem}>
+                  <Text style={styles.bulletPoint}>▸</Text>
+                  <Text
+                    style={[
+                      styles.explanationText,
+                      compact && styles.explanationTextCompact,
+                      isHostDisplay && styles.explanationTextHost,
+                    ]}
+                  >
+                    {t(rule)}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          </View>
+          {challenge.selectedPlayerName ? (
+            <View style={styles.wordStatusChip}>
+              <Text style={styles.wordStatusChipText}>
+                {t('challenge.word.waitingForName', { name: challenge.selectedPlayerName.toUpperCase() })}
+              </Text>
+            </View>
+          ) : null}
+        </ScrollView>
       );
     }
 
@@ -883,10 +1091,10 @@ const ChallengePopup = ({
       style={[
         styles.overlay,
         {
-          paddingTop: expandedInteractive ? Math.max(4, insets.top + 4) : Math.max(12, insets.top + 8),
-          paddingBottom: expandedInteractive ? Math.max(4, insets.bottom + 4) : Math.max(12, insets.bottom + 8),
-          paddingLeft: expandedInteractive ? Math.max(6, insets.left + 4) : Math.max(14, insets.left + 8),
-          paddingRight: expandedInteractive ? Math.max(6, insets.right + 4) : Math.max(14, insets.right + 8),
+          paddingTop: overlayPaddingTop,
+          paddingBottom: overlayPaddingBottom,
+          paddingLeft: overlayPaddingLeft,
+          paddingRight: overlayPaddingRight,
         },
       ]}
       pointerEvents="auto"
@@ -929,7 +1137,11 @@ const ChallengePopup = ({
                         ? t('challenge.card.typeSize')
                         : isPersonalMatchChallenge
                           ? t('challenge.card.typeMatch')
-                          : t('challenge.card.typeCountry')}
+                          : isCharadesActivity
+                            ? t('challenge.card.typeCharades')
+                            : isHiveMindActivity
+                              ? t('challenge.card.typeHiveMind')
+                              : isSynchronizedSip ? t('challenge.card.typeSyncSip') : t('challenge.card.typeCountry')}
                 </Text>
                 {challenge.landmark ? (
                   <View style={styles.landmark}>
@@ -949,52 +1161,60 @@ const ChallengePopup = ({
                   <Text style={styles.teamBadgeText}>{teamLabel}</Text>
                 </View>
               </ScrollView>
-              <View style={styles.buttonWrap}>
-                {autoAdvanceSeconds !== null ? (
-                  <View style={styles.autoAdvanceRow}>
-                    <Text style={styles.autoAdvanceText}>{t('challenge.card.nextTurnIn', { seconds: autoAdvanceSeconds })}</Text>
-                    {canComplete ? (
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={t('challenge.card.cancelAutoAdvanceLabel')}
-                        onPress={onCancelAutoAdvance}
-                        style={({ pressed }) => [
-                          styles.cancelAutoAdvanceButton,
-                          pressed && styles.completeButtonPressed,
-                        ]}
-                      >
-                        <Text style={styles.cancelAutoAdvanceText}>{t('challenge.card.cancel')}</Text>
-                      </Pressable>
-                    ) : null}
-                  </View>
-                ) : null}
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={canFinishChallenge
-                    ? (challenge.isDetour
-                      ? t('challenge.card.completeDetourLabel')
-                      : t('challenge.card.completeNextTurnLabel'))
-                    : canComplete
-                      ? t('challenge.card.completeFirstLabel')
-                      : t('challenge.card.waitingToCompleteLabel', { team: teamLabel })}
-                  disabled={!canFinishChallenge || tearing || !ready}
-                  onPress={handleComplete}
-                  style={({ pressed }) => [
-                    styles.completeButton,
-                    !canFinishChallenge && styles.completeButtonDisabled,
-                    pressed && styles.completeButtonPressed,
-                  ]}
-                >
-                  <Text style={styles.completeButtonText}>
-                    {canFinishChallenge
-                      ? (challenge.isDetour ? t('challenge.card.continueDetour') : t('challenge.card.nextTurn'))
-                      : canComplete && isPersonalMatchChallenge ? t('challenge.card.inProgress') : waitsForSign ? t('challenge.card.theAnswer') : t('challenge.card.watching')}
-                  </Text>
-                  {canFinishChallenge || waitsForSign ? null : (
-                    <Text style={styles.completeButtonSubText}>{canComplete ? t('challenge.card.finishChallenge') : t('challenge.card.waitingFor', { team: teamLabel })}</Text>
-                  )}
-                </Pressable>
-              </View>
+              {!isSipHostDisplay && (
+                <View style={styles.buttonWrap}>
+                  {autoAdvanceSeconds !== null ? (
+                    <View style={styles.autoAdvanceRow}>
+                      <Text style={styles.autoAdvanceText}>{t('challenge.card.nextTurnIn', { seconds: autoAdvanceSeconds })}</Text>
+                      {canComplete ? (
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={t('challenge.card.cancelAutoAdvanceLabel')}
+                          onPress={onCancelAutoAdvance}
+                          style={({ pressed }) => [
+                            styles.cancelAutoAdvanceButton,
+                            pressed && styles.completeButtonPressed,
+                          ]}
+                        >
+                          <Text style={styles.cancelAutoAdvanceText}>{t('challenge.card.cancel')}</Text>
+                        </Pressable>
+                      ) : null}
+                    </View>
+                  ) : null}
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={canFinishChallenge
+                      ? (party?.onShowResultSign
+                        ? t('challenge.card.showResultLabel')
+                        : (challenge.isDetour
+                          ? t('challenge.card.completeDetourLabel')
+                          : t('challenge.card.completeNextTurnLabel')))
+                      : canComplete
+                        ? t('challenge.card.completeFirstLabel')
+                        : t('challenge.card.waitingToCompleteLabel', { team: teamLabel })}
+                    disabled={!canFinishChallenge || tearing || !ready}
+                    onPress={handleComplete}
+                    style={({ pressed }) => [
+                      styles.completeButton,
+                      !canFinishChallenge && styles.completeButtonDisabled,
+                      pressed && styles.completeButtonPressed,
+                    ]}
+                  >
+                    <Text style={styles.completeButtonText}>
+                      {canFinishChallenge
+                        ? (party?.onShowResultSign
+                          ? t('challenge.card.showResult')
+                          : (challenge.isDetour ? t('challenge.card.continueDetour') : t('challenge.card.nextTurn')))
+                        : canComplete && (isPersonalMatchChallenge || isCharadesActivity || isHiveMindActivity || isSynchronizedSip)
+                          ? t('challenge.card.inProgress')
+                          : waitsForSign ? t('challenge.card.theAnswer') : t('challenge.card.watching')}
+                    </Text>
+                    {canFinishChallenge || waitsForSign ? null : (
+                      <Text style={styles.completeButtonSubText}>{canComplete ? t('challenge.card.finishChallenge') : t('challenge.card.waitingFor', { team: teamLabel })}</Text>
+                    )}
+                  </Pressable>
+                </View>
+              )}
               </View>
               <SantaHat width={52} rotate={-22} style={{ left: -18, top: -20 }} />
             </Animated.View>
@@ -1004,7 +1224,7 @@ const ChallengePopup = ({
               style={[styles.bodyWrap, tearBodyStyle]}
             >
               <View pointerEvents="none" style={[styles.bodyShadow, expandedInteractive && styles.bodyShadowExpanded]} />
-              <View style={[styles.body, compact && styles.bodyCompact, expandedInteractive && styles.bodyExpanded, isResultCard && !isPartyActivity && styles.bodyFlush]}>
+              <View style={[styles.body, compact && styles.bodyCompact, expandedInteractive && styles.bodyExpanded, usesWordResult && styles.bodyFlush]}>
               <SnowCap />
               {isResultCard ? null : (
                 <View style={styles.bodyHeader}>
@@ -1023,7 +1243,7 @@ const ChallengePopup = ({
                   ) : null}
                 </View>
               )}
-              {isResultCard && !isGeoGuessrChallenge && !isSizeItUpChallenge && !isPartyActivity ? renderResult() : isGeoGuessrChallenge ? (
+              {usesWordResult ? renderResult() : isGeoGuessrChallenge ? (
                 <GeoGuessrDuelView
                   resultBand={resultBand}
                   key={geoRoundId || challengeKey}
@@ -1068,9 +1288,12 @@ const ChallengePopup = ({
                 <QuizView key={challenge.quizRoundId} challenge={challenge} canComplete={canComplete && ready}
                   gamePieces={gamePieces} hidden={Boolean(party?.large)} onChallengeAction={onChallengeAction} teamLabel={teamLabel} />
               ) : isPartyActivity ? (
-                <PartyActivityView key={challenge.activityRoundId} challenge={challenge}
-                  canComplete={canComplete && ready} canFinalizeTimeout={canFinalizeTimeout}
-                  isHostScreen={party?.large} getNow={getNow} missionCode={missionCode} onAction={onChallengeAction} />
+                <PartyActivityView key={challenge.activityRoundId} activeTeamId={activeTeamId} challenge={challenge}
+                  canComplete={canComplete} canVote={isTeamLeader && canFinalizeTimeout} ready={ready}
+                  compact={compact} gamePieces={gamePieces} isHostScreen={isHostDisplay}
+                  localTeamId={localTeamId} missionCode={missionCode} multiplayerEnabled={multiplayerEnabled}
+                  onAction={onChallengeAction} remainingSeconds={remainingSeconds}
+                  teamMembers={teamMembers} />
               ) : isCountryWordChallenge ? renderCountryWordContent() : (
                 <>
                   {/* Only the text scrolls, so the outcome buttons stay on screen on a small phone. */}
@@ -1161,9 +1384,21 @@ const ChallengePopup = ({
           {isExplaining && (
             <View style={styles.explanationOverlay} pointerEvents="auto">
               <View style={styles.explanationDim} />
-              <View style={[styles.explanationModalWrap, compact && styles.explanationModalWrapCompact]}>
+              <View
+                style={[
+                  styles.explanationModalWrap,
+                  compact && styles.explanationModalWrapCompact,
+                  isHostDisplay && styles.explanationModalWrapHost,
+                ]}
+              >
                 <View style={styles.explanationShadow} />
-                <View style={[styles.explanationCard, compact && styles.explanationCardCompact]}>
+                <View
+                  style={[
+                    styles.explanationCard,
+                    compact && styles.explanationCardCompact,
+                    isHostDisplay && styles.explanationCardHost,
+                  ]}
+                >
                   <View style={styles.explanationHeader}>
                     <View style={styles.explanationBadge}>
                       <Text style={styles.explanationBadgeText}>{t('challenge.word.rules')}</Text>
@@ -1175,35 +1410,31 @@ const ChallengePopup = ({
                     </Text>
                   </View>
 
-                  <Text style={[styles.explanationTitle, compact && styles.explanationTitleCompact]}>
+                  <Text
+                    style={[
+                      styles.explanationTitle,
+                      compact && styles.explanationTitleCompact,
+                      isHostDisplay && styles.explanationTitleHost,
+                    ]}
+                  >
                     {t('challenge.word.whatToDo')}
                   </Text>
 
-                  <View style={styles.explanationList}>
-                    <View style={styles.explanationItem}>
-                      <Text style={styles.bulletPoint}>▸</Text>
-                      <Text style={[styles.explanationText, compact && styles.explanationTextCompact]}>
-                        {t('challenge.word.ruleDescribe')}
-                      </Text>
-                    </View>
-                    <View style={styles.explanationItem}>
-                      <Text style={styles.bulletPoint}>▸</Text>
-                      <Text style={[styles.explanationText, compact && styles.explanationTextCompact]}>
-                        {t('challenge.word.ruleNoPart')}
-                      </Text>
-                    </View>
-                    <View style={styles.explanationItem}>
-                      <Text style={styles.bulletPoint}>▸</Text>
-                      <Text style={[styles.explanationText, compact && styles.explanationTextCompact]}>
-                        {t('challenge.word.ruleNoRhyme')}
-                      </Text>
-                    </View>
-                    <View style={styles.explanationItem}>
-                      <Text style={styles.bulletPoint}>▸</Text>
-                      <Text style={[styles.explanationText, compact && styles.explanationTextCompact]}>
-                        {t('challenge.word.ruleBeatClock')}
-                      </Text>
-                    </View>
+                  <View style={[styles.explanationList, isHostDisplay && styles.explanationListHost]}>
+                    {COUNTRY_WORD_RULE_KEYS.map((rule) => (
+                      <View key={rule} style={styles.explanationItem}>
+                        <Text style={[styles.bulletPoint, isHostDisplay && styles.bulletPointHost]}>▸</Text>
+                        <Text
+                          style={[
+                            styles.explanationText,
+                            compact && styles.explanationTextCompact,
+                            isHostDisplay && styles.explanationTextHost,
+                          ]}
+                        >
+                          {t(rule)}
+                        </Text>
+                      </View>
+                    ))}
                   </View>
 
                   <View style={styles.explanationFooter}>
@@ -1211,6 +1442,22 @@ const ChallengePopup = ({
                       <Text style={styles.countdownBadgeLabel}>{t('challenge.word.revealsIn')}</Text>
                       <Text style={styles.countdownBadgeNumber}>{explanationSeconds}s</Text>
                     </View>
+                    {canDismissExplanation ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={t('challenge.word.skipInstructionsLabel')}
+                        disabled={!ready || dismissingExplanation}
+                        onPress={handleDismissExplanation}
+                        style={({ pressed }) => [
+                          styles.explanationDismissButton,
+                          compact && styles.explanationDismissButtonCompact,
+                          (!ready || dismissingExplanation) && styles.completeButtonDisabled,
+                          pressed && ready && !dismissingExplanation && styles.completeButtonPressed,
+                        ]}
+                      >
+                        <Text style={styles.explanationDismissText}>{t('challenge.word.skip')}</Text>
+                      </Pressable>
+                    ) : null}
                   </View>
                 </View>
               </View>
@@ -1782,6 +2029,55 @@ const styles = StyleSheet.create({
     lineHeight: 36,
     textAlign: 'center',
   },
+  countdownHost: {
+    marginTop: 14,
+    fontSize: 52,
+    lineHeight: 62,
+  },
+  wordWatchScrollContent: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    paddingVertical: 4,
+  },
+  wordWatchTitle: {
+    textAlign: 'center',
+  },
+  wordWatchPrompt: {
+    textAlign: 'center',
+  },
+  hostRulesBox: {
+    marginTop: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    backgroundColor: '#FAF3E0',
+    borderRadius: 10,
+    borderWidth: 3,
+    borderColor: '#111111',
+    alignItems: 'flex-start',
+  },
+  hostRulesBoxCompact: {
+    marginTop: 8,
+    paddingVertical: 7,
+    paddingHorizontal: 10,
+    borderWidth: 2,
+  },
+  wordStatusChip: {
+    alignSelf: 'center',
+    marginTop: 12,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    backgroundColor: '#FAF3E0',
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: '#111111',
+  },
+  wordStatusChipText: {
+    color: '#2C3E50',
+    fontFamily: 'dogicapixelbold',
+    fontSize: 8,
+    textAlign: 'center',
+    textTransform: 'uppercase',
+  },
   wordActionButtonTight: {
     marginTop: 8,
   },
@@ -1895,6 +2191,11 @@ const styles = StyleSheet.create({
     maxWidth: 440,
     maxHeight: '96%',
   },
+  explanationModalWrapHost: {
+    width: '92%',
+    maxWidth: 560,
+    maxHeight: '94%',
+  },
   explanationShadow: {
     position: 'absolute',
     top: 6,
@@ -1916,6 +2217,10 @@ const styles = StyleSheet.create({
   explanationCardCompact: {
     paddingVertical: 10,
     paddingHorizontal: 14,
+  },
+  explanationCardHost: {
+    paddingVertical: 18,
+    paddingHorizontal: 22,
   },
   explanationHeader: {
     flexDirection: 'row',
@@ -1956,9 +2261,18 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 16,
   },
+  explanationTitleHost: {
+    marginTop: 10,
+    fontSize: 16,
+    lineHeight: 22,
+  },
   explanationList: {
     marginTop: 8,
     gap: 4,
+  },
+  explanationListHost: {
+    marginTop: 10,
+    gap: 7,
   },
   explanationItem: {
     flexDirection: 'row',
@@ -1971,6 +2285,10 @@ const styles = StyleSheet.create({
     fontSize: 9,
     lineHeight: 14,
   },
+  bulletPointHost: {
+    fontSize: 11,
+    lineHeight: 18,
+  },
   explanationText: {
     flex: 1,
     color: '#111111',
@@ -1982,9 +2300,38 @@ const styles = StyleSheet.create({
     fontSize: 8,
     lineHeight: 12,
   },
+  explanationTextHost: {
+    fontSize: 11,
+    lineHeight: 18,
+  },
   explanationFooter: {
     marginTop: 10,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+  },
+  explanationDismissButton: {
+    paddingVertical: 7,
+    paddingHorizontal: 14,
+    backgroundColor: '#1BA39C',
+    borderRadius: 6,
+    borderWidth: 2,
+    borderBottomWidth: 4,
+    borderColor: '#111111',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  explanationDismissButtonCompact: {
+    paddingVertical: 5,
+    paddingHorizontal: 12,
+  },
+  explanationDismissText: {
+    color: '#111111',
+    fontFamily: 'dogicapixelbold',
+    fontSize: 9,
+    textTransform: 'uppercase',
   },
   countdownBadge: {
     flexDirection: 'row',

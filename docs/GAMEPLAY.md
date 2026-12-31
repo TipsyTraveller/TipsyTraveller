@@ -49,8 +49,11 @@ most recently selected variants for that duration while alternatives remain.
 - Finishing bonuses are 30, 15, and 5 for first, second, and third.
 - Challenge points are added separately. Guess the Country Word, Match Your
   Teammate and Quiz award 10 for success. In Christmas rooms, ordinary country
-  cards, charades, Blinde Synchroon-Slok and Hive Mind also award 10 for success.
-  GeoGuessr awards 15 to the winning team. Size It Up awards no points.
+  cards and Blinde Synchroon-Slok award 10 for success, Hive Mind awards 10 when
+  matched within 3 attempts (0 afterwards), while charades converts the remaining
+  seconds on the 30-second timer into points.
+  GeoGuessr awards 15 to the winning team. Size It Up awards 10 for success when
+  played at the end of the Christmas detour.
 - Christmas standings use total points, with finish order breaking ties once teams
   have finished. The finish bonus is included in the total.
 - Rolls never overshoot the finish. Landing at the finish marks the team done without
@@ -121,11 +124,14 @@ closest unfinished opponent, has reached leg 2, and is not moving to the finish.
 Eligible rolls use a deterministic 38% check based on the synchronized action ID;
 the same team has a three-turn cooldown.
 
-Christmas allows one barrier per game, before any team finishes. It can stop a
-team rolling from the final five legs when every opponent is outside those legs and
-the closest one is at least four legs behind. The existing timed challenge and
-detour choices apply. The Christmas detour rejoins at the next main-route stop via
-two local checkpoints.
+Christmas allows one barrier per game, between Ukraine and Moldova, before any
+team finishes. The team can complete the roadblock challenge or take a detour
+that rejoins in Moldova. The detour has one to four checkpoints depending on the
+gap to the closest unfinished opponent. A team that lands on a checkpoint plays
+its challenge and records the result before passing the turn. Checkpoint
+challenges award zero points regardless of the result. In Moldova, the team
+plays its regular landing challenge and can earn points. A successful Size It Up
+round there after a detour earns 10 points.
 
 In regular rooms the synchronized `roadblock` event stores one hard challenge and a
 validated two-country detour outside the room itinerary. Ordered candidate pairs must progress
@@ -137,13 +143,14 @@ removes the barrier, passes play to the next team, and lets the affected team re
 the original route on its next turn. Choosing the detour, or timing out, stores a
 per-team detour and immediately passes play to the next team.
 
-On each later turn, a detouring team rolls normally and advances that many of the
-three detour legs: the two temporary countries and the rejoin destination. Landing
-on a temporary country opens its standard challenge; completing it ends that turn.
+On each later turn, a detouring team rolls normally and advances that many detour
+legs. In regular rooms the detour runs through two temporary countries to the
+rejoin destination. Landing on a temporary country opens its standard challenge.
+Completing it ends that turn.
 A sufficiently high roll may skip a temporary country or complete the entire detour
 in one turn. Temporary stops do not change the immutable route or award route
 points. Canonical progress is committed only when the team reaches the stop
-immediately beyond the barricade, without an additional ordinary landing challenge.
+immediately beyond the barricade. In regular rooms that arrival ends the turn.
 The per-team detour remains canonical while other teams take their turns.
 
 ## Ownership rules

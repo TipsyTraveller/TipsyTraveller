@@ -1,7 +1,7 @@
 import { useCallback, useEffect } from 'react';
 import { ref, runTransaction } from 'firebase/database';
 import { db } from '../../../firebaseConfig';
-import { closeGift, finishIntro, placeBet, startCardTimer, stepParty } from '../party';
+import { closeGift, finishIntro, placeBet, showResultSignForTurn, startCardTimer, stepParty } from '../party';
 
 /** The host advances party gifts. Challenge result transactions also settle bets. */
 export default function useParty({ enabled, gameID, gameplay, isHost, teamMembers }) {
@@ -23,6 +23,7 @@ export default function useParty({ enabled, gameID, gameplay, isHost, teamMember
     )), [gameplay?.sessionId, gameplay?.turnNumber, write]),
     endIntro: useCallback(() => write(finishIntro), [write]),
     startTimer: useCallback(() => write(startCardTimer), [write]),
+    showResultSign: useCallback(() => write(showResultSignForTurn), [write]),
     confirmGift: useCallback((number) => write((current) => closeGift(current, number)), [write]),
   };
 }

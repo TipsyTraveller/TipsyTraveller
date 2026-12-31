@@ -4,7 +4,9 @@ import { get, onValue, ref, update } from 'firebase/database';
 import { db } from '../../../firebaseConfig';
 import { loadChristmasRoomSnapshot } from '../christmas/christmasPlanStorage';
 import { getTeamLabel } from '../../GameScreen/constants/gamePieces';
-import { MODEL_OPTIONS } from '../../GameScreen/constants/modelOptions';
+import { isChristmasGame } from '../../GameScreen/constants/christmasEvent';
+import { getModelOptionsForGame } from '../../GameScreen/constants/modelOptions';
+import { isTeamNameValidForGame } from '../../CharacterSelection/teamName';
 import { roomRulesFromSettings } from '../../GameScreen/constants/roomRules';
 import { joinRoomTransaction, restoreHostConnection, startCharacterSelection } from '../../Lobby/lobbyService';
 import { ALL_TEAM_KEYS, findPlayerByDevice, getLobbyReadiness } from '../../Lobby/lobbyState';
@@ -67,13 +69,23 @@ const startWhenReady = async (players, deviceID) => {
   await startCharacterSelection({ gameID: TEST_ROOM, hostDeviceID: deviceID });
 };
 
+const CHRISTMAS_TEST_TEAM_NAMES = ['Rendieren', 'Elfen', 'Kerstballen'];
+
 const pickVehicle = async (game, deviceID) => {
   const players = (await get(ref(db, `players/${TEST_ROOM}`))).val();
   const own = findPlayerByDevice(players, deviceID);
   if (!own?.player.isLeader || game.teamModels?.[own.teamKey]) return;
+  const modelOptions = getModelOptionsForGame(game);
+  const teamIndex = ALL_TEAM_KEYS.indexOf(own.teamKey);
+  const existingTeamName = game.teamNames?.[own.teamKey];
+  const teamName = isTeamNameValidForGame(game, existingTeamName)
+    ? existingTeamName
+    : (isChristmasGame(game)
+      ? CHRISTMAS_TEST_TEAM_NAMES[teamIndex % CHRISTMAS_TEST_TEAM_NAMES.length]
+      : getTeamLabel(game, own.teamKey));
   await update(ref(db, `games/${TEST_ROOM}`), {
-    [`teamModels/${own.teamKey}`]: MODEL_OPTIONS[ALL_TEAM_KEYS.indexOf(own.teamKey)].id,
-    [`teamNames/${own.teamKey}`]: getTeamLabel(game, own.teamKey),
+    [`teamModels/${own.teamKey}`]: modelOptions[teamIndex % modelOptions.length].id,
+    [`teamNames/${own.teamKey}`]: teamName,
   });
 };
 

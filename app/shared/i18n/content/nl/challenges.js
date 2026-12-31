@@ -56,6 +56,8 @@ export default {
   'If the story is boring, take 1 sip.': 'Is het verhaal saai? Neem 1 slok.',
 
   // Roadblock cards (roadblocks.js)
+  'Team At': 'Team Atje',
+  'The whole team downs their drink in one go. Everyone finishes in one shot to clear the roadblock.': 'Het hele team drinkt zijn glas in één keer leeg. Iedereen drinkt het in één teug uit om de wegversperring te doorbreken.',
   'Border Blitz': 'Grensblitz',
   'Name 8 European countries in 12 seconds. No country already on your route may be used.': 'Noem 8 Europese landen in 12 seconden. Landen die al op jullie route liggen, tellen niet.',
   'Capital Chain': 'Hoofdstedenketting',

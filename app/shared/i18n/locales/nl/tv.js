@@ -20,6 +20,11 @@ export default {
     copy: 'Tik op {button} en typ deze code:',
     browser: 'Geen app? Scan en speel in de browser.',
   },
+  fullscreen: {
+    enter: 'Volledig scherm',
+    exit: 'Volledig scherm sluiten',
+    label: 'VOLLEDIG SCHERM',
+  },
   screen: {
     ready: 'TV KLAAR',
     castFailed: 'Casten lukt nu niet. Typ de code van de kamer.',

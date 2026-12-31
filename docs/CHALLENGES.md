@@ -62,8 +62,11 @@ skip fixed Christmas assignments for this challenge.
 The action ID deterministically selects both explainer and secret word.
 
 The active leader device runs `intro → playing → result`: pass the phone, press
-`START`, show a seven-second explanation overlay while the timer runs, then reveal
-the secret for the remaining time. Other clients never receive a secret-display UI.
+`START`, show a 15-second dismissible explanation overlay on both the active phone
+and the host screen (with a `SKIP` button to reveal early), then reveal the secret
+word on the active phone and run the full 30-second guessing timer. Other clients
+and the host screen show the instructions and countdown without ever receiving a
+secret-display UI.
 The synchronized round snapshots `resolvedPenaltySips`. The result is `guessed`,
 `failed`, or `timeout`. A correct guess awards 10 points and assigns the resolved
 sips to everyone on the active team except the describer. Failure or timeout
@@ -114,7 +117,8 @@ games follow the same sequence without Firebase.
 ## Size It Up
 
 Every bundled country includes `size-it-up` (`type: sizeItUp`) as a normal
-single-team landing challenge. It is never selected for a Roadside Duel or detour.
+single-team landing challenge. It can be played on rejoining the main route in
+Moldova after the Christmas detour.
 The active team sees one deterministic cross-category comparison from a versioned
 32-round travel pool pairing different item types across animals, vehicles, objects,
 and landmarks. Previously used comparisons are excluded until the pool is exhausted.
@@ -156,6 +160,9 @@ prevents repeats during one session. Result, score, and drink changes are commit
 atomically and idempotently; any connected client may finalize an expired guess.
 The challenge is excluded from Roadside Duels, roadblocks, and detour stops.
 A fixed Christmas assignment is skipped when the team has fewer than two players.
+In Christmas rooms, all four options change positions between the secret answer
+and the team guess. The round snapshots the guess order so it survives reconnects.
+The default Christmas plan schedules two Team Match stops per team.
 
 ## Quiz
 
@@ -173,19 +180,38 @@ close once the leader answers and settle when the result is committed.
 
 ## Christmas party activities
 
-The active leader hands the phone to the named performer for charades. The word
-appears on that phone after reveal. A separate start action begins a 30-second
-countdown on the phone and TV. A successful guess awards 10 points. A miss or
-timeout awards zero. A team that passes the scheduled stop does not play its
-charades card: nothing is carried over to the finish.
+The active leader hands the phone to the named performer for charades. Once the
+performer taps ready, the secret word appears on that phone and a synchronized
+30-second countdown begins on the phone and TV. Tapping "Woord geraden" before
+the timer expires converts the remaining seconds into points. When the timer
+runs out, the round fails automatically and awards zero. A team that passes the
+scheduled stop does not play its charades card: nothing is carried over to the
+finish.
 
-For Blinde Synchroon-Slok the TV shows 15 seconds. The other teams judge whether
-everyone sipped and set down their glasses within one second of each other. The
-leader records the verdict. The ledger records one sip per player, plus one if
-the team missed. Hive Mind names a player from another team on the phone and
-TV to supply the category. It rotates to another player on a retry. Each miss
-adds one sip per player, and the leader can stop or attempt another answer.
-Both award 10 points for success and zero points for failure.
+For Blinde Synchroon-Slok the active leader starts a shared 15-second countdown.
+The TV displays the countdown while the active team counts silently with eyes
+closed, takes one sip, and sets down their glasses. After the countdown each
+opposing team leader votes yes if at most one second passed between the first and
+last glass touching down. The active team sees each vote and any changes. The
+jury can discuss and change its votes while the outcome is open. Changing a vote
+clears its confirmation and any agreement to accept a split. The round resolves
+when both leaders confirm matching votes or both explicitly accept the split
+verdict. Two confirmed yes votes award 10 points. An accepted split or two no
+votes award zero points and add one extra sip per active player, on top of the sip
+taken during the round. The host screen is a read-only display. This round uses jury
+votes in place of party bets.
+
+Hive Mind names a player from another team on the phone and TV to supply a
+category while the active team tries to say a matching word (at least two
+matching answers) simultaneously. On a miss, every active teammate drinks one
+sip first and a new opposing player is named for the next category; the team
+cannot quit early and continues until it matches. Matching within 3 attempts
+awards 10 points (`completed`); taking more than 3 attempts awards zero points
+(`failed`). Party bets close after the first miss. In Christmas rooms, each team
+plays Hive Mind once—on its planned Hive Mind stop or by upgrading an earlier
+ordinary text challenge—and is never forced to play it at the finish if it
+never landed on one. A planned Hive Mind stop that comes after the upgrade
+becomes an ordinary card.
 
 Slokken op temperatuur loads the current temperature for the planned city from
 Open-Meteo, rounds it to a whole degree, and freezes it for the round. The

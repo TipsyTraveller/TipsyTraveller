@@ -2,8 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMultiplayerHarness } from '../scripts/test-support/multiplayerHarness.mjs';
 import {
-  getChallengeIdForStop, getPersonalMatchRound, getTargetedChallengeRound, normalizeTargetedChallengeRound,
+  COUNTRY_WORD_EXPLANATION_SECONDS,
+  getChallengeIdForStop, getPersonalMatchRound, getTargetedChallengeRound,
+  normalizeTargetedChallengeRound, selectTeamTargetPlayer,
 } from '../app/GameScreen/constants/challenges.js';
+import { resolveLandingChallenge } from '../app/GameScreen/landingChallenge.js';
 import { DEFAULT_COUNTRY_STOPS } from '../app/GameScreen/constants/countryStops.js';
 
 for (const type of ['sizeItUp', 'countryWordGuess', 'personalMatch']) {
@@ -144,4 +147,154 @@ test('existing broken text rounds recover without reopening completed results or
     assert.equal(normalizeTargetedChallengeRound(card, completed), completed);
   }
   assert.equal(normalizeTargetedChallengeRound({ ...card, type: 'personalMatch' }, broken), broken);
+});
+
+test('Describe the Word and Match Your Teammate share fair per-team player distribution across roles and sessions', () => {
+  const players = [
+    { playerId: 'p0', name: 'Anna' },
+    { playerId: 'p1', name: 'Bram' },
+    { playerId: 'p2', name: 'Cleo' },
+  ];
+
+  // Across mixed roles (describer, respondent, performer, captain), nobody repeats until all teammates had a turn.
+  let targetCursors = {};
+  const sequence = ['describer', 'respondent', 'performer', 'captain', 'describer', 'respondent'];
+  const picks = [];
+  for (const role of sequence) {
+    const pick = selectTeamTargetPlayer({
+      players, teamId: 'team1', role, targetCursors, sessionId: 'session-fair-1',
+    });
+    assert.ok(pick);
+    picks.push({ role, id: pick.selectedPlayer.playerId });
+    targetCursors = pick.nextTargetCursors;
+  }
+
+  // First 3 rounds (Describe the Word, Match Your Teammate, Charades) must hit all 3 distinct teammates.
+  assert.equal(new Set(picks.slice(0, 3).map((entry) => entry.id)).size, 3);
+  // After 6 rounds, every teammate has been picked exactly twice overall.
+  for (const player of players) {
+    assert.equal(picks.filter((entry) => entry.id === player.playerId).length, 2);
+  }
+  // Neither Describe the Word nor Match Your Teammate repeats the same player twice.
+  const describers = picks.filter((entry) => entry.role === 'describer').map((entry) => entry.id);
+  const respondents = picks.filter((entry) => entry.role === 'respondent').map((entry) => entry.id);
+  assert.equal(new Set(describers).size, 2);
+  assert.equal(new Set(respondents).size, 2);
+  // No back-to-back repeats for a 3-player team.
+  for (let index = 1; index < picks.length; index += 1) {
+    assert.notEqual(picks[index].id, picks[index - 1].id);
+  }
+
+  // For a 2-player team alternating word & personalMatch, both players get each role once and 2 turns total.
+  const duo = players.slice(0, 2);
+  let duoCursors = {};
+  const duoPicks = [];
+  for (const role of ['describer', 'respondent', 'describer', 'respondent']) {
+    const pick = selectTeamTargetPlayer({
+      players: duo, teamId: 'team1', role, targetCursors: duoCursors, sessionId: 'session-duo',
+    });
+    duoPicks.push({ role, id: pick.selectedPlayer.playerId });
+    duoCursors = pick.nextTargetCursors;
+  }
+  assert.notEqual(duoPicks[0].id, duoPicks[1].id);
+  assert.equal(new Set(duoPicks.filter((e) => e.role === 'describer').map((e) => e.id)).size, 2);
+  assert.equal(new Set(duoPicks.filter((e) => e.role === 'respondent').map((e) => e.id)).size, 2);
+
+  // Across different sessions, the first player is not always Anna (p0).
+  const firstPlayers = new Set();
+  for (let session = 0; session < 30; session += 1) {
+    const pick = selectTeamTargetPlayer({
+      players, teamId: 'team1', role: 'describer', targetCursors: {}, sessionId: `session-${session}`,
+    });
+    firstPlayers.add(pick.selectedPlayer.playerId);
+  }
+  assert.deepEqual([...firstPlayers].sort(), ['p0', 'p1', 'p2']);
+
+  // Legacy numeric `${teamId}:${role}` cursors migrate cleanly without repeating index 0.
+  const migrated = selectTeamTargetPlayer({
+    players, teamId: 'team1', role: 'respondent', targetCursors: { 'team1:describer': 1 }, sessionId: '',
+  });
+  assert.equal(migrated.selectedPlayer.playerId, 'p1');
+});
+
+test('resolveLandingChallenge rotates players fairly between Describe the Word and Match Your Teammate', () => {
+  const stops = DEFAULT_COUNTRY_STOPS.slice(0, 4);
+  const players = [
+    { playerId: 'p0', name: 'Anna' },
+    { playerId: 'p1', name: 'Bram' },
+    { playerId: 'p2', name: 'Cleo' },
+  ];
+  const scenario = {
+    schemaVersion: 1,
+    stops: [
+      { stopId: stops[1].id, challengeId: 'guess-country-word', content: {} },
+      { stopId: stops[2].id, challengeId: 'personal-match', content: {} },
+      { stopId: stops[3].id, challengeId: 'guess-country-word', content: {} },
+    ],
+  };
+
+  let current = { sessionId: 'sess-landing-fair', teamProgress: {}, targetCursors: {} };
+  const picked = [];
+  for (const stopIndex of [1, 2, 3]) {
+    const landing = resolveLandingChallenge({
+      betaScenario: scenario,
+      actionId: `action-${stopIndex}`,
+      current,
+      difficulty: 'medium',
+      monumentPool: [],
+      players,
+      requiredTeamIds: ['team1'],
+      routeStops: stops,
+      startedAt: 1000,
+      stopIndex,
+      teamId: 'team1',
+      fromLeg: stopIndex - 1,
+      timerPace: 'relaxed',
+    });
+    picked.push(landing.challengeRound.selectedPlayerName);
+    current = { ...current, ...landing.history };
+  }
+  // Describe the Word -> Match Your Teammate -> Describe the Word picks all 3 teammates once each.
+  assert.deepEqual([...picked].sort(), ['Anna', 'Bram', 'Cleo']);
+});
+
+test('countryWordGuess schedules full guessing window after explanation and supports dismissing instructions', async () => {
+  const h = createMultiplayerHarness();
+  await h.land('countryWordGuess');
+  assert.equal(await h.client().updateChallenge('start'), true);
+
+  const started = h.room.gameplay.challengeRound;
+  assert.equal(started.stage, 'playing');
+  assert.equal(started.guessStartedAt, started.startedAt + COUNTRY_WORD_EXPLANATION_SECONDS * 1000);
+  assert.equal(COUNTRY_WORD_EXPLANATION_SECONDS, 15);
+
+  // Rival team cannot dismiss instructions, even if hostDeviceID belongs to a rival player.
+  h.room.hostDeviceID = 'team2-phone';
+  h.advance(3000);
+  assert.equal(await h.client('team2').updateChallenge('dismissInstructions'), false);
+  assert.equal(h.room.gameplay.challengeRound.guessStartedAt, started.guessStartedAt);
+
+  // Active team leader can dismiss instructions early and gets the full guessing duration from that moment.
+  assert.equal(await h.client('team1').updateChallenge('dismissInstructions'), true);
+  const dismissedAt = h.room.gameplay.challengeRound.guessStartedAt;
+  assert.equal(dismissedAt, started.startedAt + 3000);
+  assert.equal(await h.client('team1').updateChallenge('dismissInstructions'), false, 'second dismiss is a no-op');
+
+  // Timeout is rejected before dismissedAt + durationSeconds, then accepted at deadline.
+  h.setTime(dismissedAt + started.durationSeconds * 1000 - 1);
+  assert.equal(await h.client().updateChallenge('timeout'), false);
+  h.advance(1);
+  assert.equal(await h.client().updateChallenge('timeout'), true);
+});
+
+test('countryWordGuess dedicated host screen can dismiss instructions for the room', async () => {
+  const h = createMultiplayerHarness();
+  h.room.hostDeviceID = 'host-laptop';
+  await h.land('countryWordGuess');
+  assert.equal(await h.client('team1').updateChallenge('start'), true);
+  const startedAt = h.room.gameplay.challengeRound.startedAt;
+
+  h.advance(4000);
+  assert.equal(await h.client('host', 'host-laptop').updateChallenge('dismissInstructions'), true);
+  assert.equal(h.room.gameplay.challengeRound.guessStartedAt, startedAt + 4000);
 });

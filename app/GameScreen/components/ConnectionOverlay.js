@@ -7,6 +7,7 @@ const ConnectionOverlay = ({
   activeLeader,
   canClaimHost = false,
   castButton = null,
+  fullscreenButton = null,
   isConnected,
   isHost,
   isLoading,
@@ -87,6 +88,7 @@ const ConnectionOverlay = ({
           </View>
         )}
         {castButton}
+        {fullscreenButton}
         <Pressable
           accessibilityLabel={t('hud.connection.menuA11y')}
           accessibilityRole="button"

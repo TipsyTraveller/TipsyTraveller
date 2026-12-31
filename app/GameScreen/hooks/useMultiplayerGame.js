@@ -32,6 +32,7 @@ import {
 } from '../gameplayState';
 import {
   COUNTRY_WORD_CHALLENGE_TYPE,
+  COUNTRY_WORD_EXPLANATION_SECONDS,
   GEO_GUESSR_CHALLENGE_TYPE,
   getChallengeForStop,
   getChallengeIdForStop,
@@ -39,11 +40,11 @@ import {
   getCountryWordRound,
   getResolvedPenaltySips,
   getTeamPlayers,
-  getTargetCursorKey,
   getTargetedChallengeRound,
   isBotOnlyTeam,
   normalizeTargetedChallengeRound,
   PERSONAL_MATCH_CHALLENGE_TYPE,
+  selectTeamTargetPlayer,
   SIZE_IT_UP_CHALLENGE_TYPE,
 } from '../constants/challenges';
 import { evaluatePersonalMatchGuess } from '../constants/personalMatch';
@@ -71,8 +72,14 @@ import { applyButlerVerdict, getButlerPoints, getPendingButlerTask, isButlerRoun
 import { resolveLandingChallenge } from '../landingChallenge';
 import { QUIZ_CHALLENGE_TYPE } from '../constants/quiz';
 import { applyQuizAction } from '../quizRound';
-import { PARTY_ACTIVITY_TYPE } from '../constants/partyActivities';
-import { applyPartyActivityAction, getOrdinaryChristmasPoints, hasFinishAssignment, hasPartyActivityLanding } from '../partyActivity';
+import { HIVE_MIND, PARTY_ACTIVITY_TYPE, SYNCHRONIZED_SIP } from '../constants/partyActivities';
+import {
+  applyPartyActivityAction,
+  getHiveCategoryPicker,
+  getOrdinaryChristmasPoints,
+  hasFinishAssignment,
+  hasPartyActivityLanding,
+} from '../partyActivity';
 import {
   getBestGeoTeamGuesses,
   getGeoPhotoDeadline,
@@ -298,13 +305,30 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
       if (!current?.teamProgress || current.sessionId !== gameplay.sessionId) return undefined;
       const teamProgress = normalizeTeamProgressDrinks(current.teamProgress, liveTeamMembers);
       const careerCounters = normalizeCareerCounters(current.careerCounters, liveTeamMembers);
-      const challengeRound = current.phase === 'challenge'
+      let challengeRound = current.phase === 'challenge'
         ? normalizeTargetedChallengeRound(getChallengeForStop(
             current.challengeStopData ? 0 : current.challengeStop,
             current.challengeStopData ? [current.challengeStopData] : routeModel.countryStops,
             current.challengeId
           ), current.challengeRound)
         : current.challengeRound;
+      if (
+        current.phase === 'challenge'
+        && challengeRound?.type === PARTY_ACTIVITY_TYPE
+        && challengeRound.activityKind === HIVE_MIND
+        && challengeRound.stage !== 'result'
+        && !challengeRound.hiveCategoryPicker
+      ) {
+        const hiveCategoryPicker = getHiveCategoryPicker({
+          teamMembers: liveTeamMembers,
+          teamIds: getRequiredTeamIds(gameDataRef.current),
+          teamId: current.activeTeamId,
+          offset: challengeRound.hiveMisses || 0,
+        });
+        if (hiveCategoryPicker) {
+          challengeRound = { ...challengeRound, hiveCategoryPicker };
+        }
+      }
       // RTDB omits empty arrays. Challenge history readers already default missing lists to [].
       if (
         isStructurallyEqual(teamProgress, current.teamProgress)
@@ -668,6 +692,7 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
         ? createRoadblockEvent({
             action,
             christmas,
+            gameplay: current,
             routeModel,
             timerPace: roomRules.challengeTimerPace,
             turnNumber: current.turnNumber,
@@ -800,6 +825,7 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
     gameplay?.roadblock?.id,
     identity.localTeamId,
     isConnected,
+    isHost,
     isRoomExpired,
     now,
     routeModel,
@@ -811,8 +837,10 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
       return undefined;
     }
 
-    const durationMs = (Number(roadblock.challenge?.durationSeconds) || 15) * 1000;
-    const timeoutAt = (Number(roadblock.challengeStartedAt) || now()) + durationMs;
+    const durationSeconds = Number(roadblock.challenge?.durationSeconds);
+    if (!(durationSeconds > 0)) return undefined;
+
+    const timeoutAt = (Number(roadblock.challengeStartedAt) || now()) + durationSeconds * 1000;
     const timeout = setTimeout(() => {
       resolveRoadblock('timeout').catch((error) => {
         console.log('Unable to finalize roadblock challenge timeout', error);
@@ -846,7 +874,7 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
 
       if (isDetourMovement && action.detourSegmentType === 'waypoint') {
         // Schema 6 stored zero-based waypoint indexes. Schema 7 stores the
-        // current detour node, where 0 is the branch and 1/2 are waypoints.
+        // current detour node, where 0 is the branch and waypoints are one-based.
         const detourStep = action.detourStartStep === undefined
           ? (Number(action.detourStep) || 0) + 1
           : (Number(action.detourStep) || 0);
@@ -859,9 +887,19 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
         });
         const challengeKey = getChallengeKey(stop, challengeId);
         const detourChallenge = getChallengeForStop(0, [stop], challengeId);
-        const targetCursors = { ...(current.targetCursors || {}) };
-        const targetRole = detourChallenge.targeting?.role;
-        const cursorKey = targetRole ? getTargetCursorKey(action.teamId, targetRole) : null;
+        let targetCursors = { ...(current.targetCursors || {}) };
+        const targetRole = detourChallenge.type === COUNTRY_WORD_CHALLENGE_TYPE
+          ? (detourChallenge.targeting?.role || 'describer')
+          : detourChallenge.targeting?.role;
+        const selection = targetRole
+          ? selectTeamTargetPlayer({
+              players: detourPlayers,
+              teamId: action.teamId,
+              role: targetRole,
+              targetCursors,
+              sessionId: current.sessionId,
+            })
+          : null;
         const challengeRound = detourChallenge.type === COUNTRY_WORD_CHALLENGE_TYPE
           ? getCountryWordRound(
               detourChallenge,
@@ -869,17 +907,20 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
               action.id,
               gameDataRef.current?.difficulty,
               getRoomRules(gameDataRef.current).challengeTimerPace,
-              targetCursors[cursorKey]
+              selection?.targetCursor ?? 0,
+              null,
+              selection?.selectedPlayer || null
             )
           : targetRole
             ? getTargetedChallengeRound(
               detourChallenge,
               detourPlayers,
-              targetCursors[cursorKey],
-              gameDataRef.current?.difficulty
+              selection?.targetCursor ?? 0,
+              gameDataRef.current?.difficulty,
+              selection?.selectedPlayer || null
             )
             : null;
-        if (challengeRound) targetCursors[cursorKey] = (Number(targetCursors[cursorKey]) || 0) + 1;
+        if (challengeRound && selection) targetCursors = selection.nextTargetCursors;
         const previousProgress = current.teamProgress?.[action.teamId] || {};
 
         return {
@@ -901,7 +942,9 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
           challengeStop: null,
           challengeStopData: stop,
           challengeId,
-          challengeRound,
+          challengeRound: challengeRound || (betaScenario?.eventId === CHRISTMAS_EVENT_ID
+            ? { stage: 'playing', drinkRules: { ...detourChallenge.drinkRules } }
+            : null),
           targetCursors,
           usedChallengeKeys: challengeKey
             ? [...new Set([...(current.usedChallengeKeys || []), challengeKey])]
@@ -945,8 +988,9 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
 
       const finishAssignment = hasFinishedRoute
         && hasFinishAssignment(betaScenario, routeModel.countryStops[routeModel.finalStopIndex], action.teamId);
-      if (action.roadblockChoice && !finishAssignment && !hasPartyActivityLanding(
-        betaScenario, routeModel.countryStops, targetLeg, action.teamId
+      const isChristmasDetourArrival = isDetourMovement && betaScenario?.eventId === CHRISTMAS_EVENT_ID;
+      if (action.roadblockChoice && !finishAssignment && !isChristmasDetourArrival && !hasPartyActivityLanding(
+        betaScenario, routeModel.countryStops, targetLeg, action.teamId, previousProgress
       )) {
         const nextTeamId = getNextActiveTeamId(teamIds, teamProgress, action.teamId);
         return {
@@ -1040,7 +1084,11 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
     if (!enabled || !gameID || !isConnected || isRoomExpired) return false;
 
     const actionType = typeof action === 'object' && action !== null ? action.type : action;
+    const isSipVote = actionType === 'voteSynchronizedSip' || actionType === 'confirmSynchronizedSipVote'
+      || actionType === 'acceptSynchronizedSipSplit';
     const isGeoPlayerAction = actionType === 'submitPin' || actionType === 'openGeoMap';
+    const isHostObserver = isHost && !identity.localTeamId;
+    const isCountryWordDismissAction = actionType === 'dismissInstructions';
     const isAutomaticDeadlineAction = [
       'startPinning',
       'timeoutPinning',
@@ -1052,8 +1100,12 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
 
     if (isGeoPlayerAction) {
       if (!identity.localPlayerId || !identity.localTeamId) return false;
+    } else if (isSipVote) {
+      if (!identity.isTeamLeader || !identity.localTeamId) return false;
     } else if (isAutomaticDeadlineAction) {
       if (!isConnected || isRoomExpired) return false;
+    } else if (isCountryWordDismissAction) {
+      if (!isConnected || isRoomExpired || (!canControlTurn && !isHostObserver)) return false;
     } else if (!canControlTurn) {
       return false;
     }
@@ -1071,11 +1123,17 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
       );
       const updatedAt = now();
 
+      if (isSipVote && (challenge.type !== PARTY_ACTIVITY_TYPE || round.activityKind !== SYNCHRONIZED_SIP)) {
+        return undefined;
+      }
+
       if (challenge.type === PARTY_ACTIVITY_TYPE) {
-        if (actionType !== 'timeoutCharades' && (!identity.isTeamLeader || current.activeTeamId !== identity.localTeamId)) return undefined;
+        if (!isSipVote && actionType !== 'timeoutCharades'
+          && (!identity.isTeamLeader || current.activeTeamId !== identity.localTeamId)) return undefined;
         const changes = applyPartyActivityAction({
           round, action, teamId: current.activeTeamId, teamProgress: current.teamProgress,
-          teamMembers: teamMembersRef.current, teamIds: getRequiredTeamIds(gameDataRef.current), now: updatedAt,
+          teamMembers: teamMembersRef.current, teamIds: getRequiredTeamIds(gameDataRef.current),
+          voterTeamId: identity.localTeamId, now: updatedAt,
         });
         return changes && { ...current, ...changes, revision: (current.revision || 0) + 1, updatedAt };
       }
@@ -1279,6 +1337,9 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
           trueRatio: round.trueRatio,
         });
         const resultActionId = `${current.sessionId}:${current.turnNumber}:size-it-up`;
+        const pointsAwarded = current.currentAction?.detourSegmentType === 'destination'
+          ? getOrdinaryChristmasPoints(betaScenarioRef.current, evaluation.passed, false)
+          : null;
         const drinkRule = evaluation.passed
           ? (challenge.drinkRules?.success || 'none')
           : (challenge.drinkRules?.failure || 'wholeTeam');
@@ -1296,11 +1357,12 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
         return {
           ...current,
           revision: (current.revision || 0) + 1,
-          teamProgress: nextTeamProgress,
+          teamProgress: awardChallengePoints(nextTeamProgress, current.activeTeamId, pointsAwarded),
           challengeRound: {
             ...round,
             stage: 'result',
             result: evaluation.passed ? 'passed' : 'failed',
+            ...(pointsAwarded !== null ? { pointsAwarded } : {}),
             estimatedRatio: evaluation.estimatedRatio,
             errorPercent: evaluation.errorPercent,
             timedOut: isTimeout,
@@ -1427,6 +1489,24 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
         };
       }
 
+      if (actionType === 'dismissInstructions') {
+        if (challenge.type !== COUNTRY_WORD_CHALLENGE_TYPE || round.stage !== 'playing') {
+          return undefined;
+        }
+        const canDismiss = isHostObserver || (identity.isTeamLeader && current.activeTeamId === identity.localTeamId);
+        if (!canDismiss) return undefined;
+        const currentGuessStartedAt = Number(round.guessStartedAt);
+        if (!Number.isFinite(currentGuessStartedAt) || currentGuessStartedAt <= updatedAt) {
+          return undefined;
+        }
+        return {
+          ...current,
+          revision: (current.revision || 0) + 1,
+          challengeRound: { ...round, guessStartedAt: updatedAt },
+          updatedAt,
+        };
+      }
+
       if (current.activeTeamId !== identity.localTeamId && actionType !== 'timeout') {
         return undefined;
       }
@@ -1435,7 +1515,14 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
         return {
           ...current,
           revision: (current.revision || 0) + 1,
-          challengeRound: { ...round, stage: 'playing', startedAt: updatedAt },
+          challengeRound: {
+            ...round,
+            stage: 'playing',
+            startedAt: updatedAt,
+            ...(challenge.type === COUNTRY_WORD_CHALLENGE_TYPE
+              ? { guessStartedAt: updatedAt + COUNTRY_WORD_EXPLANATION_SECONDS * 1000 }
+              : {}),
+          },
           updatedAt,
         };
       }
@@ -1449,8 +1536,8 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
         if (current.sessionId !== gameplay?.sessionId || current.turnNumber !== gameplay?.turnNumber
           || current.challengeId !== gameplay?.challengeId || current.challengeStop !== gameplay?.challengeStop) return undefined;
         const succeeded = ordinaryResult === 'completed';
-        const pointsAwarded = getOrdinaryChristmasPoints(betaScenarioRef.current, succeeded,
-          current.challengeStopData && !current.challengeStopData.betaSourceStopId);
+        const isDetour = current.roadblock?.choice === 'detour' && current.roadblock.status === 'detourChallenge';
+        const pointsAwarded = getOrdinaryChristmasPoints(betaScenarioRef.current, succeeded, isDetour);
         const resultActionId = `${current.sessionId}:${current.turnNumber}:${ordinaryResult}`;
         const drinkRule = succeeded ? round.drinkRules?.success : round.drinkRules?.failure;
         const nextTeamProgress = addDrinksByRule({
@@ -1485,7 +1572,8 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
       }
 
       if (challenge.type !== COUNTRY_WORD_CHALLENGE_TYPE) return undefined;
-      const challengeDeadline = Number(round.startedAt)
+      const wordStart = Number(round.guessStartedAt) || Number(round.startedAt);
+      const challengeDeadline = wordStart
         + (Number(round.durationSeconds) || Number(challenge.durationSeconds) || 30) * 1000;
       if (actionType === 'timeout'
         ? (!challengeDeadline || updatedAt < challengeDeadline)
@@ -1583,6 +1671,7 @@ export default function useMultiplayerGame({ enabled, gameData, gameID, routeMod
     identity.localPlayerId,
     identity.localTeamId,
     isConnected,
+    isHost,
     isRoomExpired,
     now,
     routeModel.countryStops,

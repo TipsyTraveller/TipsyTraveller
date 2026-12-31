@@ -11,7 +11,7 @@ import {
   PERSONAL_MATCH_CHALLENGE_TYPE,
   SIZE_IT_UP_CHALLENGE_TYPE,
 } from './constants/challenges';
-import { HIVE_MIND, PARTY_ACTIVITY_TYPE, WEATHER_SIPS } from './constants/partyActivities';
+import { HIVE_MIND, PARTY_ACTIVITY_TYPE, SYNCHRONIZED_SIP, WEATHER_SIPS } from './constants/partyActivities';
 import { QUIZ_CHALLENGE_TYPE } from './constants/quiz';
 import { addDrinksByRule } from './drinkLedger';
 import { t, tc } from '../shared/i18n/core';
@@ -45,6 +45,9 @@ export const canBet = (gameplay, teamId) => Boolean(
   && gameplay.challengeRound.activityKind !== WEATHER_SIPS
   // The Drink Butler outcome comes a round later, so there is nothing to bet on yet.
   && gameplay.challengeRound.kind !== DRINK_BUTLER_KIND
+  && gameplay.challengeRound.activityKind !== SYNCHRONIZED_SIP
+  && (gameplay.challengeRound.activityKind !== HIVE_MIND
+    || (gameplay.challengeRound.stage === 'playing' && !(gameplay.challengeRound.hiveMisses > 0)))
   && (gameplay.challengeRound.type !== QUIZ_CHALLENGE_TYPE || gameplay.challengeRound.stage === 'answering')
   && gameplay.challengeId !== GEO_GUESSR_CHALLENGE_ID
   && !String(gameplay.challengeId || '').startsWith('guess-the-place')
@@ -195,13 +198,13 @@ export const getResultDrinks = ({ bets = [], challenge, difficulty, getLabel, te
       wholeTeam: describeTeam(teamId),
       opponents: t('party.drinks.opponentsDrink'),
     }[rule];
-  // Hive Mind can succeed after misses that still cost sips.
-  const event = isHiveMind
-    ? t('party.drinks.missed', { count: sips })
-    : t(outcome === 'success' ? 'party.drinks.success' : 'party.drinks.failure');
+  // Hive Mind sips are taken at every miss, so its line only counts them.
+  const reason = isHiveMind
+    ? t('party.drinks.hiveMisses', { count: sips })
+    : t('party.drinks.reason', { event: t(outcome === 'success' ? 'party.drinks.success' : 'party.drinks.failure'), drinker });
 
   return [
-    ...(drinker && sips > 0 ? [{ key: 'penalty', teamId, name: getLabel(teamId), sips, reason: t('party.drinks.reason', { event, drinker }) }] : []),
+    ...(drinker && sips > 0 ? [{ key: 'penalty', teamId, name: getLabel(teamId), sips, reason }] : []),
     ...(challenge.weatherSips > 0 ? [{
       key: 'weather', teamId, name: getLabel(teamId), sips: challenge.weatherSips,
       reason: t('party.drinks.weatherShare', { celsius: challenge.celsius }),
@@ -287,5 +290,14 @@ export const finishIntro = (gameplay) => (
 export const startCardTimer = (gameplay) => (
   gameplay?.phase === 'challenge' && gameplay.cardTimer !== gameplay.turnNumber
     ? { ...gameplay, revision: (gameplay.revision || 0) + 1, cardTimer: gameplay.turnNumber }
+    : undefined
+);
+
+/** Advances a finished special card to the ResultSign for every screen. */
+export const showResultSignForTurn = (gameplay) => (
+  gameplay?.phase === 'challenge'
+    && gameplay.challengeRound?.stage === 'result'
+    && gameplay.resultSignTurn !== gameplay.turnNumber
+    ? { ...gameplay, revision: (gameplay.revision || 0) + 1, resultSignTurn: gameplay.turnNumber }
     : undefined
 );

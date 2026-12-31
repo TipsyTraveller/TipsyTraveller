@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { Animated, Easing, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Snowfall from '../../shared/christmas/Snowfall';
 import { useTranslation } from '../../shared/i18n/useTranslation';
+import FullscreenButton from '../../Tv/FullscreenButton';
 import { ROUTE_FLIGHT_SECONDS } from '../constants/camera';
 import { TOURING_CREAM, TOURING_NAVY, TOURING_TEAL } from '../constants/touringPalette';
 
@@ -103,11 +104,14 @@ export default function IntroDeck({ canSkip, onDone, onRouteSlide, stopCount }) 
           </View>
         ))}
       </View>
-      {canSkip ? (
-        <Pressable accessibilityLabel={t('hud.intro.skipA11y')} accessibilityRole="button" onPress={onDone} style={[styles.skip, showsRoute && styles.skipOnMap]}>
-          <Text style={[styles.bold, styles.light, text(9)]}>{t('hud.intro.skip')}</Text>
-        </Pressable>
-      ) : null}
+      <View pointerEvents="box-none" style={styles.topActions}>
+        <FullscreenButton size={16} showLabel />
+        {canSkip ? (
+          <Pressable accessibilityLabel={t('hud.intro.skipA11y')} accessibilityRole="button" onPress={onDone} style={[styles.skip, showsRoute && styles.skipOnMap]}>
+            <Text style={[styles.bold, styles.light, text(9)]}>{t('hud.intro.skip')}</Text>
+          </Pressable>
+        ) : null}
+      </View>
     </View>
   );
 }
@@ -126,6 +130,7 @@ const styles = StyleSheet.create({
   bars: { flexDirection: 'row' },
   bar: { flex: 1, overflow: 'hidden', borderRadius: 999, backgroundColor: 'rgba(20, 38, 56, 0.85)' },
   fill: { flex: 1, borderRadius: 999, backgroundColor: TOURING_TEAL, transformOrigin: 'left' },
-  skip: { position: 'absolute', top: 14, right: 14, padding: 12 },
+  topActions: { position: 'absolute', top: 14, right: 14, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  skip: { padding: 12 },
   skipOnMap: { borderRadius: 9, backgroundColor: TOURING_NAVY },
 });

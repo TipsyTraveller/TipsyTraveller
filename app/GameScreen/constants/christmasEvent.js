@@ -3,6 +3,38 @@ import { svgPoint } from './mapCoordinates';
 
 export const CHRISTMAS_EVENT_ID = 'christmas';
 
+const CHRISTMAS_WORDS = [
+  'dubbeldekker',
+  'chocolademousse',
+  'sneeuwketting',
+  'maskerbal',
+  'bergpas',
+  'grenscontrole',
+  'kerstkrans',
+  'ijshotel',
+  'poolcirkel',
+  'hondenslee',
+  'schoorsteenveger',
+  'spookkasteel',
+  'winterbanden',
+  'sneeuwkanon',
+  'vuurwerkverbod',
+  'kerstpakket',
+  'nieuwjaarsduik',
+];
+
+export const withChristmasWordPool = (challenge) => (
+  challenge.type === 'countryWordGuess'
+    ? { ...challenge, words: CHRISTMAS_WORDS, wordListVersion: 5 }
+    : challenge
+);
+
+export const isChristmasGame = (gameData) => (
+  gameData?.event === CHRISTMAS_EVENT_ID
+  || gameData?.eventScenario?.eventId === CHRISTMAS_EVENT_ID
+  || gameData?.betaScenario?.eventId === CHRISTMAS_EVENT_ID
+);
+
 // Positions in assets/map.svg. The route runs through western Europe, around
 // Scandinavia and down the east. 25 stops leave about twelve rounds for gifts.
 const CHRISTMAS_STOPS = [
@@ -80,11 +112,12 @@ export const buildChristmasRoute = () => CHRISTMAS_STOPS.map(([id, svgX, svgY], 
   const stop = DEFAULT_COUNTRY_STOPS.find((candidate) => candidate.id === id);
   const { x, y } = svgPoint(svgX, svgY);
   const extra = order % 3 === 1 ? CHRISTMAS_CARDS[Math.floor(order / 3) % CHRISTMAS_CARDS.length] : null;
+  const city = CHRISTMAS_CITY_COORDINATES[id];
   return {
     ...stop,
-    city: CHRISTMAS_CITY_COORDINATES[id]?.city ?? stop.city,
+    city: city?.city ?? stop.city,
     // Firebase rejects undefined: only cities with their own drawing get the key.
-    ...(CHRISTMAS_CITY_COORDINATES[id]?.landmark ? { landmark: CHRISTMAS_CITY_COORDINATES[id].landmark } : {}),
+    ...(city?.landmark ? { landmark: city.landmark } : {}),
     order,
     position: { x, y },
     challenges: extra ? [extra, ...stop.challenges] : stop.challenges,

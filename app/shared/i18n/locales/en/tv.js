@@ -20,6 +20,11 @@ export default {
     copy: 'Tap {button} and type this code:',
     browser: 'No app? Scan and play in the browser.',
   },
+  fullscreen: {
+    enter: 'Fullscreen',
+    exit: 'Exit fullscreen',
+    label: 'FULLSCREEN',
+  },
   screen: {
     ready: 'TV READY',
     castFailed: 'Casting is not working right now. Type the room code.',

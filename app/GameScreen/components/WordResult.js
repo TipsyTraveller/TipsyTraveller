@@ -76,7 +76,7 @@ export function ResultBand({ detail, height, points = null, shrink = 1, success,
  * `detail` is the line under the verdict; leave `points` out for cards without a score.
  * Without `drinkers` the card shows only the points, for `scorer`.
  */
-export default function WordResult({ detail, drinkers, height, points = null, scorer, sips, success, title, width }) {
+export default function WordResult({ detail, drinkers, drinkHeading, height, points = null, scorer, sips, success, title, width }) {
   const { t } = useTranslation();
   const scale = Math.max(0.75, Math.min(1.6, height / DESIGN_HEIGHT));
   const size = (value) => value * scale;
@@ -107,9 +107,9 @@ export default function WordResult({ detail, drinkers, height, points = null, sc
       <ResultBand detail={detail} height={height} points={points} success={success} title={title} width={width} />
       <View style={[styles.drinks, { paddingHorizontal: size(PADDING), gap: size(14) }]}>
         <FittedText max={size(16)} width={innerWidth} style={styles.heading}>
-          {nobodyDrinks
+          {drinkHeading ?? (nobodyDrinks
             ? t('challenge.result.nobodyDrinks')
-            : t(drinkers.length > 1 ? 'challenge.result.sipsEachFor' : 'challenge.result.sipsFor', { count: sips })}
+            : t(drinkers.length > 1 ? 'challenge.result.sipsEachFor' : 'challenge.result.sipsFor', { count: sips }))}
         </FittedText>
         {nobodyDrinks ? null : (
           <View style={[styles.names, { gap: size(GAP) }]}>

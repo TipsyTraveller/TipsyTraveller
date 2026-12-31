@@ -4,9 +4,14 @@ import { createMultiplayerHarness } from '../scripts/test-support/multiplayerHar
 import { canBet } from '../app/GameScreen/party.js';
 import { createChristmasPlan } from '../app/GameScreen/constants/christmasPlan.js';
 import {
+  computeGeoResultMapView,
   getBestGeoTeamGuesses,
+  getGeoMapViewportSize,
   getGeoPlayerPinDeadline,
   getGeoRoundDeadline,
+  RESULT_MAP_MAX_ZOOM,
+  RESULT_MAP_MIN_ZOOM,
+  RESULT_MAP_SINGLE_POINT_ZOOM,
   updateGeoPlayer,
 } from '../app/GameScreen/geoGuessrRound.js';
 
@@ -110,4 +115,96 @@ test('multiplayer transactions let teammates play independently and award the re
   }
   assert.equal(await teammate().updateChallenge(expire), false);
   assert.deepEqual(h.room.gameplay, resolved);
+});
+
+const assertAllPointsVisible = (points, view, layoutWidth, layoutHeight, minEdgeFraction = 0.05) => {
+  const viewport = getGeoMapViewportSize({ zoom: view.zoom, layoutWidth, layoutHeight });
+  const left = view.centerX - viewport.width / 2;
+  const right = view.centerX + viewport.width / 2;
+  const top = view.centerY - viewport.height / 2;
+  const bottom = view.centerY + viewport.height / 2;
+  for (const point of points) {
+    assert.ok(
+      point.x >= left + viewport.width * minEdgeFraction,
+      `point.x=${point.x} too close to left=${left} (width=${viewport.width})`
+    );
+    assert.ok(
+      point.x <= right - viewport.width * minEdgeFraction,
+      `point.x=${point.x} too close to right=${right} (width=${viewport.width})`
+    );
+    assert.ok(
+      point.y >= top + viewport.height * minEdgeFraction,
+      `point.y=${point.y} too close to top=${top} (height=${viewport.height})`
+    );
+    assert.ok(
+      point.y <= bottom - viewport.height * minEdgeFraction,
+      `point.y=${point.y} too close to bottom=${bottom} (height=${viewport.height})`
+    );
+  }
+  return viewport;
+};
+
+test('result map zooms tightly onto team points while keeping every point visible', () => {
+  // Close cluster around Paris/Brussels/Lyon on a wide phone layout
+  const regionalPoints = [
+    { x: 0.273, y: 0.562 },
+    { x: 0.293, y: 0.52 },
+    { x: 0.298, y: 0.625 },
+  ];
+  const regionalView = computeGeoResultMapView({
+    points: regionalPoints,
+    layoutWidth: 530,
+    layoutHeight: 205,
+  });
+  assert.ok(regionalView.zoom > 5, `expected tight zoom > 5, got ${regionalView.zoom}`);
+  const regionalViewport = assertAllPointsVisible(regionalPoints, regionalView, 530, 205, 0.12);
+  assert.ok(regionalViewport.height < 0.2, `expected tight vertical framing, got ${regionalViewport.height}`);
+
+  // Very close cluster caps cleanly at RESULT_MAP_MAX_ZOOM
+  const tightPoints = [
+    { x: 0.2934, y: 0.5203 },
+    { x: 0.294, y: 0.5135 },
+  ];
+  const tightView = computeGeoResultMapView({
+    points: tightPoints,
+    layoutWidth: 700,
+    layoutHeight: 450,
+  });
+  assert.equal(tightView.zoom, RESULT_MAP_MAX_ZOOM);
+  assertAllPointsVisible(tightPoints, tightView, 700, 450, 0.12);
+
+  // Points near the left edge (Iceland + Scotland) stay strictly inside with margin
+  const edgePoints = [
+    { x: 0.017, y: 0.22 },
+    { x: 0.218, y: 0.415 },
+  ];
+  const edgeView = computeGeoResultMapView({
+    points: edgePoints,
+    layoutWidth: 530,
+    layoutHeight: 205,
+  });
+  assert.ok(edgeView.zoom > 3, `expected zoom > 3 for edge points, got ${edgeView.zoom}`);
+  assertAllPointsVisible(edgePoints, edgeView, 530, 205, 0.12);
+
+  // Extreme opposite edges still keep all points unclipped inside the viewport
+  const fullSpanPoints = [
+    { x: 0.01, y: 0.02 },
+    { x: 0.99, y: 0.98 },
+  ];
+  const fullSpanView = computeGeoResultMapView({
+    points: fullSpanPoints,
+    layoutWidth: 700,
+    layoutHeight: 500,
+  });
+  assert.ok(fullSpanView.zoom >= RESULT_MAP_MIN_ZOOM);
+  assertAllPointsVisible(fullSpanPoints, fullSpanView, 700, 500, 0.06);
+
+  // Single valid point and coincident points behave cleanly
+  const singleView = computeGeoResultMapView({
+    points: [{ x: 0.4, y: 0.6 }, { x: NaN, y: 0.5 }],
+    layoutWidth: 600,
+    layoutHeight: 300,
+  });
+  assert.equal(singleView.zoom, RESULT_MAP_SINGLE_POINT_ZOOM);
+  assertAllPointsVisible([{ x: 0.4, y: 0.6 }], singleView, 600, 300, 0.12);
 });
